@@ -6,27 +6,28 @@
 /* The React package composes these classes from props at runtime. */
 @source inline("toggle-group toggle-group-item toggle-group-sm toggle-group-primary fieldset fieldset-legend card-body card-actions");
 @source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-primary progress-sm progress-bar btn-square");
+@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} alert-{content,title,actions,primary} badge-{primary,secondary}");
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @plugin "@wizeworks/silicaui" {
-  colors: primary, secondary, neutral, success, warning, error;
-  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card;
+  colors: primary, secondary, neutral, success, warning, error, muted;
+  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, dialog, drawer, dropdown, command-palette;
   prefersdark: false;
 }
 
 :root {
   color-scheme: light;
   --font-sans: Inter, system-ui, sans-serif;
-  --color-base-content: #2e3a46;
-  --color-base-100: #fffefa;
+  --color-base-content: #26313b;
+  --color-base-100: #ffffff;
   --color-base-200: #f8f6ee;
-  --color-base-300: #d6d8cd;
-  --color-muted: #52606a;
+  --color-base-300: #e2dfd2;
+  --color-muted: #56636e;
   --color-primary: #0f766e;
   --color-primary-content: white;
   --color-secondary: #5b2d56;
   --color-success: var(--color-primary);
   --color-warning: #c8890f;
-  --color-error: #8c3537;
+  --color-error: #9c2f2b;
   --color-neutral: var(--color-base-content);
   --space-1: .25rem;
   --space-2: .5rem;
@@ -36,25 +37,32 @@
   --space-6: 1.5rem;
   --panel-padding: var(--space-5);
   --page-gap: var(--space-6);
-  --control-height: 2.5rem;
+  --control-height: 2.75rem;
   --row-action-height: 2.125rem;
   --surface-radius: .75rem;
   --depth: 0;
-  --radius-field: .375rem;
-  --radius-box: .5rem;
+  --radius-field: .625rem;
+  --size-field: .275rem;
+  --input-border: #8a949c;
+  --select-border: #8a949c;
+  --textarea-border: #8a949c;
+  --radius-box: 1.125rem;
   font: 100%/1.55 var(--font-sans);
   color: var(--color-base-content);
   background: var(--color-base-200);
 }
-:root[data-theme="dark"] {
+[data-theme="dark"] {
     color-scheme: dark;
-    --color-base-content: #f8f6ee;
-    --color-base-100: #293540;
-    --color-base-200: #202932;
-    --color-base-300: #52606a;
-    --color-muted: #bdc7c9;
-    --color-primary: #91d7cc;
-    --color-primary-content: #173731;
+    --color-base-content: #f4f1e6;
+    --color-base-100: #222c36;
+    --color-base-200: #182028;
+    --color-base-300: #394754;
+    --color-muted: #b4bfc7;
+    --color-primary: #7fd1c5;
+    --color-primary-content: #10302c;
+    --input-border: #71808c;
+    --select-border: #71808c;
+    --textarea-border: #71808c;
     --color-secondary: #bc93b7;
     --color-warning: #edbf69;
     --color-error: #ffb3b5;
@@ -68,3 +76,26 @@ a { color: var(--color-primary); text-decoration: underline; }
 
 /* Keep text and its background in sync when swapping the active palette. */
 .btn { transition-property: box-shadow, border-color, transform; }
+
+
+/* The four noun shapes. SilicaUI has no part for these. */
+.shape { --s: var(--shape,2.75rem); flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--s); height: var(--s); color: #fff; font-size: calc(var(--s)*.34); font-weight: 600; line-height: 1; }
+.shape svg { width: calc(var(--s)*.46); height: calc(var(--s)*.46); }
+.shape-person { background: #2e3a46; border-radius: 50% 50% 16% 16%; }
+.shape-place { background: #0f766e; border-radius: 46% 14% 46% 10%; }
+.shape-thing { background: #c8890f; border-radius: 46% 12% 16% 46%; }
+.shape-process { background: #5b2d56; border-radius: 16%; }
+[data-theme="dark"] .shape-person { background: #5a6b7a; }
+[data-theme="dark"] .shape-process { background: #7d4a77; }
+.step-now::before { border-radius: 50% 50% 16% 16%; outline: 3px solid var(--color-warning); outline-offset: 2px; }
+.step > span { padding-inline: .25rem; }
+
+/* Our boards do not use capital-letter labels. */
+.sidebar-group-label, .command-palette-group-label, .dropdown-label { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.dock-label { font-size: .8125rem; }
+[data-theme="dark"] .logo-light, :root:not([data-theme="dark"]) .logo-dark { display: none; }
+/* The search window is the focus mark for its own box. */
+.command-palette-input:focus-visible { outline: none; }
+/* The side menu is always dark. */
+.side { background-image: none; --color-base-100: #2e3a46; --color-base-200: #42515f; }
+:root[data-theme="dark"] .side { --color-base-100: #121920; --color-base-200: #2b3743; }

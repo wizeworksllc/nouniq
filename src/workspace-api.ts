@@ -104,6 +104,12 @@ export async function workspaceRequest(
     if(!runId.test(id))throw new InputError('Choose a service to review.');
     return k.serviceReviews(who,role,{id,revision:integer(data,'revision',1),version:integer(data,'version',1),next:word(data,'next',10),note:word(data,'note',500)});
   }
+  if(action.startsWith('nav-counts/')&&req.method==='GET'){
+    const role=action.slice('nav-counts/'.length);
+    if(role!=='initiator'&&role!=='provider'&&role!=='manager'&&role!=='designer')throw new InputError('Choose a workspace role');
+    return k.navCounts(who,role);
+  }
+  if(action==='stuck'&&req.method==='GET')return k.stuck(who);
   if(action.startsWith('inbox-count/')&&req.method==='GET'){
     const role=action.slice('inbox-count/'.length);
     if(role!=='initiator'&&role!=='provider'&&role!=='manager'&&role!=='designer')throw new InputError('Choose a workspace role');

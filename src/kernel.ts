@@ -17,6 +17,9 @@ import {requestUpdates,type UpdatePost} from './request-updates.ts';
 import {savedViews,type ViewRole,type ViewEdit} from './saved-views.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {scheduleCoverage,readCoverage,endCoverage,reconcileCoverage,type CoverageInput} from './approval-coverage.ts';
+import {readPaths} from './request-path.ts';
+import {navCounts,type NavRole} from './nav-counts.ts';
+import {stuckList} from './stuck.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
 import {requestStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
@@ -909,7 +912,8 @@ export class Kernel {
           (SELECT decision_message FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(e.tenant,e.run,e.node)) END AS explanation
         FROM kernel.events e WHERE tenant=$1 AND run=$2
         AND event = ANY($3::text[]) ORDER BY seq`, [who.tenant,run,Object.keys(requestStages)]);
-      const questions = await db.query(`SELECT node,id,question,answer,confirmation,verdict,asked_at,answered_at,reminded_at,withdrawn_at FROM kernel.clarifications
+      const questions = await db.query(`SELECT node,id,question,answer,confirmation,verdict,asked_at,answered_at,reminded_at,withdrawn_at,
+        (SELECT name FROM kernel.people p WHERE (p.tenant,p.actor)=(c.tenant,c.asked_by)) AS asked_by FROM kernel.clarifications c
         WHERE tenant=$1 AND run=$2 ORDER BY asked_at,id`,[who.tenant,run]);
       const children=await db.query(`${replyTree} SELECT run,definition,state,outcome,run IN (SELECT run FROM awaiting) AS needs_reply
         FROM kernel.runs WHERE tenant=$1 AND parent=$3 AND started_by=$2 ORDER BY definition`,[who.tenant,who.actor,run]);
@@ -924,7 +928,8 @@ export class Kernel {
       const links=(await db.query(`SELECT run,coalesce(subject,definition) AS title,state FROM kernel.runs
         WHERE tenant=$1 AND started_by=$2 AND (previous_request=$3 OR run=(SELECT previous_request FROM kernel.runs WHERE tenant=$1 AND run=$3))`,
         [who.tenant,who.actor,run])).rows;
-      return { ...result.rows[0],links,equipment,withdrawal,followups:followups.rows,children:children.rows,progress:progress.rows,clarifications:questions.rows };
+      const path=(await readPaths(db,who.tenant,[run],who.actor,false)).get(run)??[];
+      return { ...result.rows[0],path,links,equipment,withdrawal,followups:followups.rows,children:children.rows,progress:progress.rows,clarifications:questions.rows };
     });
   }
 
@@ -2690,6 +2695,13 @@ export class Kernel {
     });
   }
 
+  navCounts(who:Identity,role:NavRole){
+    return this.command(who,role,navCounts);
+  }
+  stuck(who:Identity){
+    return this.command(who,'manager',({db})=>stuckList(db,who));
+  }
+
   async inboxCount(who:Identity,role:'initiator'|'provider'|'manager'|'designer'){
     return this.command(who,role,async ({db})=>(await db.query(`SELECT count(*)::int AS unread
       FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
@@ -2704,7 +2716,13 @@ export class Kernel {
         SELECT m.tenant,m.recipient,m.id FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
         WHERE `+inboxVisible+' AND m.id=ANY($3::uuid[]) ON CONFLICT DO NOTHING',[...args,Array.isArray(readId)?readId:[readId]]);
       return (await db.query(`SELECT m.id,m.run,m.required_role AS role,m.event,m.created_at,r.definition,r.subject,
-        (n.mail IS NOT NULL) AS read FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+        (n.mail IS NOT NULL) AS read,author.name AS by,CASE WHEN r.started_by LIKE 'portal:%' THEN 'a customer' ELSE asker.name END AS requester,
+        CASE WHEN m.event IN ('information.requested','information.reminded') THEN (SELECT c.question FROM kernel.clarifications c
+          WHERE (c.tenant,c.run,c.node)=(m.tenant,m.run,m.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL LIMIT 1) END AS question,
+        CASE WHEN m.event IN ('approval.approved','approval.rejected') AND r.started_by=$2 THEN (SELECT t.decision_message FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node)) END AS note
+        FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+        LEFT JOIN kernel.events e ON (e.tenant,e.seq)=(m.tenant,m.seq) LEFT JOIN kernel.people author ON (author.tenant,author.actor)=(e.tenant,e.actor)
+        LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,r.started_by)
         LEFT JOIN kernel.notification_reads n ON (n.tenant,n.actor,n.mail)=(m.tenant,m.recipient,m.id)
         WHERE `+inboxVisible+(unread?' AND n.mail IS NULL':'')+' ORDER BY m.created_at DESC,m.seq DESC LIMIT 50',args)).rows;
     });

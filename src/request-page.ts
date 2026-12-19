@@ -1,5 +1,6 @@
 import type {PoolClient} from 'pg';
 import type {Identity} from './kernel.ts';
+import {readPaths} from './request-path.ts';
 
 // Only walk up from currently unanswered questions. Recheck ownership at every level.
 export const replyTree=`WITH RECURSIVE awaiting(run,parent) AS (
@@ -21,7 +22,11 @@ const details=`SELECT r.run,r.priority,r.subject,r.parent,
         jsonb_array_length(v.graph->'nodes') AS total_steps,
         (SELECT count(DISTINCT e.node)::int FROM kernel.events e WHERE (e.tenant,e.run)=(r.tenant,r.run)
          AND e.event IN ('step.started','condition.matched','condition.otherwise','value.set','task.completed','approval.bypassed','approval.approved','approval.rejected','approval.timed_out','delivery.confirmed','timer.resumed','signal.received','children.completed','notification.queued','provisioning.confirmed','run.completed')) AS finished_steps,
-        r.run IN (SELECT run FROM awaiting) AS needs_reply FROM kernel.runs r
+        r.run IN (SELECT run FROM awaiting) AS needs_reply,r.request_type,
+        (SELECT jsonb_build_object('id',c.id,'node',c.node,'question',c.question,'confirmation',c.confirmation,'by',asker.name)
+          FROM kernel.clarifications c LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(c.tenant,c.asked_by)
+          WHERE (c.tenant,c.run,c.node)=(r.tenant,r.run,r.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL AND r.state='waiting' LIMIT 1) AS question
+        FROM kernel.runs r
         JOIN kernel.versions v USING(tenant,definition,version)
         LEFT JOIN kernel.deliveries d ON (d.tenant,d.run,d.node)=(r.tenant,r.run,r.node)
         LEFT JOIN kernel.tasks t ON (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node) AND t.completed_by IS NULL AND t.cancelled_at IS NULL
@@ -54,7 +59,10 @@ export async function requestPage(db:PoolClient,who:Identity,q:RequestPageQuery)
     coalesce((SELECT json_agg(row_to_json(d) ORDER BY item.pos) FROM visible item
       CROSS JOIN LATERAL(${details} AND r.run=item.run OFFSET 0) d),'[]') AS runs FROM stats`,
     [who.tenant,who.actor,q.status,q.term,q.anchor||null,q.page]);
-  return result.rows[0];
+  const page=result.rows[0];
+  const paths=await readPaths(db,who.tenant,page.runs.map((r:{run:string})=>r.run),who.actor,false);
+  for(const run of page.runs)run.path=paths.get(run.run)??[];
+  return page;
 }
 
 export async function similarRequests(db:PoolClient,who:Identity,subject:string,context:string,service:string){

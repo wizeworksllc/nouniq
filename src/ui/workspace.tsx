@@ -1,21 +1,21 @@
 import {DisplayProvider} from './display.tsx';
-import { AppShell, AppShellMain, Avatar, Button, Input } from '@wizeworks/silicaui-react';
+import { Button, Input } from '@wizeworks/silicaui-react';
 import {currentRoute,writeRoute} from './workspace-route.ts';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronDown, Menu, X } from 'lucide-react';
 import {
   api,
   Feedback,
   labels,
-  roleNames,
   useAction,
   useResource,
   type Role,
   type Workspace,
 } from './common.tsx';
 import { Requests, Provider, Operations } from './work.tsx';
-import { AppBar, WorkspaceNav, type Destination } from './app-navigation.tsx';
+import {Dock,Finder,homeView,lastJob,rememberJob,SideNav,TopBar,useCounts,type Destination,type Frame} from './frame.tsx';
+import {NewsPage} from './news.tsx';
+import {YouPage} from './you.tsx';
 import { Studio } from './studio.tsx';
 
 function Setup({ onDone, cancel }: { onDone: (id: string) => Promise<void>; cancel?: () => void }) {
@@ -104,7 +104,6 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     return ()=>{window.removeEventListener('workspace-access-review',refresh);window.removeEventListener('focus',refresh);};
   },[list.reload]);
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('workspace') || localStorage.getItem('nouniq.workspace.' + user.id) || '');
-  const [menu,toggleMenu]=useState(false);
   const [setup, setSetup] = useState(false);
   const [dirty, setDirty] = useState(false);
   const params=new URLSearchParams(location.search);
@@ -120,9 +119,10 @@ function Shell({ user }: { user: { id: string; name: string } }) {
   const role =
     choice && w?.roles.includes(choice)
       ? choice
-      : w?.roles.includes('designer')
-        ? 'designer'
-        : w?.roles[0];
+      : w
+        ? lastJob(w,w.roles)
+        : undefined;
+  useEffect(()=>{if(w&&role)rememberJob(w,role);},[w?.tenant,role]);
   function select(id: string) {
     localStorage.setItem('nouniq.workspace.' + user.id, id);
     writeRoute('/workspace',true);
@@ -148,7 +148,6 @@ function Shell({ user }: { user: { id: string; name: string } }) {
   const base = '/api/tenants/' + w?.tenant + '/';
   function navigate({role:r,view:v,query:q=''}:Destination) {
     if (!w || !w.roles.includes(r) || !canLeave()) return;
-    toggleMenu(false);
     const url=new URLSearchParams({workspace:w.tenant,role:r});
     if(v) url.set('view',v);
     if(q && r==='initiator' && !v) url.set('request',q);else if(q) url.set('q',q);
@@ -167,18 +166,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
       <a className="skip" href="#content">
         Skip to content
       </a>
-      <AppShell className="layout">
-          <aside className="rail app-shell-sidebar" data-expanded={menu} onKeyDown={e=>{if(e.key==='Escape'&&menu){toggleMenu(false);document.getElementById('rail-toggle')?.focus();}}}>
-            {w&&<Button id="rail-toggle" variant="ghost" className="rail-toggle" aria-expanded={menu} aria-label="Navigation menu" onClick={()=>toggleMenu(!menu)}>{menu?<X/>:<Menu/>}</Button>}
-            <div className="brand"><img className="brand-lockup" src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"/></div>
-            {w && <WorkspaceNav w={w} role={role} view={setup?'':view} go={navigate}/>}
-            <a aria-label={"Account settings for "+user.name} className="account" href="/?account"><Avatar color="primary" aria-hidden="true">{user.name.trim().slice(0,1).toUpperCase()}</Avatar>
-              <span><strong>{user.name}</strong><small>{role ? roleNames[role] : 'Account settings'}</small></span><ChevronDown size={16} aria-hidden="true"/></a>
-          </aside>
-        <div className="workspace-body">
-        {w && role && <AppBar key={w.tenant} w={w} workspaces={list.data??[]} role={role} base={base} go={navigate}
-          select={id=>{if(canLeave())select(id);}} setup={()=>{if(canLeave())setSetup(true);}}/>}
-        <AppShellMain id="content" tabIndex={-1}>
+      <Chrome f={w&&role?{w,workspaces:list.data??[],role,view:setup?'Setup':view,base,name:user.name,go:navigate,select:id=>{if(canLeave())select(id);},setup:()=>{if(canLeave())setSetup(true);}}:undefined}>
           <Feedback error={list.error} />
           {!list.data ? (
             <p>Loading workspaces…</p>
@@ -197,8 +185,8 @@ function Shell({ user }: { user: { id: string; name: string } }) {
           ) : (
             <div key={w.tenant + '/' + role + '/' + revision}>
               <DisplayProvider scope={[user.id,w.tenant,role??'',view]}>
-              {(role!=='designer' || view!=='Overview') && <div className="context">{role && roleNames[role]}</div>}
-              {role === 'designer' ? (
+              {view==='Inbox'&&role ? <NewsPage base={base} role={role} go={navigate}/> : view==='You' ? <YouPage base={base} w={w} name={user.name} user={user.id}/> :
+              role === 'designer' ? (
                 <Studio initialMember={view==='People'||view==='Administration'?query:''} historyFilter={view==='History'?query:''} initialDefinition={view==='Workflows'?query:''} base={base} actor={user.id} name={user.name} tab={view || 'Overview'} setTab={studioTab} onDirty={setDirty}
                   openService={w.roles.includes('initiator')?(q=>navigate({role:'initiator',view:'Services',query:q})):undefined}
                   openQueue={w.roles.includes('provider')?(run=>navigate({role:'provider',view:'',query:run})):undefined}/>
@@ -212,10 +200,18 @@ function Shell({ user }: { user: { id: string; name: string } }) {
               </DisplayProvider>
             </div>
           )}
-        </AppShellMain>
-        </div>
-      </AppShell>
+      </Chrome>
     </>
   );
+}
+// People who ask get a bar at the top. People who do the work get a menu at the side.
+function Chrome({f,children}:{f?:Frame;children:ReactNode}){
+  const main=<main id="content" tabIndex={-1} className="layout mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 pt-6 pb-28 outline-none md:px-10 md:pt-10">{children}</main>;
+  return f?<Framed f={f}>{main}</Framed>:main;
+}
+function Framed({f,children}:{f:Frame;children:ReactNode}){
+  const [find,setFind]=useState(false),counts=useCounts(f.base,f.role),open=()=>setFind(true);
+  return <><div className={f.role==='initiator'?'min-h-dvh':'flex min-h-dvh'}>{f.role==='initiator'?<TopBar f={f} counts={counts} find={open}/>:<SideNav f={f} counts={counts} find={open}/>}{children}</div>
+    <Dock f={f} counts={counts} find={open}/><Finder f={f} open={find} change={setFind}/></>;
 }
 createRoot(document.querySelector('#app')!).render(<App />);
