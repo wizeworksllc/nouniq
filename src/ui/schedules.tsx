@@ -44,15 +44,15 @@ export function RescheduleTimer({base,run,reload}:{base:string;run:Run;reload:()
   const [open,setOpen]=useState(false),[next,setNext]=useState(''),[reason,setReason]=useState(''),[version,setVersion]=useState('');
   const action=useAction(),key=useRef(crypto.randomUUID());
   if(!run.timer_revision||!run.wake_at)return null;
-  return <div>{open?<form className="intake-form" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
-    const date=new Date(next);if(!Number.isFinite(date.getTime()))throw Error('Choose a resume time.');
+  return <div>{open?<form className="m-0 mt-2 flex flex-col gap-3" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
+    const date=new Date(next);if(!Number.isFinite(date.getTime()))throw Error('Pick a time.');
     await api(base+'reschedule-timer',{run:run.run,node:run.workflow_node,expected:version,id:key.current,resumeAt:date.toISOString(),reason});
-    setOpen(false);setNext('');setReason('');await reload();return 'Workflow timer rescheduled.';
+    setOpen(false);setNext('');setReason('');await reload();return 'We changed the time.';
   });}}>
-    <label>New resume time in your time zone<Input required type="datetime-local" value={next} onChange={e=>setNext(e.target.value)}/></label>
-    <label>Reason for changing the timer<Input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-    {version!==run.timer_revision&&<p>The timer changed while this form was open. Review its new time before making another change.</p>}
-    <Button type="submit" disabled={action.busy||version!==run.timer_revision||!next||!reason.trim()}>Save resume time</Button>
-    <Button type="button" variant="outline" onClick={()=>setOpen(false)}>Cancel timer change</Button></form>:
-    <Button variant="outline" onClick={()=>{setVersion(run.timer_revision!);key.current=crypto.randomUUID();setOpen(true);}}>Reschedule workflow timer</Button>}{action.notice}</div>;
+    <div className="grid gap-3 sm:grid-cols-2"><label className="m-0">When must it go on?<Input required type="datetime-local" value={next} onChange={e=>setNext(e.target.value)}/></label>
+      <label className="m-0">Why?<Input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label></div>
+    {version!==run.timer_revision&&<p role="alert" className="m-0">Somebody changed the time while you wrote. Look at the new time first.</p>}
+    <div className="flex flex-wrap gap-2.5"><Button type="submit" color="primary" disabled={action.busy||version!==run.timer_revision||!next||!reason.trim()}>Save the time</Button>
+      <Button type="button" variant="outline" onClick={()=>setOpen(false)}>Go back</Button></div></form>:
+    <Button variant="outline" className="mt-2" onClick={()=>{setVersion(run.timer_revision!);key.current=crypto.randomUUID();setOpen(true);}}>Change the time</Button>}{action.notice}</div>;
 }

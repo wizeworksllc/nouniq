@@ -75,3 +75,13 @@ function useDraft(current:number){
   return {body,id,revision,action,write,clear:()=>write(''),ready:!!body.trim()&&!changed,
     moved:changed&&<p role="alert" className="m-0">This job changed while you wrote. Read it again. <Button type="button" variant="link" onClick={()=>setRevision(current)}>Keep my words</Button></p>};
 }
+// The manager reads the same notes and can add one. A request without an open job has no new notes.
+export function TeamNotes({base,run,node,revision}:{base:string;run:string;node?:string;revision?:number}){
+  const journal=useResource<Entry[]>(base+'handoff/manager/'+run,15000),note=useDraft(revision??0),lines=[...(journal.data??[])].reverse().map(handed);
+  const send=()=>void note.action.act(async()=>{
+    await api(base+'handoff/note',{role:'manager',run,node,revision:note.revision,id:note.id,body:note.body});note.clear();await journal.reload();return 'Saved for the team.';});
+  return <>{node&&revision!==undefined&&<div className="rounded-2xl border border-line bg-base-100 p-2 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">
+      <Box label="Write a note for your team" hint="The person who asked does not see this" max={1000} value={note.body} write={note.write} send={send} ready={note.ready} busy={note.action.busy} action="Save the note">{note.moved}</Box></div>}
+    {note.action.notice}<Feedback error={journal.error}/>{journal.data&&!lines.length&&<p className="m-0 text-muted">No notes yet.</p>}
+    {lines.length>0&&<ol className="m-0 flex list-none flex-col gap-4 p-0" aria-label="Notes of the team">{lines.map(l=><Said key={l.id} line={l}/>)}</ol>}</>;
+}

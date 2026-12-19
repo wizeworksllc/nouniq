@@ -12,6 +12,10 @@ export function initials(name?:string|null){
   const words=(name??'').trim().split(/\s+/).filter(Boolean);
   return ((words[0]?.[0]??'')+(words.length>1?words[words.length-1][0]:'')).toUpperCase()||'?';
 }
+// A title says small numbers in words, like people do.
+const small=['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'];
+export const numberWords=(n:number)=>small[n]??String(n);
+export const listOf=(names:string[])=>names.length>3?names.slice(0,2).join(', ')+' and '+(names.length-2)+' others':names.length>1?names.slice(0,-1).join(', ')+' and '+names[names.length-1]:names[0]??'';
 export const firstName=(name?:string|null)=>(name??'').trim().split(/\s+/)[0]||'Somebody';
 
 // The silhouette says what kind of noun this is: person, place, thing or process.
@@ -63,10 +67,14 @@ export const tail='flex flex-col gap-stack max-md:-mx-page max-md:-mb-28 max-md:
 export function Back({to,onClick}:{to:string;onClick:()=>void}){
   return <div className="-mb-2 md:hidden"><Button variant="ghost" className="btn-square -ml-3" aria-label={'Back to '+to} onClick={onClick}><ArrowLeft size={22}/></Button></div>;
 }
+// The boards show where the page came from, in words, on every screen.
+export function BackLink({children,onClick}:{children:ReactNode;onClick:()=>void}){
+  return <Button variant="ghost" color="primary" className="-mb-3 -ml-3 self-start" onClick={onClick}><ArrowLeft size={18}/>{children}</Button>;
+}
 export const sides='grid items-start gap-4 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]';
 export function Heading({title,lead,children,id,shape,big=false}:{title:ReactNode;lead?:ReactNode;children?:ReactNode;id?:string;shape?:ReactNode;big?:boolean}){
   return <header className={'flex flex-wrap gap-x-4 gap-y-4 md:gap-x-6 '+(shape?'items-center':'items-end')}>{shape}<div className="min-w-0 flex-[1_1_16rem]"><h1 id={id} tabIndex={-1} className={'m-0 font-bold text-balance '+(big?'text-headline':'text-title')}>{title}</h1>
-    {lead&&<p className="mt-2 mb-0 max-w-prose text-lg leading-snug text-muted md:mt-2.5">{lead}</p>}</div>{children&&<div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>}</header>;
+    {lead&&<p className="mt-2 mb-0 max-w-prose text-lg leading-snug text-muted md:mt-2.5">{lead}</p>}</div>{children&&<div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:has-[.input-group]:w-full">{children}</div>}</header>;
 }
 export function Section({title,id,actions,band}:{title:ReactNode;id?:string;actions?:ReactNode;band?:boolean}){
   return <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><h2 id={id} tabIndex={-1} className={'m-0 font-semibold '+(band?'text-band':'text-section')}>{title}</h2>{actions}</div>;
@@ -77,8 +85,12 @@ export function Sheet({title,actions,children,className='',id,label,lead}:{title
     {lead&&<p className="m-0 text-muted">{lead}</p>}{children}</CardBody></Card>;
 }
 const words=(title:ReactNode,detail:ReactNode,big=false)=><><span className={'block font-semibold '+(big?'md:text-lg':'')}>{title}</span>{detail&&<span className={'block text-muted '+(big?'text-sm md:text-base':'text-sm')}>{detail}</span>}</>;
+// The words beside the colors of a chart. A color is never the only sign.
+export function Legend({items}:{items:[paint:string,label:string][]}){
+  return <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-sm">{items.map(([paint,label])=><li key={label} className="inline-flex items-center gap-2"><span aria-hidden="true" className={'size-3 rounded-xs '+paint}/>{label}</li>)}</ul>;
+}
 // A table with the lines and spaces of the boards. It becomes a list on a small screen.
-export const tableLook='[&_th]:text-base [&_thead_th]:text-sm [&_thead_th]:font-semibold [&_thead_th]:text-muted! [&_tr]:border-base-300 @2xl:[&_:is(th,td)]:py-3 [&_:is(th,td):first-child]:pl-0 [&_:is(th,td):last-child]:pr-0 @max-2xl:[&_td]:pl-0';
+export const tableLook='[&_th]:text-base [&_thead_th]:text-sm [&_thead_th]:font-semibold [&_thead_th]:text-muted! [&_thead_th]:wrap-normal [&_tr]:border-base-300 @2xl:[&_:is(th,td)]:py-3 [&_:is(th,td):first-child]:pl-0 [&_:is(th,td):last-child]:pr-0 @max-2xl:[&_td]:pl-0';
 export function Rows({children,label}:{children:ReactNode;label?:string}){
   return <List role="list" aria-label={label}>{children}</List>;
 }

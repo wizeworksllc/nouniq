@@ -119,19 +119,3 @@ export function Insights({base,role,children,openHistory}:{base:string;role:'des
     <Feedback error={error}/>{data && <div className="chart-grid"><ActivityChart days={data.daily}/>{children ?? <ServiceMix services={data.services.filter(s=>s.total>0)} days={data.daily.length}/>}</div>}
   </div>;
 }
-
-export type WorkloadOwner={id:string;name:string;count:number};
-export type WorkloadWait={name:string;service:string;count:number;since:string};
-export function Workload({workload,oldest,drill}:{workload:WorkloadOwner[];oldest:WorkloadWait[];drill:(owner:string,service:string)=>void}) {
-  return <div className="chart-grid team-insights"><section className="data-panel"><div className="panel-title"><h2>Team workload</h2><small>Open assignments</small></div>
-    {!workload.length && <p>No open assignments.</p>}
-    {workload.slice(0,6).map(p=><div className="workload-bar" key={p.id}><Button variant="link" color="primary"
-      aria-label={'Show assignments for '+p.name} onClick={()=>drill(p.id,'')}>{p.name}</Button>
-      <Progress size="sm" color="primary" aria-label={p.name+' assignments'} max={workload[0].count} value={p.count}/><strong>{p.count}</strong></div>)}
-    </section><section className="data-panel"><div className="panel-title"><h2>Longest waits</h2><small>Current steps</small></div>
-    {!oldest.length && <p>No open steps with a recorded start time.</p>}
-    {oldest.slice(0,4).map((s,i)=><div className="wait-row" key={i}><div><Button variant="link" color="primary"
-      aria-label={'Show assignments for service '+s.service} onClick={()=>drill('',s.service)}>{s.service}</Button>
-      <small>{s.name}</small><small>Oldest opened {time(s.since)}</small></div><span>{s.count} waiting</span></div>)}
-    </section></div>;
-}

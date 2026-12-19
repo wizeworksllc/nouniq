@@ -70,3 +70,21 @@ export async function experience({db,who}:Command,days:number){
   FROM sample GROUP BY channel,service ORDER BY open_unanswered DESC,service,channel`,[who.tenant,days]);
   return rows.rows;
 }
+// How people said it went, in three words. A row shows only when three or more different people answered,
+// and the total adds up the shown rows. So nobody can work out what one person said.
+export type RatingRow={service:string;people:number;ratings:number;easy:number;okay:number;hard:number;satisfied:number};
+export async function ratingSummary({db,who}:Command,days:number):Promise<{total:Omit<RatingRow,'service'>|null;services:RatingRow[]}>{
+  if(![7,14,30,90].includes(days))throw new InvalidPublication('Choose a reporting period.');
+  const told=`FROM kernel.request_ratings v JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.support_tickets t USING(tenant,run)
+    WHERE v.tenant=$1 AND v.ease IS NOT NULL AND v.updated_at>=(((now() AT TIME ZONE 'UTC')::date-($2::int-1))::timestamp AT TIME ZONE 'UTC')`;
+  const counts=`count(DISTINCT r.started_by)::int AS people,count(*)::int AS ratings,count(*) FILTER(WHERE v.ease>=4)::int AS easy,count(*) FILTER(WHERE v.ease=3)::int AS okay,
+    count(*) FILTER(WHERE v.ease<=2)::int AS hard,count(*) FILTER(WHERE v.satisfaction>=4)::int AS satisfied`;
+  const services=(await db.query<RatingRow>(`SELECT coalesce(t.topic,r.definition) AS service,${counts} ${told} GROUP BY 1 HAVING count(DISTINCT r.started_by)>=3 ORDER BY hard DESC,ratings DESC,service`,[who.tenant,days])).rows;
+  if(!services.length){
+    const all=(await db.query(`SELECT ${counts} ${told}`,[who.tenant,days])).rows[0];
+    return {services,total:all.people>=3?all:null};
+  }
+  const people=(await db.query(`SELECT count(DISTINCT r.started_by)::int AS n ${told} AND coalesce(t.topic,r.definition)=ANY($3::text[])`,[who.tenant,days,services.map(s=>s.service)])).rows[0].n as number;
+  const add=(key:'ratings'|'easy'|'okay'|'hard'|'satisfied')=>services.reduce((n,s)=>n+s[key],0);
+  return {services,total:{people,ratings:add('ratings'),easy:add('easy'),okay:add('okay'),hard:add('hard'),satisfied:add('satisfied')}};
+}

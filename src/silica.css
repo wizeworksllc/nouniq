@@ -5,8 +5,8 @@
 :root[data-accent="slate"] { --color-primary: #2e3a46; }
 /* The React package composes these classes from props at runtime. */
 @source inline("toggle-group toggle-group-item toggle-group-{sm,lg} toggle-group-{primary,neutral} fieldset fieldset-legend card-body card-actions");
-@source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-primary progress-sm progress-bar btn-square");
-@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} tabs tabs-{list,list-scroll,scroller,tab,indicator,panel} scroll-strip alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm}");
+@source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-{primary,warning} progress-sm progress-bar btn-square");
+@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} tabs tabs-{list,list-scroll,scroller,tab,indicator,panel} scroll-strip alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm} select-sm btn-neutral");
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @plugin "@wizeworks/silicaui" {
   colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line;
@@ -128,6 +128,8 @@ a { color: var(--color-primary); text-decoration: underline; }
 /* Keep text and its background in sync when swapping the active palette. */
 .btn { transition-property: box-shadow, border-color, transform; }
 
+/* A field inside a sentence is sand, not white. SilicaUI reads its fill and its line from these tokens. */
+.field-shell { --color-base-100: var(--color-sand); --select-border: transparent; --input-border: transparent; }
 
 /* The four noun shapes. SilicaUI has no part for these. */
 .shape { --s: 2.75rem; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--s); height: var(--s); color: #fff; font-size: calc(var(--s)*.34); font-weight: 600; line-height: 1; letter-spacing: 0; }
@@ -176,6 +178,6 @@ a { color: var(--color-primary); text-decoration: underline; }
 /* The box around these fields shows the focus. */
 :is(.command-palette-input,.bare):is(:focus,:focus-visible) { outline: none; box-shadow: none; }
 /* The side menu is always dark. Its open page is a light line, not a colored one. */
-.side { background-image: none; --sidebar-ink: var(--color-base-content); --sidebar-accent: var(--color-base-content); --color-base-100: #2e3a46; --color-base-200: #42515f; }
+.side { background-image: none; --sidebar-ink: var(--color-base-content); --sidebar-accent: var(--color-base-content); --color-base-100: #2e3a46; --color-base-200: #42515f; --color-neutral: #f8f6ee; --color-neutral-content: #26313b; }
 :root[data-theme="dark"] .side { --color-base-100: #121920; --color-base-200: #2b3743; }
 .side .sidebar-group-label { color: var(--color-muted); font-weight: 500; }

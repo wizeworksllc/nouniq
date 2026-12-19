@@ -1,6 +1,6 @@
 import {DisplayProvider} from './display.tsx';
 import { Button, Input } from '@wizeworks/silicaui-react';
-import {currentRoute,writeRoute} from './workspace-route.ts';
+import {currentRoute,viewOf,writeRoute} from './workspace-route.ts';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -13,7 +13,7 @@ import {
   type Workspace,
 } from './common.tsx';
 import {Requests} from './ask.tsx';
-import {Operations} from './work.tsx';
+import {Lead} from './lead.tsx';
 import {Guides} from './guides.tsx';
 import {People,Places,Things} from './lookup.tsx';
 import {MyWork} from './my-work.tsx';
@@ -112,7 +112,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
   const [setup, setSetup] = useState(false);
   const [dirty, setDirty] = useState(false);
   const params=new URLSearchParams(location.search);
-  const [view,setView]=useState(()=>params.get('view') ?? (params.get('role') && params.get('role')!=='designer'?'':'Overview'));
+  const [view,setView]=useState(()=>viewOf(params));
   const [query,setQuery]=useState(()=>params.get('q') ?? '');
   const [revision,setRevision]=useState(0);
   const canLeave = () => !dirty || window.confirm('Leave with unsaved changes?');
@@ -146,7 +146,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
       const args=new URLSearchParams(location.search),r=args.get('role');
       currentRoute.path=route;setSelected(args.get('workspace')||'');
       setChoice(r && Object.hasOwn(labels,r)?r as Role:undefined);
-      setView(args.get('view')??(r && r!=='designer'?'':'Overview'));setQuery(args.get('q')??'');setDirty(false);setSetup(false);setRevision(n=>n+1);
+      setView(viewOf(args));setQuery(args.get('q')??'');setDirty(false);setSetup(false);setRevision(n=>n+1);
     };
     window.addEventListener('popstate',restore);return ()=>window.removeEventListener('popstate',restore);
   });
@@ -198,7 +198,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
               ) : role === 'provider' ? (
                 <Work base={base} view={view} query={query} name={user.name} w={w} go={navigate}/>
               ) : role === 'manager' ? (
-                <Operations base={base} showReport={view==='Reports'} selection={view==='Withdrawal review'?'':query} withdrawalRun={view==='Withdrawal review'?query:undefined}/>
+                <Lead base={base} view={view} query={query} section={params.get('section')??''} name={user.name} w={w} go={navigate}/>
               ) : (
                 <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Administration',query:'Directory'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} actor={user.id} tenant={w.tenant} initialSearch={query} section={view} onDirty={setDirty} />
               )}

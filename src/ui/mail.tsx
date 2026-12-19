@@ -3,16 +3,6 @@ import {useState} from 'react';
 import { mailSubjects } from '../mail-events.ts';
 import { api, Empty, Feedback, time, useAction, useResource } from './common.tsx';
 type Notice={reports:{source:string;status:string;code:string;received_at:string}[];gateway:null|string;id:string;event:string;definition:string;recipient:string|null;state:string;attempts:number;problem:string|null;created_at:string};
-export function MailPreference({base,role}:{base:string;role:string}) {
-  const path=base+'mail-preference/'+role;
-  const {data,error,reload}=useResource<{enabled:boolean}>(path);
-  const action=useAction();
-  return <Collapse ghost className="mail-preference"><CollapseTitle>Email preferences</CollapseTitle><CollapseContent><Feedback error={error}/>
-    {data && <><p>Workspace email is {data.enabled?'on':'off'}.</p>
-      <Button size="sm" variant="outline" color="primary" disabled={action.busy} onClick={()=>void action.act(async()=>{
-        await api(path,{enabled:!data.enabled});await reload();
-      })}>{data.enabled?'Turn email off':'Turn email on'}</Button></>}{action.notice}</CollapseContent></Collapse>;
-}
 export function MailHistory({base}:{base:string}) {
   const [filter,setFilter]=useState('all'),[page,setPage]=useState(0);
   const {data,error,reload}=useResource<Notice[]>(base+'mail?'+new URLSearchParams({filter,page:String(page)}),true);

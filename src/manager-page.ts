@@ -7,7 +7,7 @@ export type OperationsQuery={
   assignmentPage:number;approvalPage:number;systemPage:number;
 };
 
-const details=`SELECT r.run,r.priority,r.priority_revision,r.subject,r.parent,r.wake_at,
+export const details=`SELECT r.run,r.priority,r.priority_revision,r.subject,r.parent,r.wake_at,
         CASE WHEN r.wake_at IS NOT NULL THEN (SELECT e.seq FROM kernel.events e WHERE e.tenant=r.tenant AND e.run=r.run AND e.node=r.node AND e.event IN ('timer.started','timer.rescheduled') ORDER BY seq DESC LIMIT 1) END::text AS timer_revision,
         r.node AS workflow_node,r.waiting_signal,r.blocked_reason,r.definition,r.state,r.closure_kind,r.outcome,r.queued_at,t.kind,d.state AS delivery,${taskOpenedAt},
         EXISTS(SELECT FROM kernel.provisioning x WHERE (x.tenant,x.run,x.node)=(r.tenant,r.run,r.node) AND x.state IN ('queued','sending')) AS verifying_access,

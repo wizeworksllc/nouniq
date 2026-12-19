@@ -1,7 +1,7 @@
 import {backups,type BackupEdit,conversationHold,policy,savePolicy,cleanup,type Policy} from './retention.ts';
 import {demandSeries} from './workforce.ts';
 import {draftTotals} from './draft-activity.ts';
-import {experience,rateRequest} from './experience.ts';
+import {experience,rateRequest,ratingSummary} from './experience.ts';
 import {board,library,notices,publishNotice,respond,type AdvisoryEdit,type Reaction} from './advisories.ts';
 import {checkGroup,chooseManager,saveGroup,revokeGroups,type ApprovalGroup} from './approval-groups.ts';
 import {roster} from './staffing.ts';
@@ -22,6 +22,10 @@ import {spareTime,type Spare} from './spare-time.ts';
 import {draftPath,readPaths} from './request-path.ts';
 import {navCounts,type NavRole} from './nav-counts.ts';
 import {stuckList} from './stuck.ts';
+import {finishedWork,oneRequest,workPage,type WorkQuery} from './open-work.ts';
+import {dismissAlike,findAlike} from './look-alike.ts';
+import {timeReport} from './time-report.ts';
+import {teamLoad} from './team-load.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
 import {requestStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
@@ -2743,6 +2747,35 @@ export class Kernel {
   }
   stuck(who:Identity){
     return this.command(who,'manager',({db})=>stuckList(db,who));
+  }
+  openWork(who:Identity,query:WorkQuery){
+    return this.command(who,'manager',({db})=>workPage(db,who,query));
+  }
+  finishedWork(who:Identity,term:string,page:number){
+    return this.command(who,'manager',({db})=>finishedWork(db,who,term,page));
+  }
+  openRequest(who:Identity,run:string){
+    return this.command(who,'manager',cmd=>oneRequest(cmd,run));
+  }
+  // Similar requests share words from private answers, so a manager who reads them leaves a trace.
+  lookAlike(who:Identity){
+    return this.command(who,'manager',async cmd=>{
+      const groups=await findAlike(cmd);
+      await recordPrivateRead(cmd,{definition:'Look-alike requests',revision:1},'audit.duplicate_search_viewed',groups);
+      return groups;
+    });
+  }
+  dismissAlike(who:Identity,runs:string[]){
+    return this.command(who,'manager',cmd=>dismissAlike(cmd,runs));
+  }
+  timeReport(who:Identity,days:number){
+    return this.command(who,'manager',cmd=>timeReport(cmd,days));
+  }
+  teamLoad(who:Identity){
+    return this.command(who,'manager',teamLoad);
+  }
+  ratingSummary(who:Identity,days:number){
+    return this.command(who,'manager',cmd=>ratingSummary(cmd,days));
   }
 
   async inboxCount(who:Identity,role:'initiator'|'provider'|'manager'|'designer'){

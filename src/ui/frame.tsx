@@ -1,5 +1,4 @@
-import {Button,Badge,CommandPalette,Dock as DockBar,DockItem,DockLabel,Drawer,DrawerContent,DrawerTitle,DropdownMenu,DropdownMenuContent,DropdownMenuGroup,DropdownMenuItem,DropdownMenuLabel,
-  DropdownMenuSeparator,DropdownMenuTrigger,Kbd,Navbar,NavbarEnd,NavbarStart,Sidebar,SidebarContent,SidebarFooter,SidebarGroup,SidebarGroupLabel,SidebarHeader,SidebarItem,type CommandItem} from '@wizeworks/silicaui-react';
+import {Button,Badge,CommandPalette,Dock as DockBar,DockItem,DockLabel,Drawer,DrawerContent,DrawerTitle,DropdownMenu,DropdownMenuContent,DropdownMenuGroup,DropdownMenuItem,DropdownMenuLabel,DropdownMenuSeparator,DropdownMenuTrigger,Kbd,Navbar,NavbarEnd,Sidebar,SidebarContent,SidebarFooter,SidebarGroup,SidebarGroupLabel,SidebarHeader,SidebarItem,type CommandItem} from '@wizeworks/silicaui-react';
 import {Bell,BookOpen,Box,CalendarOff,CirclePlus,CircleUserRound,History,Hourglass,Inbox as InboxIcon,ListChecks,ListTodo,LogOut,MapPin,Menu as MenuIcon,
   MessageCircleHeart,OctagonPause,Plus,Route,Search,Settings,UserRound,Users,ChevronsUpDown,type LucideIcon} from 'lucide-react';
 import {useEffect,useState,type ReactElement,type ReactNode} from 'react';
@@ -24,6 +23,8 @@ export const entries:Entry[]=[
   {label:'What is stuck',role:'manager',view:'Stuck',icon:OctagonPause,count:'stuck',also:['Overview']},
   {label:'Your team',role:'manager',view:'Team',icon:Users,also:['Plan']},
   {label:'All open work',role:'manager',view:'',icon:ListChecks,count:'open',also:['Same','Withdrawal review']},
+  {label:'Guides',role:'manager',view:'Guides',icon:BookOpen,group:'Look after'},
+  {label:'Things on loan',role:'manager',view:'Loans',icon:Box,group:'Look after'},
   {label:'Where time goes',role:'manager',view:'Reports',icon:Hourglass,group:'Look back'},
   {label:'What people say',role:'manager',view:'Ratings',icon:MessageCircleHeart,group:'Look back'},
   {label:'Cover my decisions',role:'manager',view:'Cover',icon:CalendarOff,group:'Your own'},

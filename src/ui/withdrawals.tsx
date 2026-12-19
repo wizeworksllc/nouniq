@@ -1,8 +1,9 @@
 import {X} from 'lucide-react';
-import { Fieldset, FieldsetLegend, Button, Checkbox, Collapse, CollapseContent, CollapseTitle, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
+import {Button,Checkbox,Collapse,CollapseContent,CollapseTitle,NativeSelect,Textarea} from '@wizeworks/silicaui-react';
 import {canReconcile,dispositions,type Disposition,type FollowupAssignment} from '../reconciliation.ts';
-import {useEffect,useRef,useState} from 'react';
-import {api,Feedback,time,useAction,useResource} from './common.tsx';
+import {useEffect,useState} from 'react';
+import {api,Feedback,useAction,useResource} from './common.tsx';
+import {firstName,Pic,RowItem,Rows,Sheet,when} from './parts.tsx';
 import type {WithdrawalReview} from '../withdrawal.ts';
 export type Withdrawal={unanswered?:string;recovery?:boolean;id:string;reason:string;state:string;resolution:string|null;requested_at:string};
 
@@ -40,62 +41,55 @@ export function FalseAlarm({base,run,node,revision,state,reload}:{base:string;ru
 }
 
 type Item={unanswered:string|null;recovery:boolean;false_alarm:boolean;id:string;run:string;reason:string;requested_at:string;subject:string|null;definition:string;requester:string|null};
-function Review({base,item,refresh}:{base:string;item:Item;refresh:()=>Promise<void>}){
+const kinds:Record<string,string>={humanTask:'a job',approval:'a decision',receipt:'a message to another system','directory membership':'access to an app','equipment loan':'a thing on loan'};
+const effectStates:Record<string,string>={open:'still open',completed:'done',cancelled:'stopped',approved:'yes',rejected:'no',issued:'the person has it',returned:'it came back',confirmed:'done',queued:'waits',sending:'runs now',retrying:'tries again',blocked:'did not work',manual:'a person did it'};
+// A manager sees what is already done before a request stops. Nothing that was done is forgotten.
+function Review({base,item,refresh,open:start}:{base:string;item:Item;refresh:(message:string)=>Promise<void>;open?:boolean}){
   const [review,setReview]=useState<WithdrawalReview>(),[note,setNote]=useState('');
   const [selected,setSelected]=useState<Record<string,FollowupAssignment>>({});
-  const count=review?.runs.filter(r=>r.state==='ready'||r.state==='waiting').length;
   const providers=useResource<{actor:string;name:string}[]>(review?.effects.some(canReconcile)?base+'providers':null);
-  const a=useAction();
+  const a=useAction(),title=item.subject||item.definition,who=item.requester?firstName(item.requester):'The customer';
   async function load(){setReview(await api<WithdrawalReview>(base+'withdrawals/review',{id:item.id}));setSelected({});}
-  const retryable=review?.failure&&review.effects.some(effect=>effect.kind==='receipt'&&effect.state==='blocked'&&
+  useEffect(()=>{if(start)void a.act(load);},[]);
+  const count=review?.runs.filter(r=>r.state==='ready'||r.state==='waiting').length??0,checks=review?.effects.filter(canReconcile)??[],picked=Object.values(selected);
+  const retryable=!!review?.failure&&review.effects.some(effect=>effect.kind==='receipt'&&effect.state==='blocked'&&
     effect.run===review.failure?.run&&effect.node===review.failure?.node);
-  const launch=review?.retries.some(t=>t.kind==='children'&&t.run===review.failure?.run&&t.node===review.failure.node);
+  const launch=!!review?.retries.some(t=>t.kind==='children'&&t.run===review.failure?.run&&t.node===review.failure.node);
   async function decide(accept:boolean,retryReceipt=false,retry?:'children'|'all'){
     await a.act(async()=>{
-      try{await api(base+'withdrawals/resolve',{id:item.id,token:review?.token??'',note,accept,retryReceipt,retry,followups:accept?Object.values(selected):[]});}
+      try{await api(base+'withdrawals/resolve',{id:item.id,token:review?.token??'',note,accept,retryReceipt,retry,followups:accept?picked:[]});}
       catch(error){setReview(undefined);throw error;}
-      await refresh();
+      window.dispatchEvent(new Event('nouniq-changed'));
+      await refresh(accept?'“'+title+'” is closed.':retryReceipt||retry?'We try it again now.':'“'+title+'” goes on.');
     });
   }
-  return <article className="data-panel"><h3>{item.subject||item.definition}</h3>{item.unanswered&&<strong>Unanswered reminder. Review the request before closing.</strong>}{item.recovery&&<strong>Fulfillment failed. Assign every completed or uncertain action for verification before closing.</strong>}{item.false_alarm&&<strong>Possible false alarm</strong>}<p>{item.requester} · {time(item.requested_at)}</p><p>{item.reason}</p>
-    <Button disabled={a.busy} variant="outline" onClick={()=>void a.act(load)}>{review?'Refresh withdrawal review':'Review withdrawal'}</Button>
-    {review && <div className="intake-form">{review.failure&&<p>Blocked step: {review.failure.definition} / {review.failure.node}. Review all related workflows before closing the request.</p>}<p>If you close this request, {count} open {count===1?'workflow':'workflows'} will close.</p>
-      {review.effects.length>0 && <Collapse ghost open><CollapseTitle>Work to reconcile</CollapseTitle><CollapseContent><ul>{review.effects.map(e=><li key={[e.run,e.node,e.kind].join('/')}>
-        <strong>{e.definition}</strong> · {e.node} · {e.kind==='humanTask'?'Provider task':e.kind} · {e.state}{e.owner?' · '+e.owner:''}{e.attempts?' · '+e.attempts+' delivery attempts':''}</li>)}</ul></CollapseContent></Collapse>}
-      <p>{review.sending?'An external action is in flight. Refresh after it settles.':'Assign a provider to verify any completed work that needs follow-up after closure.'}</p>
-      {review.effects.some(canReconcile)&&<Fieldset><FieldsetLegend>Assign follow-up work</FieldsetLegend>
-        <Feedback error={providers.error}/>{review.effects.filter(canReconcile).map(e=>{
-          const key=JSON.stringify([e.run,e.node,e.kind]),f=selected[key],label=e.definition+' · '+(e.kind==='equipment loan'?e.owner:e.node)+' · '+e.kind;
-          return <div key={key}><label><Checkbox color="primary" checked={!!f} onChange={ev=>{
-            const next={...selected};if(ev.target.checked)next[key]={run:e.run,node:e.node,kind:e.kind,provider:'',instructions:''};else delete next[key];setSelected(next);
-          }}/>{label}</label>{f&&<><label>Provider for {label}<NativeSelect value={f.provider} onChange={ev=>setSelected({...selected,[key]:{...f,provider:ev.target.value}})}>
-            <option value="">Choose a provider</option>{providers.data?.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}
-          </NativeSelect></label><label>Private instructions for {label}<Textarea maxLength={500} value={f.instructions}
-            onChange={ev=>setSelected({...selected,[key]:{...f,instructions:ev.target.value}})}/></label></>}</div>;
-        })}</Fieldset>}
-      <label>Decision shared with requester<Textarea maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>
-      {retryable&&<p>Retry sends only the blocked receipt using its original reference. The request stays open and completed steps are preserved. Clear follow-up selections to retry.</p>}
-      {launch&&<p>Correct the cause first. Retrying uses the same published versions and submitted answers.</p>}
-      {(launch||retryable)&&review.retries.length>1&&<Fieldset><FieldsetLegend>Recover blocked branches together</FieldsetLegend>
-        <ul>{review.retries.map(t=><li key={t.run}>{t.definition} / {t.node} / {t.kind==='children'?'Launch related work':'Retry receipt'}</li>)}</ul>
-        <p>All listed retries are queued together. Completed work stays complete. Each branch may still need attention after it runs.</p>
-        <Button variant="outline" disabled={a.busy||!note.trim()||review.sending||!!Object.keys(selected).length} onClick={()=>void decide(false,false,'all')}>Retry all blocked branches</Button>
-      </Fieldset>}
-      <div className="buttons">{launch&&<Button color="primary" disabled={a.busy||!note.trim()||review.sending||!!Object.keys(selected).length}
-        onClick={()=>void decide(false,false,'children')}>Retry blocked launch</Button>}{retryable&&<Button color="primary" disabled={a.busy||!note.trim()||review.sending||!!Object.keys(selected).length}
-        onClick={()=>void decide(false,true)}>Retry blocked receipt</Button>}
-      <Button disabled={a.busy||!note.trim()||review.sending||(item.recovery||!!item.unanswered)&&review.effects.filter(canReconcile).length!==Object.keys(selected).length||Object.values(selected).some(f=>!f.provider||!f.instructions.trim())} onClick={()=>void decide(true)}>{item.unanswered?'Close without a reply':item.recovery?'Close failed work':item.false_alarm?'Confirm false alarm and close':'Accept withdrawal and close'}</Button>
-      <Button variant="outline" disabled={a.busy||!note.trim()} onClick={()=>void decide(false)}>Keep request open</Button></div></div>}{a.notice}</article>;
+  const must=item.recovery||!!item.unanswered,blocked=a.busy||!note.trim()||!!review?.sending,again=blocked||picked.length>0;
+  const why=item.recovery?'A step did not work. Look at what is already done.':item.unanswered?who+' did not answer, also not after a reminder.':item.false_alarm?'Somebody says that this is a false alarm.':who+' wants to stop it.';
+  return <RowItem wide shape={<Pic text={title} size="fit"/>} title={title+(item.requester?' for '+item.requester:'')} detail={why+' “'+item.reason+'” '+when(item.requested_at,true)} below={review&&<div className="flex flex-col gap-4 rounded-box bg-base-200 p-panel">
+      <p className="m-0">{count===0?'All the work is done already.':'If you close it, '+(count===1?'one part stops.':count+' parts stop.')}{review.failure?' It stopped at “'+review.failure.node+'” in '+review.failure.definition+'.':''}{review.sending?' Another system works on it now. Wait a little, then look again.':''}</p>
+      {review.effects.length>0&&<section className="m-0" aria-label="What happened already"><h4 className="m-0 font-semibold">What happened already</h4><ul className="m-0 mt-1.5 flex list-none flex-col gap-1.5 p-0">{review.effects.map(e=>{
+        const key=JSON.stringify([e.run,e.node,e.kind]),f=selected[key],name=e.definition+', '+(kinds[e.kind]??e.kind)+(e.owner?', '+e.owner:'')+(e.kind==='equipment loan'?'':', “'+e.node+'”'),text=<>{name}: <strong className="font-semibold">{effectStates[e.state]??e.state}</strong>{e.attempts?' after '+e.attempts+(e.attempts===1?' try':' tries'):''}</>;
+        return <li key={key} className="flex flex-col gap-2">{canReconcile(e)?<label className="m-0 flex items-start gap-2.5"><Checkbox color="primary" checked={!!f} onChange={ev=>{
+            const next={...selected};if(ev.target.checked)next[key]={run:e.run,node:e.node,kind:e.kind,provider:'',instructions:''};else delete next[key];setSelected(next);}}/><span>{text}. Somebody must check it.</span></label>:<span className="pl-8">{text}</span>}
+          {f&&<div className="grid gap-3 pl-8 sm:grid-cols-2"><label className="m-0">Who checks it?<NativeSelect aria-label={'Who checks '+name} value={f.provider} onChange={ev=>setSelected({...selected,[key]:{...f,provider:ev.target.value}})}><option value="">Pick a person</option>{providers.data?.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</NativeSelect></label>
+            <label className="m-0">What must they look at?<Textarea aria-label={'What must they look at for '+name} rows={2} maxLength={500} value={f.instructions} onChange={ev=>setSelected({...selected,[key]:{...f,instructions:ev.target.value}})}/></label></div>}</li>;})}</ul></section>}
+      <Feedback error={providers.error}/>
+      <label className="m-0">What do you tell {who}?<Textarea required rows={2} maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>
+      {must&&checks.length>picked.length&&<p className="m-0">Pick a person for each thing that somebody must check. Then you can close it.</p>}
+      {(retryable||launch)&&<p className="m-0 text-muted">You can also try the step again. Repair the cause first. Work that is done stays done.</p>}
+      <div className="flex flex-wrap gap-2.5">
+        {(launch||retryable)&&<Button color="primary" disabled={again} onClick={()=>void(launch?decide(false,false,'children'):decide(false,true))}>Try it again</Button>}
+        {(launch||retryable)&&review.retries.length>1&&<Button variant="outline" disabled={again} onClick={()=>void decide(false,false,'all')}>Try all {review.retries.length} steps again</Button>}
+        <Button variant={launch||retryable?'outline':'solid'} color={launch||retryable?undefined:'primary'} disabled={blocked||must&&checks.length!==picked.length||picked.some(f=>!f.provider||!f.instructions.trim())} onClick={()=>void decide(true)}>Yes, close it</Button>
+        <Button variant="outline" disabled={a.busy||!note.trim()} onClick={()=>void decide(false)}>No, go on with it</Button></div></div>}>
+    <Button variant="outline" disabled={a.busy} aria-expanded={!!review} aria-label={(review?'Look again at ':'Look at ')+title} onClick={()=>void a.act(load)}>{review?'Look again':'Look at it'}</Button>{a.notice}</RowItem>;
 }
 
-export function Withdrawals({base,reload,target}:{base:string;reload:()=>Promise<void>;target?:string}){
-  const list=useResource<Item[]>(base+'withdrawals',true);
-  const heading=useRef<HTMLHeadingElement>(null),focused=useRef(false);
-  useEffect(()=>{if(target&&list.data&&!focused.current){heading.current?.focus();focused.current=true;}},[target,list.data]);
+export function Withdrawals({base,reload,target,say}:{base:string;reload:()=>Promise<void>;target?:string;say?:boolean}){
+  const list=useResource<Item[]>(base+'withdrawals',10000),[notice,notify]=useState('');
   const items=target?list.data?.filter(item=>item.run===target):list.data;
-  if(!target&&!list.error&&!items?.length)return null;
-  return <section aria-label="Withdrawal reviews"><h2 ref={heading} tabIndex={-1}>Withdrawal reviews</h2><Feedback error={list.error}/>
-    {target&&items?.length===0 && <p>The linked withdrawal has already been resolved.</p>}{items?.map(item=><Review key={item.id} base={base} item={item} refresh={async()=>{await list.reload();await reload();}}/>)}</section>;
+  if(!items?.length&&!notice&&!list.error)return say&&items?<p role="status" className="m-0">This is done already. Nobody waits for you.</p>:null;
+  return <><Feedback error={list.error} message={notice}/>{!!items?.length&&<Sheet title={target?'Stop this request?':'Stop these requests?'} id="stop-these"><Rows>{items.map(item=><Review key={item.id} base={base} item={item} open={!!target} refresh={async message=>{notify(message);await list.reload();await reload();}}/>)}</Rows></Sheet>}</>;
 }
 
 export function ReportDisposition({base,run,node,reload,equipment=false,revision}:{revision:number;base:string;run:string;node:string;reload:()=>Promise<void>;equipment?:boolean}){
@@ -113,20 +107,17 @@ type FollowupRow={run:string;title:string;source:string;subject:string|null;node
   state:string;disposition:Disposition|null;reporter:string|null;reported_at:string|null};
 function Evidence({base,row}:{base:string;row:FollowupRow}){
   const [evidence,setEvidence]=useState(''),action=useAction();
-  return <div><small>{row.reporter||'Provider'} · {time(row.reported_at!)}</small>
-    <Button variant="link" disabled={action.busy} onClick={()=>void action.act(async()=>{
+  return <><Button variant="outline" disabled={action.busy} aria-expanded={!!evidence} onClick={()=>void action.act(async()=>{
       if(evidence){setEvidence('');return;}
       const data=await api<{evidence:string}>(base+'withdrawals/evidence',{run:row.run});setEvidence(data.evidence);
-    })}>{evidence?'Hide verification evidence':'View verification evidence'}</Button>{evidence&&<p>{evidence}</p>}{action.notice}</div>;
+    })}>{evidence?'Hide it':'How do they know?'}</Button>{evidence&&<p className="m-0 w-full whitespace-pre-wrap text-base-content wrap-anywhere">{evidence}</p>}{action.notice}</>;
 }
+// After a request stops, somebody can check what was already done. This is the list of those checks.
 export function FollowupHistory({base}:{base:string}){
-  const [open,setOpen]=useState(false),[page,setPage]=useState(0);
-  const list=useResource<{rows:FollowupRow[];more:boolean}>(open?base+'withdrawals/followups?page='+page:null,open);
-  return <Collapse onToggle={e=>setOpen(e.currentTarget.open)}><CollapseTitle>Withdrawal follow-up history</CollapseTitle><CollapseContent>
-    {open&&<><Feedback error={list.error}/>{list.data?.rows.length===0&&<p>No follow-up assignments on this page.</p>}
-    {list.data?.rows.map(row=><article className="row" key={row.run}><div><h3>{row.subject||row.source} · {row.node}</h3>
-      <p>{row.kind} · {row.disposition?dispositions[row.disposition]:row.state==='cancelled'?'Follow-up cancelled':'Awaiting verification'} · {row.provider||row.assignee||'Awaiting assignment'}</p>
-      {row.disposition&&<Evidence base={base} row={row}/>}</div></article>)}
-      {(page>0||list.data?.more)&&<nav aria-label="Follow-up history pages"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>
-        <Button disabled={!list.data?.more} onClick={()=>setPage(page+1)}>Next</Button></nav>}</>}</CollapseContent></Collapse>;
+  const [page,setPage]=useState(0);
+  const list=useResource<{rows:FollowupRow[];more:boolean}>(base+'withdrawals/followups?page='+page,15000);
+  if(!list.data?.rows.length&&!page&&!list.error)return null;
+  return <Sheet title="Checks after a request stopped" id="stopped-checks"><Feedback error={list.error}/><Rows>{list.data?.rows.map(row=><RowItem wide key={row.run} shape={<Pic text={row.source} size="fit"/>} title={(row.subject||row.source)+', '+(kinds[row.kind]??row.kind)}
+      detail={row.disposition?dispositions[row.disposition]+'. '+(row.reporter||'A team member')+', '+when(row.reported_at,true):row.state==='cancelled'?'This check stopped.':(row.provider||row.assignee||'Nobody')+' checks it.'}>{row.disposition&&<Evidence base={base} row={row}/>}</RowItem>)}</Rows>
+    {(page>0||list.data?.more)&&<nav aria-label="More checks" className="flex gap-2"><Button variant="outline" disabled={!page} onClick={()=>setPage(page-1)}>Back</Button><Button variant="outline" disabled={!list.data?.more} onClick={()=>setPage(page+1)}>More</Button></nav>}</Sheet>;
 }

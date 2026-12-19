@@ -16,29 +16,27 @@ export function SavedViews({base,role,filters,apply}:Props){
     await api(path,edit);
     if(edit.revision===0){setKey(crypto.randomUUID());setName('');}
     setPending(undefined);await list.reload();
-    if(forecast)return 'remove' in edit?'Scenario removed.':edit.revision?'Scenario updated.':'Scenario saved.';
-    return 'remove' in edit?'Saved view removed.':edit.revision?'View updated.':'View saved.';
+    return 'remove' in edit?'It is gone.':'Saved.';
   });
-  return <Collapse ghost className="saved-views" onToggle={event=>setOpen(event.currentTarget.open)}>
-    <CollapseTitle>{forecast?'Saved scenarios':'Saved views'}</CollapseTitle><CollapseContent>
-    <p>{forecast?'Only you can use these scenarios. Apply saved assumptions to the current team, period and skill selection. Demand and staffing come from the current forecast.':'Only you can use these views. They save filters and search text. Results reflect your current access.'}</p>
+  const what=forecast?'plan':'filter';
+  return <Collapse ghost onToggle={event=>{if(event.target===event.currentTarget)setOpen(event.currentTarget.open);}}>
+    <CollapseTitle>Your saved {what}s</CollapseTitle><CollapseContent><div className="flex flex-col gap-3">
+    <p className="m-0 text-sm text-muted">{forecast?'Only you see them. A plan keeps your “what if” numbers.':'Only you see them. A filter keeps what you search and pick.'}</p>
     <Feedback error={list.error}/>
-    {list.data?.map(v=><div className="buttons" key={v.id}>
-      <Button variant="link" disabled={action.busy} onClick={()=>void action.act(async()=>{
-        setPending(undefined);apply(v.filters);return forecast?'Scenario applied.':'View applied.';
+    {!!list.data?.length&&<ul className="m-0 flex list-none flex-col gap-1 p-0">{list.data.map(v=><li className="flex flex-wrap items-center gap-2" key={v.id}>
+      <Button variant="link" color="primary" className="min-w-0 flex-1 justify-start px-0 text-left whitespace-normal" disabled={action.busy} onClick={()=>void action.act(async()=>{
+        setPending(undefined);apply(v.filters);return '“'+v.name+'” is on.';
       })}>{v.name}</Button>
-      <Button variant="outline" aria-label={'Update '+v.name} disabled={action.busy} onClick={()=>setPending({view:v,remove:false})}>Update</Button>
-      <Button variant="outline" aria-label={'Remove '+v.name} disabled={action.busy} onClick={()=>setPending({view:v,remove:true})}>Remove</Button>
-    </div>)}
-    {pending?<div className="buttons"><p>{pending.remove?'Remove “'+pending.view.name+'”?':'Replace “'+pending.view.name+'” with the current '+(forecast?'assumptions':'filters')+'?'}</p>
-      <Button disabled={action.busy} onClick={()=>void save(pending.remove?{id:pending.view.id,revision:pending.view.revision,remove:true}:{...pending.view,filters})}>
-        {forecast?(pending.remove?'Remove scenario':'Replace assumptions'):(pending.remove?'Remove saved view':'Replace filters')}</Button>
-      <Button disabled={action.busy} variant="outline" onClick={()=>setPending(undefined)}>Cancel</Button>
-    </div>:<form className="buttons" onSubmit={e=>{e.preventDefault();void save({id:key,revision:0,name,filters});}}>
-      <label>{forecast?'Scenario name':'View name'}<Input required maxLength={60} disabled={action.busy} value={name} onChange={e=>{setName(e.target.value);setKey(crypto.randomUUID());}}/></label>
-      <Button type="submit" disabled={action.busy||!name.trim()}>{forecast?'Save scenario':'Save current view'}</Button>
+      <Button variant="ghost" size="sm" aria-label={'Change '+v.name} disabled={action.busy} onClick={()=>setPending({view:v,remove:false})}>Change</Button>
+      <Button variant="ghost" size="sm" aria-label={'Delete '+v.name} disabled={action.busy} onClick={()=>setPending({view:v,remove:true})}>Delete</Button>
+    </li>)}</ul>}
+    {pending?<div className="flex flex-col gap-2"><p className="m-0">{pending.remove?'Delete “'+pending.view.name+'”?':'Put what you see now into “'+pending.view.name+'”?'}</p><div className="flex flex-wrap gap-2">
+      <Button color="primary" disabled={action.busy} onClick={()=>void save(pending.remove?{id:pending.view.id,revision:pending.view.revision,remove:true}:{...pending.view,filters})}>{pending.remove?'Yes, delete it':'Yes, change it'}</Button>
+      <Button disabled={action.busy} variant="outline" onClick={()=>setPending(undefined)}>Go back</Button></div>
+    </div>:<form className="m-0 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();void save({id:key,revision:0,name,filters});}}>
+      <label className="m-0 min-w-0 flex-[1_1_9rem] sm:max-w-xs">Name<Input required maxLength={60} disabled={action.busy} value={name} onChange={e=>{setName(e.target.value);setKey(crypto.randomUUID());}}/></label>
+      <Button type="submit" variant="outline" disabled={action.busy||!name.trim()}>Save this {what}</Button>
     </form>}
-    <Button variant="link" disabled={action.busy} onClick={()=>void action.act(async()=>{setPending(undefined);await list.reload();})}>{forecast?'Reload scenarios':'Reload saved views'}</Button>
-    {action.notice}
-  </CollapseContent></Collapse>;
+    {list.error&&<Button variant="link" className="self-start" disabled={action.busy} onClick={()=>void action.act(async()=>{setPending(undefined);await list.reload();})}>Try again</Button>}
+    {action.notice}</div></CollapseContent></Collapse>;
 }
