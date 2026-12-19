@@ -192,7 +192,7 @@ export function Provider({ base,initialSelection,teamRun,assignedFirst,changeVie
             <SubmittedAnswers answers={t.answers}/><Attachments base={base} run={t.run} role="provider"/>
             <Conversation key={t.run+t.node+t.assignment_revision} entries={t.clarifications} provider={{base,run:t.run,node:t.node,revision:t.assignment_revision,reload}}/>
             {t.alert_review&&!t.manual_access&&<FalseAlarm key={t.assignment_revision} base={base} run={t.run} node={t.node} revision={t.assignment_revision} state={t.alert_review} reload={reload}/>}
-            {!t.reconciliation&&<RequestUpdates key={t.run} base={base} run={t.run} provider/>}
+            {!t.reconciliation&&<RequestUpdates key={t.run} base={base} run={t.run}/>}
             <Handoff base={base} role="provider" run={t.run} node={t.node} revision={t.assignment_revision}/>
             {!t.reconciliation&&!t.clarifications.some(pendingQuestion) && <div className="buttons"><AskRequester revision={t.assignment_revision} base={base} run={t.run} node={t.node} reload={reload}/>
               <AskRequester revision={t.assignment_revision} confirmation base={base} run={t.run} node={t.node} reload={reload}/></div> }

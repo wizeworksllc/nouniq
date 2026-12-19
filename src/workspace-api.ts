@@ -304,6 +304,7 @@ export async function workspaceRequest(
     if (action === 'service-report') return k.serviceReport(who);
     const id = action.split('/');
     if (id.length===2 && id[0]==='intake' && runId.test(id[1])) return k.requestDraft(who,id[1]);
+    if (id.length===3 && id[0]==='intake' && runId.test(id[1]) && id[2]==='path') return k.requestDraftPath(who,id[1]);
     if (id.length===3 && id[0]==='files' && runId.test(id[1]) && (id[2]==='initiator' || id[2]==='manager' || id[2]==='provider'))
       return k.listFiles(who,id[1],id[2]);
     if (id.length === 2 && id[0] === 'request-detail' && runId.test(id[1])) return k.requestDetail(who, id[1]);

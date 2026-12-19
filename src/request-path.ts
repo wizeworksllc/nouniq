@@ -75,6 +75,22 @@ export function requestPath(run:PathRun,tasks:PathTask[],events:PathEvent[],name
   return result;
 }
 
+async function readNames(db:PoolClient,tenant:string,graphs:Definition[]):Promise<PathNames>{
+  const ids=[...new Set(graphs.flatMap(g=>g.nodes.flatMap(n=>'assignee' in n&&n.assignee?[n.assignee]:[])))];
+  const people=await db.query('SELECT actor,name FROM kernel.people WHERE tenant=$1 AND actor=ANY($2::text[])',[tenant,ids]);
+  const teams=await db.query('SELECT id::text,name FROM kernel.teams WHERE tenant=$1 AND id::text=ANY($2::text[])',[tenant,ids]);
+  return {people:new Map(people.rows.map(p=>[p.actor,p.name])),teams:new Map(teams.rows.map(t=>[t.id,t.name]))};
+}
+// What will happen if this draft is sent with the answers it has now.
+export async function draftPath(db:PoolClient,tenant:string,actor:string,id:string):Promise<PathStep[]>{
+  const draft=(await db.query(`SELECT d.answers,v.graph,p.name FROM kernel.intake_drafts d JOIN kernel.versions v USING(tenant,definition,version)
+    LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(d.tenant,d.actor) WHERE d.tenant=$1 AND d.actor=$2 AND d.id=$3`,[tenant,actor,id])).rows[0];
+  if(!draft)return [];
+  const answers=Object.entries(draft.answers as Record<string,string>).map(([key,value])=>({id:key,value}));
+  return requestPath({node:'',state:'ready',queued_at:'',answers,graph:draft.graph},[],[],await readNames(db,tenant,[draft.graph]),
+    {actor,requester:{id:actor,name:draft.name??'You'},staff:false}).filter(s=>s.type!=='start');
+}
+
 const pathEvents=['run.started',...finished,...Object.keys(refused)];
 export async function readPaths(db:PoolClient,tenant:string,runs:string[],actor:string,staff:boolean){
   const paths=new Map<string,PathStep[]>();
@@ -93,10 +109,8 @@ export async function readPaths(db:PoolClient,tenant:string,runs:string[],actor:
   const confirmations=(await db.query(`SELECT DISTINCT ON (run,node) run,node,answer IS NULL AS pending,
     CASE WHEN verdict='confirmed' THEN answered_at END AS confirmed_at FROM kernel.clarifications
     WHERE tenant=$1 AND run=ANY($2::uuid[]) AND confirmation AND withdrawn_at IS NULL ORDER BY run,node,asked_at DESC,id DESC`,args)).rows;
-  const ids=[...new Set(requests.flatMap(r=>(r.graph as Definition).nodes.flatMap(n=>'assignee' in n&&n.assignee?[n.assignee]:[])))];
-  const people=new Map((await db.query('SELECT actor,name FROM kernel.people WHERE tenant=$1 AND actor=ANY($2::text[])',[tenant,ids])).rows.map(p=>[p.actor,p.name]));
-  const teams=new Map((await db.query('SELECT id::text,name FROM kernel.teams WHERE tenant=$1 AND id::text=ANY($2::text[])',[tenant,ids])).rows.map(t=>[t.id,t.name]));
-  for(const run of requests)paths.set(run.run,requestPath(run,tasks.filter(t=>t.run===run.run),events.filter(e=>e.run===run.run),{people,teams},
+  const names=await readNames(db,tenant,requests.map(r=>r.graph));
+  for(const run of requests)paths.set(run.run,requestPath(run,tasks.filter(t=>t.run===run.run),events.filter(e=>e.run===run.run),names,
     {actor,requester:{id:run.started_by,name:run.requester??'Somebody'},staff},confirmations.find(c=>c.run===run.run)));
   return paths;
 }

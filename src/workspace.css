@@ -28,8 +28,10 @@ small,
 .setup p {
   color: var(--color-muted);
 }
+@layer base {
 small {
   font-size: 0.84rem;
+}
 }
 .buttons {
   display: flex;
@@ -52,11 +54,13 @@ small {
   font-weight: 600;
 }
 main {margin:0 auto;}
+@layer base {
 main > div > section,
 .editor + .actions,
 section + section,
 .setup .btn-link {
   margin-top: var(--page-gap);
+}
 }
 .context {
   font-size: 0.86rem;
@@ -65,12 +69,14 @@ section + section,
   margin: 0 0.45rem;
   color: var(--color-base-300);
 }
+@layer base {
 label {
   display: grid;
   gap: 0.38rem;
   font-weight: 600;
   font-size: 0.91rem;
   margin: 0.8rem 0;
+}
 }
 .search {
   max-width: 36rem;

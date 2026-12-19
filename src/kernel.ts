@@ -17,7 +17,7 @@ import {requestUpdates,type UpdatePost} from './request-updates.ts';
 import {savedViews,type ViewRole,type ViewEdit} from './saved-views.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {scheduleCoverage,readCoverage,endCoverage,reconcileCoverage,type CoverageInput} from './approval-coverage.ts';
-import {readPaths} from './request-path.ts';
+import {draftPath,readPaths} from './request-path.ts';
 import {navCounts,type NavRole} from './nav-counts.ts';
 import {stuckList} from './stuck.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
@@ -902,7 +902,9 @@ export class Kernel {
 
   async requestDetail(who: Identity, run: string) {
     return this.command(who, 'initiator', async ({db}) => {
-      const result = await db.query<{version:number;answers:Answer[];request_type:string|null;rating:import("./experience.ts").Rating|null}>(`SELECT version,answers,request_type,
+      const result = await db.query<{version:number;answers:Answer[];kinds:Record<string,string>;request_type:string|null;rating:import("./experience.ts").Rating|null}>(`SELECT version,answers,request_type,
+        coalesce((SELECT jsonb_object_agg(q->>'id',coalesce(q->>'kind','text')) FROM kernel.versions v, jsonb_array_elements(v.graph->'nodes') n, jsonb_array_elements(coalesce(n->'questions','[]')) q
+          WHERE (v.tenant,v.definition,v.version)=(runs.tenant,runs.definition,runs.version) AND n->>'type'='start'),'{}') AS kinds,
         (SELECT jsonb_build_object('revision',revision,'satisfaction',satisfaction,'ease',ease) FROM kernel.request_ratings
           WHERE tenant=$1 AND run=$3) AS rating FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND run=$3`,
         [who.tenant,who.actor,run]);
@@ -929,7 +931,13 @@ export class Kernel {
         WHERE tenant=$1 AND started_by=$2 AND (previous_request=$3 OR run=(SELECT previous_request FROM kernel.runs WHERE tenant=$1 AND run=$3))`,
         [who.tenant,who.actor,run])).rows;
       const path=(await readPaths(db,who.tenant,[run],who.actor,false)).get(run)??[];
-      return { ...result.rows[0],path,links,equipment,withdrawal,followups:followups.rows,children:children.rows,progress:progress.rows,clarifications:questions.rows };
+      const {kinds,...row}=result.rows[0];
+      // An answer about a record says which kind it is, so the page can show a place or a thing.
+      const answers=row.answers.map(a=>{
+        const kind=a.id==='context'&&row.request_type?row.request_type:kinds[a.id];
+        return ['asset','place','custom'].includes(kind)?{...a,kind}:a;
+      });
+      return { ...row,answers,path,links,equipment,withdrawal,followups:followups.rows,children:children.rows,progress:progress.rows,clarifications:questions.rows };
     });
   }
 
@@ -2091,6 +2099,9 @@ export class Kernel {
   }
   requestDraft(who:Identity,id:string) {
     return this.command(who,'initiator',cmd=>readIntake(cmd,id));
+  }
+  requestDraftPath(who:Identity,id:string) {
+    return this.command(who,'initiator',({db})=>draftPath(db,who.tenant,who.actor,id));
   }
   requestDraftFile(who:Identity,id:string,revision:number,fileId:string) {
     return this.command(who,'initiator',async ({db})=>{

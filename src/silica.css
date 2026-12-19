@@ -4,16 +4,53 @@
 :root[data-accent="plum"] { --color-primary: #5b2d56; }
 :root[data-accent="slate"] { --color-primary: #2e3a46; }
 /* The React package composes these classes from props at runtime. */
-@source inline("toggle-group toggle-group-item toggle-group-sm toggle-group-primary fieldset fieldset-legend card-body card-actions");
+@source inline("toggle-group toggle-group-item toggle-group-{sm,lg} toggle-group-{primary,neutral} fieldset fieldset-legend card-body card-actions");
 @source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-primary progress-sm progress-bar btn-square");
-@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} alert-{content,title,actions,primary} badge-{primary,secondary}");
+@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm}");
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @plugin "@wizeworks/silicaui" {
-  colors: primary, secondary, neutral, success, warning, error, muted;
-  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, dialog, drawer, dropdown, command-palette;
+  colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line;
+  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, dialog, drawer, dropdown, command-palette;
   prefersdark: false;
 }
 
+/* Sizes that grow and shrink with the screen. Screens use these names, not their own numbers. */
+@theme {
+  --text-hero: clamp(2.5rem, 1.6rem + 3.6vw, 4.75rem);
+  --text-hero--line-height: 1;
+  --text-hero--letter-spacing: -.045em;
+  --text-headline: clamp(2.125rem, 1.2rem + 3.1vw, 4rem);
+  --text-headline--line-height: 1.03;
+  --text-headline--letter-spacing: -.045em;
+  --text-title: clamp(2.125rem, 1.75rem + 1.5vw, 3.0625rem);
+  --text-title--line-height: 1.06;
+  --text-title--letter-spacing: -.045em;
+  --text-band: clamp(1.25rem, 1rem + .85vw, 1.75rem);
+  --text-band--line-height: 1.25;
+  --text-band--letter-spacing: -.025em;
+  --text-section: clamp(1.25rem, 1.1rem + .35vw, 1.375rem);
+  --text-section--line-height: 1.25;
+  --text-section--letter-spacing: -.03em;
+  --text-ask: clamp(1.125rem, 1rem + .35vw, 1.3125rem);
+  --spacing-page: max(clamp(1.25rem, 5vw, 5rem), calc((100% - 80rem) / 2));
+  --spacing-panel: clamp(1.125rem, .9rem + .9vw, 1.75rem);
+  --spacing-stack: clamp(1.125rem, .9rem + .9vw, 1.75rem);
+  /* Our own colors. They are also in the color list of the plugin, so SilicaUI makes a button, a tag and a strip for each one.
+     Use color="paper" on the part. Do not paint a part with a background class. */
+  --color-paper: var(--color-base-100);
+  --color-paper-content: var(--color-base-content);
+  --color-sand: #eae6d6;
+  --color-sand-content: var(--color-base-content);
+  --color-shell: #f1eee2;
+  --color-shell-content: var(--color-base-content);
+  --color-note: #fbeccb;
+  --color-note-content: #7a4e00;
+  --color-calm: #ddeeea;
+  --color-calm-content: #0b655e;
+  --color-alarm: #f9e4e1;
+  --color-alarm-content: var(--color-error);
+  --color-line: #8a949c;
+}
 :root {
   color-scheme: light;
   --font-sans: Inter, system-ui, sans-serif;
@@ -43,10 +80,12 @@
   --depth: 0;
   --radius-field: .625rem;
   --size-field: .275rem;
+  --size-selector: .275rem;
+  --radius-selector: .5rem;
   --input-border: #8a949c;
   --select-border: #8a949c;
   --textarea-border: #8a949c;
-  --radius-box: 1.125rem;
+  --radius-box: 1.375rem;
   font: 100%/1.55 var(--font-sans);
   color: var(--color-base-content);
   background: var(--color-base-200);
@@ -66,6 +105,15 @@
     --color-secondary: #bc93b7;
     --color-warning: #edbf69;
     --color-error: #ffb3b5;
+    --color-sand: #2b3743;
+    --color-shell: #2b3743;
+    --color-note: #4a3818;
+    --color-note-content: #f2c979;
+    --color-calm: #1e4643;
+    --color-calm-content: #8bd8cd;
+    --color-alarm: #4c2a2b;
+    --color-line: #71808c;
+    --color-neutral-content: var(--color-base-100);
 }
 h1, h2, h3, strong { font-weight: 700; }
 a { color: var(--color-primary); text-decoration: underline; }
@@ -79,25 +127,48 @@ a { color: var(--color-primary); text-decoration: underline; }
 
 
 /* The four noun shapes. SilicaUI has no part for these. */
-.shape { --s: var(--shape,2.75rem); flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--s); height: var(--s); color: #fff; font-size: calc(var(--s)*.34); font-weight: 600; line-height: 1; }
-.shape svg { width: calc(var(--s)*.46); height: calc(var(--s)*.46); }
+.shape { --s: 2.75rem; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--s); height: var(--s); color: #fff; font-size: calc(var(--s)*.34); font-weight: 600; line-height: 1; letter-spacing: 0; }
+.shape-xs { --s: 1.75rem; }
+.shape-sm { --s: 2.25rem; }
+.shape-fit { --s: clamp(2.25rem, 1.95rem + 1.2vw, 2.75rem); }
+.shape-lg { --s: clamp(2.75rem, 2.5rem + .6vw, 3rem); }
+.shape-xl { --s: clamp(3.5rem, 2.9rem + 2.1vw, 4.75rem); }
+.shape svg { width: calc(var(--s)*.5); height: calc(var(--s)*.5); }
 .shape-person { background: #2e3a46; border-radius: 50% 50% 16% 16%; }
 .shape-place { background: #0f766e; border-radius: 46% 14% 46% 10%; }
 .shape-thing { background: #c8890f; border-radius: 46% 12% 16% 46%; }
 .shape-process { background: #5b2d56; border-radius: 16%; }
-[data-theme="dark"] .shape-person, [data-theme="dark"] .step-now::before { background: #5a6b7a; }
+[data-theme="dark"] .shape-person, [data-theme="dark"] .path > .step-now::before { background: #5a6b7a; }
 [data-theme="dark"] .shape-process { background: #7d4a77; }
-.step-now::before { background: #2e3a46; color: #fff; border-radius: 50% 50% 16% 16%; outline: 3px solid var(--color-warning); outline-offset: 2px; }
-.step-now::after { background-color: var(--color-primary); }
-.steps { padding-top: .375rem; }
-.step > span { padding-inline: .25rem; }
+
+/* The path is SilicaUI Steps. Each step starts at its left edge, and its mark says done, now or next. */
+.path { overflow: visible; }
+.path > .step { --n: 1.375rem; --row: 4rem; align-items: flex-start; text-align: start; gap: .75rem; padding-inline-end: .875rem; }
+.path > .step::before { width: var(--n); height: var(--n); margin-block: calc((var(--row) - var(--n))/2); font-size: .75rem; }
+.path > .step::after { display: block; top: calc(var(--row)/2 - 1px); left: calc(var(--n) + .625rem); right: .625rem; width: auto; height: 2px; }
+.path > .step:last-child::after { display: none; }
+.path > .step-next { --n: 1rem; }
+.path > .step-next::before { background: var(--color-base-100); border: 2px solid var(--color-line); }
+.path > .step-now { --n: 3.25rem; --lift: .375rem; }
+.path > .step-now::before { margin-inline-start: var(--lift); background: #2e3a46; color: #fff; font-size: 1.125rem; border-radius: 50% 50% 16% 16%; box-shadow: 0 0 0 .25rem var(--color-note), 0 0 0 .375rem var(--color-warning); }
+.path > .step-now::after { left: calc(var(--n) + var(--lift) + 1rem); }
+.path.steps-vertical > .step { --row: 2.5rem; min-height: var(--row); gap: .875rem; padding: 0; align-items: center; }
+.path.steps-vertical > .step::before { flex: none; margin: 0 calc((3rem - var(--n))/2); }
+.path.steps-vertical > .step::after { left: calc(1.5rem - 1px); right: auto; width: 2px; height: auto; top: calc(50% + var(--n)/2 + .25rem); bottom: -.25rem; }
+.path.steps-vertical > .step-now { --n: 2.375rem; --row: 4rem; }
+.path.steps-vertical > .step-now::before { font-size: .875rem; }
+.path.steps-vertical > .step-now::after { top: calc(50% + var(--n)/2 + .5rem); }
+
+::placeholder { color: var(--color-muted); opacity: 1; }
 
 /* Our boards do not use capital-letter labels. */
 .sidebar-group-label, .command-palette-group-label, .dropdown-label { text-transform: none; letter-spacing: 0; font-weight: 600; }
 .dock-label { font-size: .8125rem; }
 [data-theme="dark"] .logo-light, :root:not([data-theme="dark"]) .logo-dark { display: none; }
-/* The search window is the focus mark for its own box. */
-.command-palette-input:focus-visible { outline: none; }
+/* A title gets the focus so that a screen reader says it. It is not a control, so it needs no frame. */
+:is(h1,h2,h3)[tabindex="-1"]:focus { outline: none; }
+/* The box around these fields shows the focus. */
+:is(.command-palette-input,.bare):is(:focus,:focus-visible) { outline: none; box-shadow: none; }
 /* The side menu is always dark. */
 .side { background-image: none; --color-base-100: #2e3a46; --color-base-200: #42515f; }
 :root[data-theme="dark"] .side { --color-base-100: #121920; --color-base-200: #2b3743; }

@@ -31,7 +31,7 @@ export function Attachments(props:FileProps) {
     onClick={()=>setExpanded(!expanded)}>{expanded?'Hide files':'Files'}</Button>
     {expanded && <FileList {...props}/>}</section>;
 }
-function FileList({base,run,role,closed}:FileProps) {
+export function FileList({base,run,role,closed}:FileProps) {
   const path=base+'files/'+run+'/'+role;
   const {data,error,reload}=useResource<{id:string;name:string;size:number;quarantined:boolean}[]>(path,true);
   const [selected,setSelected]=useState<PickedFile[]>([]);

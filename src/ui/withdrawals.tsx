@@ -1,3 +1,4 @@
+import {X} from 'lucide-react';
 import { Fieldset, FieldsetLegend, Button, Checkbox, Collapse, CollapseContent, CollapseTitle, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
 import {canReconcile,dispositions,type Disposition,type FollowupAssignment} from '../reconciliation.ts';
 import {useEffect,useRef,useState} from 'react';
@@ -8,9 +9,9 @@ export type Withdrawal={unanswered?:string;recovery?:boolean;id:string;reason:st
 export function WithdrawRequest({base,run,current,closed,reload}:{base:string;run:string;current:Withdrawal|null;closed:boolean;reload:()=>Promise<void>}){
   const [reason,setReason]=useState(''),[key,setKey]=useState(()=>crypto.randomUUID());
   const a=useAction();
-  return <section>{current && <p><strong>{current.unanswered?({pending:'Waiting for a reply or manager decision',accepted:'Closed without a reply',declined:'Request remains open',superseded:'No further review needed'} as Record<string,string>)[current.state]:current.recovery?({pending:'Manager reviewing failed fulfillment',accepted:'Fulfillment failed',declined:'Recovery continuing',superseded:'Request closed before recovery review'} as Record<string,string>)[current.state]:({pending:'A manager looks at your cancel request',accepted:'Cancelled',declined:'A manager kept this open',superseded:'It closed before a manager looked'} as Record<string,string>)[current.state]}</strong>
+  return <section className="m-0">{current && <p><strong>{current.unanswered?({pending:'Waiting for a reply or manager decision',accepted:'Closed without a reply',declined:'Request remains open',superseded:'No further review needed'} as Record<string,string>)[current.state]:current.recovery?({pending:'Manager reviewing failed fulfillment',accepted:'Fulfillment failed',declined:'Recovery continuing',superseded:'Request closed before recovery review'} as Record<string,string>)[current.state]:({pending:'A manager looks at your cancel request',accepted:'Cancelled',declined:'A manager kept this open',superseded:'It closed before a manager looked'} as Record<string,string>)[current.state]}</strong>
     {' · '+current.reason}{current.resolution && ' · '+current.resolution}</p>}
-    {!closed&&current?.state!=='pending' && <Collapse ghost><CollapseTitle>Cancel this request</CollapseTitle><CollapseContent><form className="intake-form" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
+    {!closed&&current?.state!=='pending' && <Collapse ghost><CollapseTitle><span className="inline-flex items-center gap-2 text-primary"><X size={18}/>Cancel this request</span></CollapseTitle><CollapseContent><form className="intake-form" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
       await api(base+'withdrawals/request',{id:key,run,reason});await reload();setKey(crypto.randomUUID());setReason('');
     });}}>
       <p>A manager looks at the work that is already done. The work goes on until the manager says yes.</p>

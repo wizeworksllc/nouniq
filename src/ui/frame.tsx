@@ -1,5 +1,5 @@
 import {Button,Badge,CommandPalette,Dock as DockBar,DockItem,DockLabel,Drawer,DrawerContent,DrawerTitle,DropdownMenu,DropdownMenuContent,DropdownMenuGroup,DropdownMenuItem,DropdownMenuLabel,
-  DropdownMenuSeparator,DropdownMenuTrigger,Kbd,Navbar,NavbarCenter,NavbarEnd,NavbarStart,Sidebar,SidebarContent,SidebarFooter,SidebarGroup,SidebarGroupLabel,SidebarHeader,SidebarItem,type CommandItem} from '@wizeworks/silicaui-react';
+  DropdownMenuSeparator,DropdownMenuTrigger,Kbd,Navbar,NavbarEnd,NavbarStart,Sidebar,SidebarContent,SidebarFooter,SidebarGroup,SidebarGroupLabel,SidebarHeader,SidebarItem,type CommandItem} from '@wizeworks/silicaui-react';
 import {Bell,BookOpen,Box,CalendarOff,CirclePlus,CircleUserRound,History,Hourglass,Inbox as InboxIcon,ListChecks,ListTodo,LogOut,MapPin,Menu as MenuIcon,
   MessageCircleHeart,OctagonPause,Plus,Route,Search,Settings,UserRound,Users,ChevronsUpDown,type LucideIcon} from 'lucide-react';
 import {useEffect,useState,type ReactElement,type ReactNode} from 'react';
@@ -65,11 +65,12 @@ export async function signOut(){
   location.assign('/login');
 }
 
-function AccountMenu({f,children}:{f:Frame;children:ReactElement}){
+function AccountMenu({f,children,find}:{f:Frame;children:ReactElement;find?:()=>void}){
   const roles=roleOrder.filter(r=>f.w.roles.includes(r));
   return <DropdownMenu><DropdownMenuTrigger>{children}</DropdownMenuTrigger><DropdownMenuContent align="end">
     {roles.length>1&&<><DropdownMenuGroup><DropdownMenuLabel>What do you do now?</DropdownMenuLabel>{roles.map(r=><DropdownMenuItem key={r} aria-current={r===f.role?'true':undefined} onClick={()=>f.go({role:r,view:homeView[r]})}>{jobNames[r].title}{r===f.role&&<Badge variant="soft" color="primary" className="ml-auto">Now</Badge>}</DropdownMenuItem>)}</DropdownMenuGroup><DropdownMenuSeparator/></>}
     {f.workspaces.length>1&&<><DropdownMenuGroup><DropdownMenuLabel>Workspace</DropdownMenuLabel>{f.workspaces.map(i=><DropdownMenuItem key={i.tenant} aria-current={i.tenant===f.w.tenant?'true':undefined} onClick={()=>f.select(i.tenant)}>{i.title}{i.tenant===f.w.tenant&&<Badge variant="soft" color="primary" className="ml-auto">Now</Badge>}</DropdownMenuItem>)}</DropdownMenuGroup><DropdownMenuSeparator/></>}
+    {find&&<DropdownMenuItem onClick={find}><Search size={18}/>Find anything<Kbd size="sm" className="ml-auto max-md:hidden">Ctrl K</Kbd></DropdownMenuItem>}
     <DropdownMenuItem onClick={()=>f.go({role:f.role,view:'You'})}><CircleUserRound size={18}/>You and your settings</DropdownMenuItem>
     <DropdownMenuItem onClick={f.setup}><Plus size={18}/>Create or join a workspace</DropdownMenuItem>
     <DropdownMenuItem onClick={()=>void signOut()}><LogOut size={18}/>Sign out</DropdownMenuItem>
@@ -77,16 +78,13 @@ function AccountMenu({f,children}:{f:Frame;children:ReactElement}){
 }
 const isOn=(f:Frame,e:Entry)=>!shared.includes(f.view)&&currentEntry(f.role,f.view)===e;
 export function TopBar({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
-  const other=f.w.roles.filter(r=>r!=='initiator');
-  return <Navbar role="banner" className="sticky top-0 z-20 px-4 md:px-8"><NavbarStart><Button variant="ghost" aria-label="NounIQ, go to Ask" onClick={()=>f.go({role:'initiator',view:'Overview'})}>
-      <img className="logo-light h-8" src="/branding/nouniq-horizontal-full.svg" alt=""/><img className="logo-dark h-8" src="/branding/nouniq-horizontal-ivory.svg" alt=""/></Button></NavbarStart>
-    <NavbarCenter className="max-md:hidden"><nav aria-label="Main" className="flex gap-1">{entries.filter(e=>e.role==='initiator').map(e=><Button key={e.label} variant={isOn(f,e)?'soft':'ghost'} color="neutral" aria-current={isOn(f,e)?'page':undefined}
-      onClick={()=>f.go({role:e.role,view:e.view})}>{e.label}</Button>)}</nav></NavbarCenter>
-    <NavbarEnd>{other.length>0&&<Button variant="outline" className="max-lg:hidden" onClick={()=>{const r=lastJob(f.w,other);f.go({role:r,view:homeView[r]});}}>Back to your work</Button>}
-      <Button variant="ghost" className="btn-square" aria-label="Find anything" aria-keyshortcuts="Control+K" onClick={find}><Search size={21}/></Button>
-      <Button variant="ghost" className="btn-square relative" aria-current={f.view==='Inbox'?'page':undefined} aria-label={'What is new'+(counts.news?', '+counts.news+' not seen':'')} onClick={()=>f.go({role:f.role,view:'Inbox'})}><Bell size={21}/>
-        {counts.news>0&&<span aria-hidden="true" className="absolute top-2 right-2 size-2.5 rounded-full bg-warning"/>}</Button>
-      <AccountMenu f={f}><Button variant="ghost" className="btn-square" aria-label={f.name+', your account'}><Face name={f.name} size={40}/></Button></AccountMenu></NavbarEnd>
+  return <Navbar role="banner" className={'flex-wrap gap-x-5 gap-y-2 bg-transparent px-page pt-5 pb-2 md:pb-4 '+(['Overview','Services'].includes(f.view)?'':'max-md:hidden')}><Button variant="link" className="h-auto p-0" aria-label="NounIQ, go to Ask" onClick={()=>f.go({role:'initiator',view:'Overview'})}>
+      <img className="logo-light h-10 md:h-12" src="/branding/nouniq-horizontal-full.svg" alt=""/><img className="logo-dark h-10 md:h-12" src="/branding/nouniq-horizontal-ivory.svg" alt=""/></Button>
+    <NavbarEnd className="gap-x-5"><nav aria-label="Main" className="flex flex-wrap gap-1.5 max-md:hidden">{entries.filter(e=>e.role==='initiator').map(e=><Button key={e.label} variant={isOn(f,e)?'solid':'ghost'} color={isOn(f,e)?'sand':undefined} className={'px-3 '+(isOn(f,e)?'':'font-medium')} aria-current={isOn(f,e)?'page':undefined}
+      onClick={()=>f.go({role:e.role,view:e.view})}>{e.label}</Button>)}</nav>
+      <Button variant={f.view==='Inbox'?'solid':'ghost'} color={f.view==='Inbox'?'sand':undefined} className="btn-square relative max-md:hidden" aria-current={f.view==='Inbox'?'page':undefined} aria-label={'What is new'+(counts.news?', '+counts.news+' not seen':'')} onClick={()=>f.go({role:f.role,view:'Inbox'})}><Bell size={21}/>
+        {counts.news>0&&<span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-warning"/>}</Button>
+      <AccountMenu f={f} find={find}><Button variant="link" className="btn-square p-0 no-underline" aria-label={f.name+', your account'}><Face name={f.name}/></Button></AccountMenu></NavbarEnd>
   </Navbar>;
 }
 const jobKey=(w:Workspace)=>'nouniq.job.'+w.tenant;
@@ -106,10 +104,10 @@ export function SideNav({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
         {g==='Your own'&&ask&&<SidebarItem icon={<CirclePlus/>} onClick={()=>f.go({role:'initiator',view:'Overview'})}>Ask for something</SidebarItem>}
         {own.filter(e=>(e.group??'')===g).map(e=><SidebarItem key={e.label} icon={<e.icon/>} active={isOn(f,e)} trailing={e.count?count(counts.nav[e.count]):undefined} onClick={()=>f.go({role:e.role,view:e.view})}>{e.label}</SidebarItem>)}</SidebarGroup>)}</SidebarContent>
     <SidebarFooter><SidebarItem icon={<Bell/>} active={f.view==='Inbox'} trailing={counts.news?count(counts.news):undefined} onClick={()=>f.go({role:f.role,view:'Inbox'})}>What is new</SidebarItem>
-      <AccountMenu f={f}><SidebarItem icon={<Face name={f.name} size={32}/>} trailing={<ChevronsUpDown size={16}/>} aria-label={f.name+', '+roleNames[f.role]+', your account'}>{f.name}<small className="block font-normal">{jobNames[f.role].title}</small></SidebarItem></AccountMenu></SidebarFooter>
+      <AccountMenu f={f}><SidebarItem icon={<Face name={f.name} size="sm"/>} trailing={<ChevronsUpDown size={16}/>} aria-label={f.name+', '+roleNames[f.role]+', your account'}>{f.name}<small className="block font-normal">{jobNames[f.role].title}</small></SidebarItem></AccountMenu></SidebarFooter>
   </Sidebar>;
 }
-const docks:Record<Role,string[]>={initiator:['Ask','Your requests','Your things'],provider:['My work','Team queue'],manager:['What is stuck','All open work'],designer:['Workflows','Settings']};
+const docks:Record<Role,string[]>={initiator:['Ask','Your requests'],provider:['My work','Team queue'],manager:['What is stuck','All open work'],designer:['Workflows','Settings']};
 export function Dock({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
   const [more,setMore]=useState(false);
   const own=entries.filter(e=>e.role===f.role),open=(dest:Destination)=>{setMore(false);f.go(dest);};
@@ -118,7 +116,8 @@ export function Dock({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
   return <><DockBar color="primary" aria-label="Main on a phone" className="fixed inset-x-0 bottom-0 z-20 md:hidden">
       {docks[f.role].map(l=>{const e=own.find(x=>x.label===l)!;return <DockItem key={l} active={isOn(f,e)} onClick={()=>f.go({role:e.role,view:e.view})}><e.icon/><DockLabel>{l}</DockLabel></DockItem>;})}
       {f.role!=='initiator'&&<DockItem onClick={find}><Search/><DockLabel>Find</DockLabel></DockItem>}
-      <DockItem aria-expanded={more} active={shared.includes(f.view)} onClick={()=>setMore(true)}><MenuIcon/><DockLabel>More</DockLabel></DockItem></DockBar>
+      {f.role==='initiator'?<DockItem active={['You','Inbox','Assets','Help'].includes(f.view)} aria-label={counts.news?'You, '+counts.news+' new':undefined} onClick={()=>f.go({role:f.role,view:'You'})}><span className="relative"><UserRound/>{counts.news>0&&<span aria-hidden="true" className="absolute -top-0.5 -right-1 size-2.5 rounded-full bg-warning"/>}</span><DockLabel>You</DockLabel></DockItem>:
+      <DockItem aria-expanded={more} active={shared.includes(f.view)} onClick={()=>setMore(true)}><MenuIcon/><DockLabel>More</DockLabel></DockItem>}</DockBar>
     <Drawer open={more} onOpenChange={setMore}><DrawerContent side="bottom"><DrawerTitle>More</DrawerTitle><nav aria-label="More pages">
       {own.filter(e=>!docks[f.role].includes(e.label)).map(e=>line(e.label,<e.icon size={20}/>,()=>open(e)))}
       {line('What is new',<Bell size={20}/>,()=>open({role:f.role,view:'Inbox'}),counts.news>0&&<Badge variant="soft" color="warning">{counts.news}</Badge>)}
@@ -167,7 +166,7 @@ export function Finder({f,open,change}:{f:Frame;open:boolean;change:(open:boolea
     seen.add(same);
     const Icon=kind.noun&&nounIcons[kind.noun];
     items.push({id:hit.role+hit.kind+hit.target,label:hit.title,description:hit.detail??undefined,shortcut:hit.code??undefined,group:kind.group,onSelect:()=>f.go(destinationOf(hit)),
-      icon:kind.noun==='person'?<Face name={hit.title} size={36}/>:kind.noun&&Icon?<Shape noun={kind.noun} size={36}><Icon/></Shape>:<Pic text={hit.title} size={36}/>});
+      icon:kind.noun==='person'?<Face name={hit.title} size="sm"/>:kind.noun&&Icon?<Shape noun={kind.noun} size="sm"><Icon/></Shape>:<Pic text={hit.title} size="sm"/>});
   }
   for(const e of entries.filter(e=>f.w.roles.includes(e.role)&&(term?e.label.toLowerCase().includes(term.toLowerCase()):e.role===f.role)))
     items.push({id:'page/'+e.role+e.label,label:e.label,description:f.w.roles.length>1?jobNames[e.role].title:undefined,group:'Pages',icon:<e.icon/>,onSelect:()=>f.go(e)});

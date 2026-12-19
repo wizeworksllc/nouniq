@@ -1,9 +1,10 @@
-import {Badge,Button,Collapse,CollapseContent,CollapseTitle,Input,NativeSelect,Textarea} from '@wizeworks/silicaui-react';
+import {Button,Collapse,CollapseContent,CollapseTitle,Input,NativeSelect,Textarea} from '@wizeworks/silicaui-react';
 import {BookOpen,CalendarClock,TriangleAlert} from 'lucide-react';
 import {useRef,useState} from 'react';
 import type {AdvisoryEdit,Board,Notice} from '../advisories.ts';
 import {api,Feedback,time,useAction,useResource} from './common.tsx';
 import {Collection} from './collection.tsx';
+import {Strip,Tag} from './parts.tsx';
 
 const names={incident:'Incident',guide:'Guide',maintenance:'Maintenance'};
 const icons={incident:TriangleAlert,guide:BookOpen,maintenance:CalendarClock};
@@ -86,6 +87,17 @@ export type Feed={base:string;rows:Notice[];reload:()=>Promise<void>};
 export function Guidance({feed,definition}:{feed:Feed;definition:string}){
   return <>{feed.rows.filter(p=>p.definition===definition).map(p=><Reader key={p.id} post={p} feed={feed}/>)}</>;
 }
+// Say the news in one strip. The person can read it without a click.
+export function NewsStrip({post:p,feed}:{post:Notice;feed:Feed}){
+  const a=useAction();
+  return <Strip icon={p.kind==='maintenance'?CalendarClock:TriangleAlert} actions={<Button variant="outline" disabled={a.busy} onClick={()=>void a.act(async()=>{
+      try{await api(feed.base+'service-updates',{id:p.id,revision:p.revision,sequence:p.sequence,following:!p.following,helpful:p.helpful});}
+      finally{await feed.reload();}
+    })}>{p.following?'Stop telling me':p.phase==='active'&&p.kind==='incident'?'Tell me when it is fixed':'Tell me when it changes'}</Button>}>
+    <p className="m-0 wrap-anywhere whitespace-pre-wrap"><strong>{p.title.replace(/\.$/,'')}.</strong> {p.phase==='resolved'&&'It is fixed. '}{p.body}</p>{period(p)}{a.notice}</Strip>;
+}
+// People read about 200 words in a minute.
+const reading=(body:string)=>{const n=Math.max(1,Math.round(body.trim().split(/\s+/).length/200));return 'About '+n+(n===1?' minute':' minutes')+' to read';};
 function Reader({post:p,feed}:{post:Notice;feed:Feed}){
   const a=useAction();
   function respond(following:boolean,helpful:boolean|null){
@@ -95,7 +107,7 @@ function Reader({post:p,feed}:{post:Notice;feed:Feed}){
       return 'Saved.';
     });
   }
-  return <Collapse ghost><CollapseTitle><span className="inline-flex flex-wrap items-center gap-2">{p.title}{p.kind!=='guide'&&<Badge variant="soft" color={p.phase==='resolved'?'success':'warning'}>{({active:'Now',scheduled:'Planned',resolved:'Fixed',ended:'Over'} as Record<string,string>)[p.phase]??p.phase}</Badge>}{p.unread&&<Badge variant="soft" color="primary">New</Badge>}</span></CollapseTitle>
+  return <Collapse ghost><CollapseTitle><span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">{p.title}{p.kind!=='guide'&&<Tag tone={p.phase==='resolved'?'primary':'warning'}>{({active:'Now',scheduled:'Planned',resolved:'Fixed',ended:'Over'} as Record<string,string>)[p.phase]??p.phase}</Tag>}{p.unread&&<Tag tone="primary">New</Tag>}{p.kind==='guide'&&<small className="block w-full font-normal text-muted">{reading(p.body)}</small>}</span></CollapseTitle>
     <CollapseContent>{period(p)}<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{p.body}</p><small>Updated {time(p.created_at)}</small>
       <div className="buttons">
         <Button type="button" variant="outline" disabled={a.busy} onClick={()=>respond(!p.following,p.helpful)}>{p.following?'Stop telling me':'Tell me when it changes'}</Button>

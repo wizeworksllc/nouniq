@@ -1,8 +1,8 @@
 import {Alert,AlertActions,AlertContent,Badge,Button,Card,CardBody,List,ListColGrow,ListRow,Step,Steps} from '@wizeworks/silicaui-react';
-import {Armchair,BookOpen,Box,Building2,CalendarClock,Camera,Car,CircleHelp,DoorOpen,Droplets,FileText,Headphones,IdCard,KeyRound,
-  Laptop,Lightbulb,LifeBuoy,Lock,Mail,MapPin,Monitor,Package,Phone,Plane,Presentation,Printer,Projector,Route,ScanBarcode,ShieldCheck,ShoppingCart,
+import {Armchair,ArrowLeft,BookOpen,Box,Building2,CalendarClock,Camera,Car,CircleHelp,DoorOpen,Droplets,FileText,Headphones,IdCard,KeyRound,
+  Laptop,Lightbulb,LifeBuoy,Lock,Mail,MapPin,Monitor,Package,Phone,Plane,Plug,Presentation,Printer,Projector,Route,ScanBarcode,Settings,ShieldCheck,ShoppingCart,
   Smartphone,Thermometer,Truck,UserPlus,UserRound,Wallet,Warehouse,Wifi,Wrench,Zap,type LucideIcon} from 'lucide-react';
-import {useEffect,useState,type CSSProperties,type ReactNode} from 'react';
+import {Fragment,useEffect,useState,type ReactNode} from 'react';
 import type {PathStep} from '../request-path.ts';
 
 export type Noun='person'|'place'|'thing'|'process';
@@ -15,14 +15,15 @@ export function initials(name?:string|null){
 export const firstName=(name?:string|null)=>(name??'').trim().split(/\s+/)[0]||'Somebody';
 
 // The silhouette says what kind of noun this is: person, place, thing or process.
-export function Shape({noun,size=44,children,className=''}:{noun:Noun;size?:number;children?:ReactNode;className?:string}){
-  return <span aria-hidden="true" className={'shape shape-'+noun+' '+className} style={{'--shape':size/16+'rem'} as CSSProperties}>{children}</span>;
+export type Size='xs'|'sm'|'fit'|'md'|'lg'|'xl';
+export function Shape({noun,size='md',children}:{noun:Noun;size?:Size;children?:ReactNode}){
+  return <span aria-hidden="true" className={'shape shape-'+noun+' shape-'+size}>{children}</span>;
 }
-export function Face({name,size=44}:{name?:string|null;size?:number}){
+export function Face({name,size}:{name?:string|null;size?:Size}){
   return <Shape noun="person" size={size}>{name?initials(name):<UserRound/>}</Shape>;
 }
 const pictures:[RegExp,Noun,LucideIcon][]=[
-  [/laptop|computer|macbook|notebook/i,'thing',Laptop],[/\bdock\b|monitor|display|screen/i,'thing',Monitor],
+  [/\bdock\b/i,'thing',Plug],[/laptop|computer|macbook|notebook/i,'thing',Laptop],[/monitor|display|screen/i,'thing',Monitor],
   [/phone|mobile|tablet/i,'thing',Smartphone],[/camera|photo/i,'thing',Camera],[/projector/i,'thing',Projector],[/print|toner/i,'thing',Printer],
   [/headset|headphone/i,'thing',Headphones],[/scanner|barcode/i,'thing',ScanBarcode],[/hardware|equipment|keyboard|mouse|device|asset/i,'thing',Package],
   [/wi-?fi|network|vpn|internet/i,'place',Wifi],[/tap\b|leak|water|sink|drain/i,'place',Droplets],[/too (cold|hot)|heat|air con|temperature/i,'place',Thermometer],
@@ -41,41 +42,61 @@ export function pictureFor(text:string,kind?:string|null):Picture{
   if(match)return {noun:match[1],Icon:match[2]};
   return {noun:'process',Icon:kind==='general'?CircleHelp:Route};
 }
-export function Pic({text,kind,size=44}:{text:string;kind?:string|null;size?:number}){
+export function Pic({text,kind,size}:{text:string;kind?:string|null;size?:Size}){
   const {noun,Icon}=pictureFor(text,kind);
   return <Shape noun={noun} size={size}><Icon/></Shape>;
 }
-export const nounIcons:Record<Noun,LucideIcon>={person:UserRound,place:MapPin,thing:Box,process:Route};
+export const nounIcons:Record<Noun,LucideIcon>={person:UserRound,place:MapPin,thing:Box,process:Settings};
 export {BookOpen,Building2,Phone};
 
 // Everything below is SilicaUI with the spacing and words of the approved boards.
-export function Heading({title,lead,children,id,shape}:{title:ReactNode;lead?:ReactNode;children?:ReactNode;id?:string;shape?:ReactNode}){
-  return <header className="flex flex-wrap items-end gap-x-6 gap-y-4">{shape}<div className="min-w-0 flex-[1_1_20rem]"><h1 id={id} tabIndex={-1} className="m-0 text-4xl font-bold tracking-tight md:text-5xl">{title}</h1>
-    {lead&&<p className="mt-2 mb-0 max-w-[64ch] text-lg text-muted">{lead}</p>}</div>{children&&<div className="flex flex-wrap items-center gap-2">{children}</div>}</header>;
+// A band goes from edge to edge. Its content keeps the width of the page.
+export function Band({children,sheet=false,className='',labelledby}:{children:ReactNode;sheet?:boolean;className?:string;labelledby?:string}){
+  return <section aria-labelledby={labelledby} className={'m-0 flex flex-col px-page '+(sheet?'flex-1 bg-base-100 pt-8 pb-28 md:pt-11 md:pb-14 ':'')+className}>{children}</section>;
+}
+export function Page({children}:{children:ReactNode}){
+  return <div className="flex flex-1 flex-col gap-stack px-page pt-5 pb-28 md:pt-7 md:pb-16">{children}</div>;
+}
+// On a phone the end of the page is one white band, down to the bottom.
+export const tail='flex flex-col gap-stack max-md:-mx-page max-md:-mb-28 max-md:flex-1 max-md:bg-base-100 max-md:px-page max-md:pb-28';
+// A phone has no title bar on inner pages, so it gets an arrow.
+export function Back({to,onClick}:{to:string;onClick:()=>void}){
+  return <div className="-mb-2 md:hidden"><Button variant="ghost" className="btn-square -ml-3" aria-label={'Back to '+to} onClick={onClick}><ArrowLeft size={22}/></Button></div>;
+}
+export const sides='grid items-start gap-4 lg:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]';
+export function Heading({title,lead,children,id,shape,big=false}:{title:ReactNode;lead?:ReactNode;children?:ReactNode;id?:string;shape?:ReactNode;big?:boolean}){
+  return <header className={'flex flex-wrap gap-x-4 gap-y-4 md:gap-x-6 '+(shape?'items-center':'items-end')}>{shape}<div className="min-w-0 flex-[1_1_16rem]"><h1 id={id} tabIndex={-1} className={'m-0 font-bold text-balance '+(big?'text-headline':'text-title')}>{title}</h1>
+    {lead&&<p className="mt-2 mb-0 max-w-prose text-lg leading-snug text-muted md:mt-2.5">{lead}</p>}</div>{children&&<div className="flex min-w-0 flex-wrap items-center gap-2">{children}</div>}</header>;
+}
+export function Section({title,id,actions,band}:{title:ReactNode;id?:string;actions?:ReactNode;band?:boolean}){
+  return <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><h2 id={id} tabIndex={-1} className={'m-0 font-semibold '+(band?'text-band':'text-section')}>{title}</h2>{actions}</div>;
 }
 export function Sheet({title,actions,children,className='',id,label,lead}:{title?:ReactNode;actions?:ReactNode;children?:ReactNode;className?:string;id?:string;label?:string;lead?:ReactNode}){
-  return <Card role="region" className={className} aria-label={label} aria-labelledby={!label&&id&&title?id:undefined}><CardBody>
-    {(title||actions)&&<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">{title&&<h2 id={id} tabIndex={-1} className="m-0 text-xl font-semibold">{title}</h2>}{actions}</div>}
+  return <Card role="region" className={'border-0 max-md:-mx-page max-md:rounded-none '+className} aria-label={label} aria-labelledby={!label&&id&&title?id:undefined}><CardBody className={'gap-3 px-page py-panel md:px-panel '+(title?'':'[&_.list-row:first-child]:pt-0 [&_.list-row:last-child]:pb-0')}>
+    {title?<Section title={title} id={id} actions={actions}/>:actions}
     {lead&&<p className="m-0 text-muted">{lead}</p>}{children}</CardBody></Card>;
 }
-const words=(title:ReactNode,detail:ReactNode)=><><span className="block font-semibold">{title}</span>{detail&&<span className="block text-sm text-muted">{detail}</span>}</>;
+const words=(title:ReactNode,detail:ReactNode,big=false)=><><span className={'block font-semibold '+(big?'md:text-lg':'')}>{title}</span>{detail&&<span className={'block text-muted '+(big?'text-sm md:text-base':'text-sm')}>{detail}</span>}</>;
 export function Rows({children,label}:{children:ReactNode;label?:string}){
   return <List role="list" aria-label={label}>{children}</List>;
 }
-export function RowItem({shape,title,detail,children,open,current,label}:{shape?:ReactNode;title:ReactNode;detail?:ReactNode;children?:ReactNode;open?:()=>void;current?:boolean;label?:string}){
-  const body=<>{shape}<ListColGrow className="text-left wrap-anywhere">{words(title,detail)}</ListColGrow></>;
-  return <ListRow role="listitem" className="flex-wrap px-0">{open?<Button variant="ghost" className="flex h-auto min-w-0 flex-[1_1_15rem] items-center justify-start gap-4 p-2 font-normal whitespace-normal" aria-current={current?'true':undefined} aria-label={label} onClick={open}>{body}</Button>:
-    <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-4 p-2">{body}</div>}{children&&<div className="flex flex-wrap items-center gap-2 text-sm text-muted">{children}</div>}</ListRow>;
+// The button is the name. Its click area covers the row, so the whole row opens.
+export function RowItem({shape,title,detail,children,open,current,label,big,below}:{big?:boolean;below?:ReactNode;shape?:ReactNode;title:ReactNode;detail?:ReactNode;children?:ReactNode;open?:()=>void;current?:boolean;label?:string}){
+  const body=<>{shape}<ListColGrow className="text-left wrap-anywhere">{words(title,detail,big)}</ListColGrow></>,line='flex min-w-0 flex-[1_1_12rem] items-center justify-start gap-4';
+  return <ListRow role="listitem" className={'relative flex-wrap gap-x-5 gap-y-2.5 border-base-300 px-0 '+(big?'py-3.5 md:py-5':'py-3.5')}>{open?<Button variant="link" color="neutral" className={line+" static h-auto p-0 leading-snug font-normal whitespace-normal no-underline after:absolute after:inset-0 after:content-[''] active:transform-none"} aria-current={current?'true':undefined} aria-label={label} onClick={open}>{body}</Button>:
+    <div className={line}>{body}</div>}{children&&<div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-muted [&_.btn]:relative [&_.btn]:z-1">{children}</div>}{below&&<div className={'relative z-1 w-full '+(big?'max-md:hidden':'')}>{below}</div>}</ListRow>;
 }
 export type Tone='neutral'|'primary'|'secondary'|'warning'|'error';
+// The colors are in the theme, in silica.css. SilicaUI makes the parts from them.
+const tones={neutral:'shell',primary:'calm',secondary:'secondary',warning:'note',error:'alarm'};
 export function Tag({tone='neutral',children}:{tone?:Tone;children:ReactNode}){
-  return <Badge variant="soft" color={tone}>{children}</Badge>;
+  return <Badge size="sm" color={tones[tone]}>{children}</Badge>;
 }
 export function Strip({icon:Icon,tone='warning',children,actions,role='note',label}:{icon?:LucideIcon;tone?:'warning'|'primary'|'error';children:ReactNode;actions?:ReactNode;role?:string;label?:string}){
-  return <Alert variant="soft" color={tone} role={role} aria-label={label} className="m-0 flex-wrap items-center text-base-content">{Icon&&<Icon aria-hidden="true"/>}<AlertContent className="min-w-[min(100%,16rem)]">{children}</AlertContent>{actions&&<AlertActions>{actions}</AlertActions>}</Alert>;
+  return <Alert color={tones[tone]} role={role} aria-label={label} className="m-0 flex-wrap items-center gap-x-4 gap-y-3 p-4 md:px-5 [&>svg]:transform-none">{Icon&&<Icon aria-hidden="true"/>}<AlertContent className="flex-[1_1_14rem] text-base-content">{children}</AlertContent>{actions&&<AlertActions className="m-0 max-w-full shrink flex-wrap">{actions}</AlertActions>}</Alert>;
 }
 export function Pair({label,value,shape}:{label:ReactNode;value?:ReactNode;shape?:ReactNode}){
-  return <div className="flex min-w-0 items-center gap-3.5">{shape}<div className="min-w-0 wrap-anywhere">{words(label,value)}</div></div>;
+  return <div className="flex min-w-0 items-center gap-4">{shape}<div className="min-w-0 wrap-anywhere">{words(label,value)}</div></div>;
 }
 
 const clock=(d:Date)=>d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
@@ -88,6 +109,11 @@ export function when(value:string|null|undefined,full=false){
     d.toLocaleDateString(undefined,{month:'long',day:'numeric',...(d.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})});
   return far===0?(full?'Today, ':'')+clock(d):full?day+', '+clock(d):day;
 }
+const far=(value:string)=>days(new Date(value));
+// Inside a sentence: at 3:00 PM, yesterday, on Tuesday.
+export const onDay=(value:string)=>far(value)===0?'at '+when(value):far(value)===-1?'yesterday':'on '+when(value);
+export const sinceDay=(value:string)=>far(value)===0?'today':far(value)===-1?'yesterday':when(value);
+export const exact=(value:string)=>when(value,far(value)!==0).replace('Yesterday','yesterday');
 export function dueWords(value:string|null|undefined){
   if(!value)return '';
   const d=new Date(value);
@@ -129,24 +155,42 @@ export function stepWords(step:PathStep):string{
 export function stepTime(step:PathStep){
   if(step.state==='now')return step.due?dueWords(step.due):'Now';
   if(step.at&&step.state!=='next')return when(step.at);
-  return step.state==='next'?'Next':'';
+  return step.state==='next'&&step.type==='confirm'?'Then we close it':'';
+}
+// The same step before anything is sent.
+export function planWords(step:PathStep){
+  const who=step.who?firstName(step.who):step.team;
+  switch(step.type){
+    case 'approval':return {title:(step.me?'You say':(who??'A manager')+' says')+' yes or no',detail:'The work starts after a yes.'};
+    case 'task':return {title:(step.me?'You do':(who??'Somebody')+' does')+' the work',detail:step.who||step.team?undefined:'A manager picks the person.'};
+    case 'confirm':return {title:'You say it works',detail:'Nothing closes until you do.'};
+    case 'related':return {title:'Related work starts',detail:'Other people help with a part.'};
+    case 'wait':return {title:'We wait for the right time',detail:undefined};
+    default:return {title:'A quick check',detail:'It happens by itself.'};
+  }
 }
 const marks={done:'\u2713',now:'',next:' ',stopped:'\u2715'};
-const stepColor={done:'primary',now:'neutral',next:undefined,stopped:'error'} as const;
+const stepColor={done:'primary',now:undefined,next:undefined,stopped:'error'} as const;
 function useNarrow(){
-  const [narrow,setNarrow]=useState(()=>matchMedia('(max-width:46.25rem)').matches);
-  useEffect(()=>{const m=matchMedia('(max-width:46.25rem)'),on=()=>setNarrow(m.matches);m.addEventListener('change',on);return ()=>m.removeEventListener('change',on);},[]);
+  const [narrow,setNarrow]=useState(()=>matchMedia('(max-width:47.99rem)').matches);
+  useEffect(()=>{const m=matchMedia('(max-width:47.99rem)'),on=()=>setNarrow(m.matches);m.addEventListener('change',on);return ()=>m.removeEventListener('change',on);},[]);
   return narrow;
 }
-// SilicaUI Steps. The person who has it now gets the person shape, see step-now in silica.css.
+// SilicaUI Steps. The rules for the marks are under path in silica.css.
 export function Path({steps,label='Who has it now'}:{steps:PathStep[];label?:string}){
-  const narrow=useNarrow();
+  const narrow=useNarrow()||steps.length>6;
   if(!steps.length)return null;
-  return <Steps vertical={narrow} aria-label={label}>{steps.map(step=><Step key={step.id} color={stepColor[step.state]} className={step.state==='now'?'step-now':undefined} aria-current={step.state==='now'?'step':undefined}
-    data-content={step.state==='now'?initials(step.who??step.team):marks[step.state]}><span className="wrap-anywhere">{words(stepWords(step),stepTime(step))}</span></Step>)}</Steps>;
+  return <Steps vertical={narrow} className="path" aria-label={label}>{steps.map(step=><Step key={step.id} color={stepColor[step.state]} className={step.state==='now'?'step-now':step.state==='next'?'step-next':undefined} aria-current={step.state==='now'?'step':undefined}
+    data-content={step.state==='now'?initials(step.who??step.team):marks[step.state]}><span className={'wrap-anywhere '+(narrow?'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3':'')}>
+      <span className={'block '+(step.state==='now'?'font-semibold':step.state==='next'?'text-muted':'font-medium')}>{stepWords(step)}</span><span className="block text-sm text-muted">{stepTime(step)}</span></span></Step>)}</Steps>;
 }
+// The same path in one line: filled dots are done, the face has it now, empty dots are next.
 export function MiniPath({steps}:{steps:PathStep[]}){
-  const at=steps.findIndex(s=>s.state==='now'||s.state==='stopped'),step=steps[at];
-  return <span className="inline-flex items-center gap-2">{step?.state==='now'&&<Face name={step.who??step.team} size={28}/>}{at<0?'All steps done':'Step '+(at+1)+' of '+steps.length}</span>;
+  const at=steps.findIndex(s=>s.state==='now'||s.state==='stopped'),step=steps[at],words=at<0?'All steps done':'Step '+(at+1)+' of '+steps.length;
+  const face=step&&<Face name={step.who??step.team} size="xs"/>;
+  if(steps.length>7)return <span className="inline-flex items-center gap-2">{face}{words}</span>;
+  return <span role="img" aria-label={words} className="inline-flex items-center gap-1.5">{steps.map((s,i)=><Fragment key={s.id}>
+    {i>0&&<span className={'h-0.5 w-3 max-md:hidden '+(s.state==='next'?'bg-base-300':'bg-primary')}/>}
+    {s===step?face:<span className={'size-2.5 rounded-full max-md:hidden '+(s.state==='done'?'bg-primary':'border-2 border-line')}/>}</Fragment>)}</span>;
 }
 export const stepNow=(steps:PathStep[]|undefined)=>steps?.find(s=>s.state==='now'||s.state==='stopped');

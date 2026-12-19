@@ -184,9 +184,9 @@ function Shell({ user }: { user: { id: string; name: string } }) {
               }}
             />
           ) : (
-            <div key={w.tenant + '/' + role + '/' + revision}>
+            <div key={w.tenant + '/' + role + '/' + revision} className="contents">
               <DisplayProvider scope={[user.id,w.tenant,role??'',view]}>
-              {view==='Inbox'&&role ? <NewsPage base={base} role={role} go={navigate}/> : view==='You' ? <YouPage base={base} w={w} name={user.name} user={user.id}/> :
+              {view==='Inbox'&&role ? <NewsPage base={base} role={role} go={navigate}/> : view==='You' ? <YouPage base={base} w={w} name={user.name} user={user.id} role={role??'initiator'} go={navigate}/> :
               role === 'designer' ? (
                 <Studio initialMember={view==='People'||view==='Administration'?query:''} historyFilter={view==='History'?query:''} initialDefinition={view==='Workflows'?query:''} base={base} actor={user.id} name={user.name} tab={view || 'Overview'} setTab={studioTab} onDirty={setDirty}
                   openService={w.roles.includes('initiator')?(q=>navigate({role:'initiator',view:'Services',query:q})):undefined}
@@ -196,7 +196,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
               ) : role === 'manager' ? (
                 <Operations base={base} showReport={view==='Reports'} selection={view==='Withdrawal review'?'':query} withdrawalRun={view==='Withdrawal review'?query:undefined}/>
               ) : (
-                <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Administration',query:'Directory'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} tenant={w.tenant} initialSearch={query} section={view} onDirty={setDirty} />
+                <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Administration',query:'Directory'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} actor={user.id} tenant={w.tenant} initialSearch={query} section={view} onDirty={setDirty} />
               )}
               </DisplayProvider>
             </div>
@@ -207,12 +207,14 @@ function Shell({ user }: { user: { id: string; name: string } }) {
 }
 // People who ask get a bar at the top. People who do the work get a menu at the side.
 function Chrome({f,children}:{f?:Frame;children:ReactNode}){
-  const main=<main id="content" tabIndex={-1} className="layout mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 pt-6 pb-28 outline-none md:px-10 md:pt-10">{children}</main>;
+  // Ask and one request draw their own bands from edge to edge. Every other page gets the page margins here.
+  const asks=f?.role==='initiator',own=asks&&!['Setup','Inbox','You'].includes(f.view);
+  const main=<main id="content" tabIndex={-1} className={'layout w-full min-w-0 flex-1 outline-none '+(own?'flex flex-col':asks||!f?'flex flex-col px-page pt-5 pb-28 md:pt-7 md:pb-16':'px-page pt-6 pb-28 md:px-[clamp(1rem,4vw,3.5rem)] md:pt-10 md:pb-12')}>{children}</main>;
   return f?<Framed f={f}>{main}</Framed>:main;
 }
 function Framed({f,children}:{f:Frame;children:ReactNode}){
   const [find,setFind]=useState(false),counts=useCounts(f.base,f.role),open=()=>setFind(true);
-  return <><div className={f.role==='initiator'?'min-h-dvh':'flex min-h-dvh'}>{f.role==='initiator'?<TopBar f={f} counts={counts} find={open}/>:<SideNav f={f} counts={counts} find={open}/>}{children}</div>
+  return <><div className={f.role==='initiator'?'flex min-h-dvh flex-col':'flex min-h-dvh'}>{f.role==='initiator'?<TopBar f={f} counts={counts} find={open}/>:<SideNav f={f} counts={counts} find={open}/>}{children}</div>
     <Dock f={f} counts={counts} find={open}/><Finder f={f} open={find} change={setFind}/></>;
 }
 createRoot(document.querySelector('#app')!).render(<App />);

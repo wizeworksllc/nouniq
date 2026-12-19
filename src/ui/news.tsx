@@ -1,10 +1,10 @@
 import {Button} from '@wizeworks/silicaui-react';
-import {Check,ChevronRight} from 'lucide-react';
+import {Check} from 'lucide-react';
 import {useState} from 'react';
 import {api,Feedback,useAction,useResource,type Role} from './common.tsx';
 import {mailSubjects,notificationView} from '../mail-events.ts';
 import {ServiceReviews,type Review} from './service-reviews.tsx';
-import {Face,firstName,Heading,Pic,RowItem,Rows,Sheet,Tag,When} from './parts.tsx';
+import {Back,Face,firstName,Heading,Pic,RowItem,Rows,Sheet,When} from './parts.tsx';
 import type {Go} from './frame.tsx';
 
 type News={id:string;run:string;role:Role;event:string;created_at:string;definition:string;subject?:string|null;read:boolean;by:string|null;question:string|null;note:string|null;requester:string|null};
@@ -41,14 +41,14 @@ export function NewsPage({base,role,go}:{base:string;role:Role;go:Go}){
   const today=new Date().toDateString(),week=Date.now()-6*864e5;
   const groups=[['Today',(m:News)=>new Date(m.created_at).toDateString()===today],['This week',(m:News)=>new Date(m.created_at).toDateString()!==today&&new Date(m.created_at).getTime()>=week],
     ['Before that',(m:News)=>new Date(m.created_at).getTime()<week&&new Date(m.created_at).toDateString()!==today]] as const;
-  return <div className="flex flex-col gap-7"><Heading title="What is new" lead="Only things that changed for you."><Button variant="outline" aria-pressed={unread} disabled={action.busy} onClick={()=>setUnread(!unread)}>{unread?'Show everything':'Only new ones'}</Button>
+  return <div className="flex flex-1 flex-col gap-stack">{role==='initiator'&&<Back to="You" onClick={()=>go({role,view:'You'})}/>}<Heading title="What is new" lead="Only things that changed for you.">{(unread||box.data?.length===50)&&<Button variant="outline" aria-pressed={unread} disabled={action.busy} onClick={()=>setUnread(!unread)}>{unread?'Show everything':'Only new ones'}</Button>}
       {fresh.length>0&&<Button variant="outline" disabled={action.busy} onClick={()=>void action.act(()=>seen(fresh))}><Check size={18}/>I have seen these</Button>}</Heading>
     <Feedback error={box.error}/>{action.notice}
     {box.data?.length===0&&<Sheet><p>{unread?'You have seen everything.':'Nothing yet. When somebody needs you, it shows up here.'}</p></Sheet>}
     {groups.map(([name,match])=>{const rows=box.data?.filter(match)??[];return rows.length>0&&<Sheet key={name} title={name} id={'news-'+name.replaceAll(' ','-').toLowerCase()}><Rows>{rows.map(m=>{const words=newsWords(m);
-      return <RowItem key={m.id} title={words.title} detail={words.detail} shape={people.has(m.event)&&m.by?<Face name={m.by}/>:<Pic text={m.subject||m.definition}/>}
+      return <RowItem key={m.id} title={words.title} detail={<>{words.detail}<span className="md:hidden">{words.detail&&', '}<When value={m.created_at}/></span></>} shape={people.has(m.event)&&m.by?<Face name={m.by}/>:<Pic text={m.subject||m.definition}/>}
         open={()=>void action.act(async()=>{if(!m.read)await seen([m.id]);go({role:m.role,view:notificationView(m.event),query:m.run});})}>
-        <When value={m.created_at}/>{m.read?<ChevronRight size={18} aria-hidden="true"/>:<Tag tone="warning">New</Tag>}</RowItem>;})}</Rows></Sheet>;})}
+        <span className="text-sm max-md:hidden md:min-w-22"><When value={m.created_at}/></span><span className="size-2.5 rounded-full data-new:bg-warning" data-new={m.read?undefined:''}>{!m.read&&<span className="sr-only">New</span>}</span></RowItem>;})}</Rows></Sheet>;})}
     {box.data?.length===50&&<p className="m-0 text-sm text-muted">These are the newest 50{unread?' you have not seen':''}.</p>}
     {role!=='initiator'&&!!reviews.data?.length&&<Sheet><ServiceReviews base={base} role={role} list={reviews}/></Sheet>}
     <p className="m-0 text-sm text-muted">Too many messages? <Button variant="link" onClick={()=>go({role,view:'You'})}>Choose what we send you</Button></p></div>;

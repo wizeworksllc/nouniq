@@ -26,36 +26,24 @@ export function EquipmentWork({base,run,node,reloadTask}:{base:string;run:string
       })}>{item?.loan?'Record equipment return':'Issue equipment'}</Button></>}{a.notice}</section>;
 }
 
-function RequestReturn({base,loan,open,openRequest}:{base:string;loan:string;open:string|null;openRequest:(run:string)=>void}){
+export function RequestReturn({base,loan,open,openRequest}:{base:string;loan:string;open:string|null;openRequest:(run:string)=>void}){
   const [id]=useState(()=>crypto.randomUUID()),action=useAction();
   if(open)return <Button variant="link" onClick={()=>openRequest(open)}>See the return</Button>;
   return <><Button variant="outline" disabled={action.busy} onClick={()=>void action.act(async()=>{
     const result=await api<{run:string}>(base+'equipment/return-request',{loan,id});openRequest(result.run);
-  })}>Give it back</Button>{action.notice}</>;
+  })}>Give it back now</Button>{action.notice}</>;
 }
-export function EquipmentHistory({base,asset,openRequest}:{base:string;asset?:string;openRequest?:(run:string)=>void}){
-  const [page,setPage]=useState(0),[returned,view]=useState(false);
-  const list=useResource<Loan[]>(
-    base+(asset?'equipment/history?asset='+asset+'&':'equipment/mine?returned='+returned+'&')+'page='+page,true);
-  return <section aria-label={asset?'Equipment loan history':'Equipment issued to me'}><h3>{asset?'Equipment loan history':returned?'What you gave back':'What you have'}</h3>
-    {!asset&&<label>Show<NativeSelect value={returned?'returned':'active'} onChange={e=>{view(e.target.value==='returned');setPage(0);}}>
-      <option value="active">What you have</option><option value="returned">What you gave back</option></NativeSelect></label>}
-    <Feedback error={list.error}/>{list.data?.length===0&&<p>{asset?'No equipment loans on this page.':returned?'You gave nothing back yet.':'You have nothing on loan.'}</p>}
-    {list.data?.map(r=><div key={r.loan}><p><strong>{r.title}</strong>{asset?' · '+(r.borrower??'Workspace member'):''}<br/>
-      {r.reference}. {asset?'Given':'Yours since'} {when(r.issued_at)}{r.returned_at?'. Given back '+when(r.returned_at):''}</p>
-      <Dates row={r}/>
-      {openRequest&&r.revision>0&&<ExtensionHistory key={r.loan+r.revision} row={r} base={base}/>}
-      {openRequest&&r.returned_at&&<div className="buttons">
-        <Button variant="outline" onClick={()=>receipt(r)}>Download the receipt</Button>
-        <Button variant="link" onClick={()=>openRequest(r.issue_run!)}>See the request</Button></div>}
-      {openRequest&&!r.returned_at&&!r.open_return&&r.due&&<LoanActions row={r} base={base} reload={list.reload} key={r.revision}/>}
-      {openRequest&&r.requested&&<small>If you give it back, we drop your question for more time.</small>}
-      {openRequest&&!r.returned_at&&<RequestReturn base={base} loan={r.loan} open={r.open_return??null} openRequest={openRequest}/>}</div>)}
+export function EquipmentHistory({base,asset}:{base:string;asset:string}){
+  const [page,setPage]=useState(0),list=useResource<Loan[]>(base+'equipment/history?asset='+asset+'&page='+page,true);
+  return <section aria-label="Equipment loan history"><h3>Equipment loan history</h3>
+    <Feedback error={list.error}/>{list.data?.length===0&&<p>No equipment loans on this page.</p>}
+    {list.data?.map(r=><div key={r.loan}><p><strong>{r.title}</strong> · {r.borrower??'Workspace member'}<br/>
+      {r.reference}. Given {when(r.issued_at)}{r.returned_at?'. Given back '+when(r.returned_at):''}</p><Dates row={r}/></div>)}
     {(page>0||list.data?.length===50)&&<nav aria-label="Equipment history pages"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>
       <Button disabled={list.data?.length!==50} onClick={()=>setPage(page+1)}>Next</Button></nav>}</section>;
 }
 
-type Loan={loan:string;initial_due?:string|null;issue_run?:string;open_return?:string|null;reference:string;title:string;borrower:string|null;issued_at:string;
+export type Loan={loan:string;asset?:string;initial_due?:string|null;issue_run?:string;open_return?:string|null;reference:string;title:string;borrower:string|null;issued_at:string;
   returned_at?:string|null;revision:number;due:string|null;requested:string|null;today:string;own?:boolean;returning?:boolean;last_action?:TermAction};
 
 function Dates({row:r}:{row:Loan}){
@@ -66,7 +54,7 @@ function Dates({row:r}:{row:Loan}){
       r.last_action==='approve'?<p>Extension approved</p>:r.last_action==='decline'?<p>Extension declined</p>:null)}</div>;
 }
 
-function LoanActions({base,row,reload,manager=false,notify}:{notify?:(message:string)=>void;base:string;row:Loan;reload:()=>Promise<void>;manager?:boolean}){
+export function LoanActions({base,row,reload,manager=false,notify}:{notify?:(message:string)=>void;base:string;row:Loan;reload:()=>Promise<void>;manager?:boolean}){
   const [day,pick]=useState(''),a=useAction();
   function send(action:TermAction){
     void a.act(async()=>{
@@ -140,7 +128,7 @@ export function LoanReview({base}:{base:string}){
   </section>;
 }
 
-function receipt(row:Loan){
+export function receipt(row:Loan){
   if(!row.returned_at)return;
   const lines=['NounIQ equipment return receipt','Loan ID / '+row.loan,'Issue request / '+row.issue_run,
     'Reference / '+row.reference.replace(/[\r\n]+/g,' '),'Item / '+row.title.replace(/[\r\n]+/g,' '),
@@ -153,7 +141,7 @@ function receipt(row:Loan){
 }
 const descriptions={schedule:'Date set',extend:'Extension requested',approve:'Extension approved',decline:'Extension declined',withdraw:'Extension withdrawn'};
 type Term={revision:number;action:TermAction;due:string;requested:string|null;recorded_at:string};
-function ExtensionHistory({row,base}:{row:Loan;base:string}){
+export function ExtensionHistory({row,base}:{row:Loan;base:string}){
   const [page,go]=useState(0),[open,toggle]=useState(false);
   const list=useResource<{rows:Term[];more:boolean}>(open?base+'equipment/timeline?loan='+row.loan+'&page='+page:null);
   return <Collapse ghost onToggle={e=>toggle(e.currentTarget.open)}><CollapseTitle>Return date history</CollapseTitle>

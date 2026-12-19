@@ -1,4 +1,5 @@
-import { Checkbox,Fieldset, FieldsetLegend, Button, Input, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
+import { Checkbox,Fieldset, FieldsetLegend, Button, Input, NativeSelect, CardBody, SelectableCard, Textarea } from '@wizeworks/silicaui-react';
+import {Shape,nounIcons,type Noun} from './parts.tsx';
 import {prefillNames,prefillOptions,type Prefill} from '../intake.ts';
 import type { Answer, DirectoryRecord, Question } from '../intake.ts';
 
@@ -38,6 +39,21 @@ export function AnswerInput({q,value,change,disabled,focus,records=[]}:{q:Questi
     <NativeSelect {...props}><option value="">Choose an answer</option>{q.kind==='choice'?q.options?.map(o=><option key={o} value={o}>{o}</option>):
       records.filter(r=>!r.archived && (q.kind==='context'||q.kind===r.kind)).map(r=><option key={r.id} value={r.id}>{r.reference} · {r.title}</option>)}</NativeSelect>:
       q.kind==='date'?<Input type="date" {...props}/>:<Textarea maxLength={1000} {...props}/>}</label>;
+}
+
+// One question on the page where a person asks for something.
+export function AskField({q,value,change,disabled,focus,records=[]}:{q:Question;value:string;change:(s:string)=>void;disabled?:boolean;focus?:boolean;records?:DirectoryRecord[]}){
+  const title=<span className="text-section font-semibold">{q.label}{!q.required&&<span className="font-normal text-muted"> You can skip this</span>}</span>;
+  const note=q.providerOnly&&<small className="font-normal text-muted">Only you and the people who do this work can see your answer.</small>;
+  const props={required:q.required,disabled,autoFocus:focus,'aria-label':q.label,value,onChange:(e:{target:{value:string}})=>change(e.target.value)};
+  if(q.kind==='choice'&&(q.options?.length??0)<=8)return <div className="flex flex-col gap-3.5"><span id={'q-'+q.id}>{title}</span>{note}
+    <div role="radiogroup" aria-labelledby={'q-'+q.id} className="flex flex-wrap gap-3.5">{q.options?.map(o=><SelectableCard key={o} name={q.id} value={o} required={q.required} disabled={disabled} checked={value===o} onChange={()=>change(o)}
+      className="m-0 flex-[1_1_11rem]"><CardBody className="justify-center text-base font-semibold">{o}</CardBody></SelectableCard>)}</div></div>;
+  const noun:Noun|undefined=q.kind==='place'?'place':q.kind==='asset'?'thing':undefined,Icon=noun&&nounIcons[noun];
+  return <label className="m-0 flex flex-col gap-3.5 text-base font-normal">{title}{note}{q.kind==='date'?<Input type="date" className="sm:w-60" {...props}/>:
+    !q.kind||q.kind==='text'?<Textarea rows={2} maxLength={1000} className="w-full" {...props}/>:
+    <span className={'flex items-center gap-4 '+(noun?'rounded-2xl bg-base-100 p-3.5':'')}>{noun&&Icon&&<Shape noun={noun}><Icon/></Shape>}<NativeSelect className="min-w-0 flex-1" {...props}><option value="">Pick one</option>{q.kind==='choice'?q.options?.map(o=><option key={o} value={o}>{o}</option>):
+      records.filter(r=>!r.archived&&(q.kind==='context'||q.kind===r.kind)).map(r=><option key={r.id} value={r.id}>{r.title} · {r.reference}</option>)}</NativeSelect></span>}</label>;
 }
 
 export function SubmittedAnswers({ answers }: { answers?: Answer[] | null }) {
