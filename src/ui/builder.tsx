@@ -127,7 +127,7 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
   return <div className="flex min-h-dvh flex-col">
     <header className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-base-100 px-4 py-4 md:px-8">
       <Button variant="ghost" className="btn-square -mr-1" aria-label="Back to workflows" disabled={saving} onClick={()=>leave('Workflows')}><ArrowLeft size={21}/></Button>
-      <img src="/branding/nouniq-mark-full.svg" alt="" className="h-9.5 max-sm:hidden"/>
+      <img src="/branding/nouniq-symbol-color.svg" alt="" className="h-9.5 max-sm:hidden"/>
       <div className="min-w-0 flex-[1_1_12rem]"><h1 className="m-0 text-section font-bold wrap-anywhere">{title}</h1>
         <p role="status" className="m-0 text-sm text-muted">{fresh?'Version '+next+', not live yet. ':'Version '+live.version+' is live. '}{state}</p></div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

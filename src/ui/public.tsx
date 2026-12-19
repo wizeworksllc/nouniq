@@ -73,7 +73,7 @@ function App(){
   },[]);
   const portal=!!slug||path.startsWith('/support');
   return <><header><nav className="wrap bar" aria-label="Main">
-    <a href={platform+'/'}><img src="/branding/nouniq-horizontal-full.svg" alt="NounIQ home"/></a>
+    <a href={platform+'/'}><img src="/branding/nouniq-horizontal-color.svg" alt="NounIQ home"/></a>
     {!portal&&<div className="links navlinks">{Object.entries(pages).map(([url,name])=>
       <a key={url} href={url} aria-current={url===path?'page':undefined}>{name}</a>)}
       <a href="/support">Support</a></div>}

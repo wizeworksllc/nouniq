@@ -80,7 +80,7 @@ function AccountMenu({f,children,find}:{f:Frame;children:ReactElement;find?:()=>
 const isOn=(f:Frame,e:Entry)=>!shared.includes(f.view)&&currentEntry(f.role,f.view)===e;
 export function TopBar({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
   return <Navbar role="banner" className={'flex-wrap gap-x-5 gap-y-2 bg-transparent px-page pt-5 pb-2 md:pb-4 '+(['Overview','Services'].includes(f.view)?'':'max-md:hidden')}><Button variant="link" className="h-auto p-0" aria-label="NounIQ, go to Ask" onClick={()=>f.go({role:'initiator',view:'Overview'})}>
-      <img className="logo-light h-10 md:h-12" src="/branding/nouniq-horizontal-full.svg" alt=""/><img className="logo-dark h-10 md:h-12" src="/branding/nouniq-horizontal-ivory.svg" alt=""/></Button>
+      <img className="logo-light h-10 md:h-12" src="/branding/nouniq-horizontal-color.svg" alt=""/><img className="logo-dark h-10 md:h-12" src="/branding/nouniq-horizontal-ivory.svg" alt=""/></Button>
     <NavbarEnd className="gap-x-5"><nav aria-label="Main" className="flex flex-wrap gap-1.5 max-md:hidden">{entries.filter(e=>e.role==='initiator').map(e=><Button key={e.label} variant={isOn(f,e)?'solid':'ghost'} color={isOn(f,e)?'sand':undefined} className={'px-3 '+(isOn(f,e)?'':'font-medium')} aria-current={isOn(f,e)?'page':undefined}
       onClick={()=>f.go({role:e.role,view:e.view})}>{e.label}</Button>)}</nav>
       <Button variant={f.view==='Inbox'?'solid':'ghost'} color={f.view==='Inbox'?'sand':undefined} className="btn-square relative max-md:hidden" aria-current={f.view==='Inbox'?'page':undefined} aria-label={'What is new'+(counts.news?', '+counts.news+' not seen':'')} onClick={()=>f.go({role:f.role,view:'Inbox'})}><Bell size={21}/>

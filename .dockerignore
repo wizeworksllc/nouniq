@@ -12,9 +12,12 @@
 !db/*.sql
 
 !images/
-!images/NounIQ-Brand-Assets/
-!images/NounIQ-Brand-Assets/svg/
-!images/NounIQ-Brand-Assets/svg/nouniq-horizontal-full.svg
-!images/NounIQ-Brand-Assets/svg/nouniq-horizontal-ivory.svg
-!images/NounIQ-Brand-Assets/icons/
-!images/NounIQ-Brand-Assets/icons/*
+!images/NounIQ-Logo-Pack/
+!images/NounIQ-Logo-Pack/svg/
+!images/NounIQ-Logo-Pack/svg/color/
+!images/NounIQ-Logo-Pack/svg/color/nouniq-horizontal-color.svg
+!images/NounIQ-Logo-Pack/svg/color/nouniq-symbol-color.svg
+!images/NounIQ-Logo-Pack/svg/mono/
+!images/NounIQ-Logo-Pack/svg/mono/nouniq-horizontal-ivory.svg
+!images/NounIQ-Logo-Pack/favicons/
+!images/NounIQ-Logo-Pack/favicons/*

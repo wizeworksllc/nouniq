@@ -26,12 +26,14 @@ const bundle = readFileSync(new URL('../dist/workspace.js', import.meta.url));
 const design = readFileSync(new URL('./workspace.css', import.meta.url));
 const dashboardStyle = readFileSync(new URL('./dashboard.css', import.meta.url));
 const branding = new Map<string,{type:string;content:Buffer}>();
-for(const name of ['nouniq-mark-full.svg','nouniq-horizontal-full.svg','nouniq-horizontal-ivory.svg','favicon.ico','favicon-32x32.png',
-  'apple-touch-icon.png','site.webmanifest','android-chrome-192x192.png','android-chrome-512x512.png']){
-  const svg=name.endsWith('.svg');
-  const type=svg?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.webmanifest')?'application/manifest+json':'image/png';
-  const content=readFileSync(new URL('../images/NounIQ-Brand-Assets/'+(svg?'svg/':'icons/')+name,import.meta.url));
-  branding.set((svg?'/branding/':'/icons/')+name,{type,content});
+for(const file of ['svg/color/nouniq-symbol-color.svg','svg/color/nouniq-horizontal-color.svg','svg/mono/nouniq-horizontal-ivory.svg','favicons/favicon.svg','favicons/favicon.ico',
+  'favicons/favicon-32x32.png','favicons/apple-touch-icon.png','favicons/site.webmanifest','favicons/android-chrome-192x192.png','favicons/android-chrome-512x512.png']){
+  const name=file.slice(file.lastIndexOf('/')+1);
+  const type=name.endsWith('.svg')?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.webmanifest')?'application/manifest+json':'image/png';
+  const read=readFileSync(new URL('../images/NounIQ-Logo-Pack/'+file,import.meta.url));
+  // The list of icons in the logo pack points at the top of the site. Here the icons are under /icons.
+  const content=name==='site.webmanifest'?Buffer.from(read.toString('utf8').replaceAll('"/android','"/icons/android')):read;
+  branding.set((file.startsWith('svg/')?'/branding/':'/icons/')+name,{type,content});
 }
 const campus = readFileSync(new URL('./campus.jpg', import.meta.url));
 const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
@@ -85,7 +87,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
           return res.end(site.toString().replace('<head>','<head><meta name="portal" content="'+slug+'"><meta name="platform" content="'+platform.origin+'">'));
         }
         if(!path.startsWith('/api/support/'+slug+'/')&&
-          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-full.svg','/icons/favicon.ico','/favicon.ico'].includes(path)))
+          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-color.svg','/icons/favicon.ico','/icons/favicon.svg','/favicon.ico'].includes(path)))
           return reply(404,{error:'Unknown portal page.'});
       }
       if(path==='/api/contact'&&req.method==='POST'){

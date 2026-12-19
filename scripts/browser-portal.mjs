@@ -102,7 +102,7 @@ try{
   await admin.getByRole('button',{name:'Branding',exact:true}).click();
   await admin.getByLabel('Organization name',{exact:true}).fill('Northwind');
   await admin.getByLabel('Support hours or footer').fill('Monday to Friday');
-  await admin.getByLabel('Organization logo').setInputFiles('images/NounIQ-Brand-Assets/icons/favicon-32x32.png');
+  await admin.getByLabel('Organization logo').setInputFiles('images/NounIQ-Logo-Pack/favicons/favicon-32x32.png');
   await button(admin,'Remove logo').waitFor();
   await button(admin,'Use local preview domain').click();
   await admin.getByRole('button',{name:'Knowledge',exact:true}).click();
