@@ -1,0 +1,1255 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "NounIQ signed source API",
+    "version": "1.0.0",
+    "description": "Operators bind each source to a workspace and requester or a verified mail gateway. Request bodies are limited to 32 KiB, or 14 MiB for mail. A source can only use its configured operations."
+  },
+  "security": [
+    {
+      "SourceSignature": []
+    }
+  ],
+  "paths": {
+    "/api/v1/sources/{source}/service": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "discoverSourceService",
+        "summary": "Read the eligible pinned service and its intake fields. Send an empty JSON object.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoveryInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Service"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/requests": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "startSourceRequest",
+        "summary": "Start the pinned workflow. Reuse the same event ID and answers on retry.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/status": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "readSourceStatus",
+        "summary": "Read the status of a request from this source by its original or linked event ID.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/signals": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "deliverSourceSignal",
+        "summary": "Deliver a configured signal to an existing request, including before the workflow reaches its waiting step.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "202": {
+            "description": "Held for a matching request or related event when enabled on the source.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "awaiting_request"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/events": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "linkSourceEvent",
+        "summary": "Attach a distinct source event to an open incident. The summary becomes visible to the requester.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventLinked"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/mail": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "receiveVerifiedMail",
+        "summary": "Receive a verified message or clarification reply from a configured mail gateway. Reuse stable message and attachment IDs on retry.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          },
+          "202": {
+            "description": "Held for administrator review. The gateway retains the original and can poll mail-status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/mail-status": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "readMailReview",
+        "summary": "Read the state of a gateway message by its stable message ID. Requires configured mail review.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "messageId"
+                ],
+                "properties": {
+                  "messageId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/mail-delivery": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "reportNotificationDelivery",
+        "summary": "Record a signed notification delivery report. The mail source must have a deliveryActor with workspace administrator access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "messageId",
+                  "eventId",
+                  "status",
+                  "code"
+                ],
+                "properties": {
+                  "messageId": {
+                    "type": "string",
+                    "description": "Original notification Message-ID including angle brackets."
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "maxLength": 180,
+                    "minLength": 1
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "delivered",
+                      "delayed",
+                      "bounced"
+                    ]
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[245]\\.[0-9]{1,3}\\.[0-9]{1,3}$",
+                    "description": "Enhanced status code whose class matches the reported state."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "recorded"
+                  ],
+                  "properties": {
+                    "recorded": {
+                      "type": "boolean",
+                      "description": "False for an identical replay."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    },
+    "/api/v1/sources/{source}/timeline": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Source"
+        },
+        {
+          "$ref": "#/components/parameters/Timestamp"
+        },
+        {
+          "$ref": "#/components/parameters/KeyId"
+        }
+      ],
+      "post": {
+        "operationId": "readSourceTimeline",
+        "summary": "Read requester-visible progress for a request owned by this source. Requires timeline access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "eventId": {
+                    "$ref": "#/components/schemas/EventId"
+                  },
+                  "after": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9]\\d{0,18})$",
+                    "description": "Exclusive cursor from a prior page. Defaults to zero."
+                  }
+                },
+                "required": [
+                  "eventId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "run",
+                    "next",
+                    "more",
+                    "events"
+                  ],
+                  "properties": {
+                    "run": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "next": {
+                      "type": "string"
+                    },
+                    "more": {
+                      "type": "boolean"
+                    },
+                    "events": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cursor",
+                          "event",
+                          "occurredAt",
+                          "summary"
+                        ],
+                        "properties": {
+                          "cursor": {
+                            "type": "string"
+                          },
+                          "event": {
+                            "type": "string"
+                          },
+                          "occurredAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "summary": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/Missing"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/Throttled"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "SourceSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-NounIQ-Signature",
+        "description": "Lowercase hexadecimal HMAC-SHA256 using the decoded source key. Sign timestamp, POST, and exact path, each followed by a newline, then the original UTF-8 body bytes. For named keys prepend the key ID and a newline."
+      }
+    },
+    "parameters": {
+      "Source": {
+        "in": "path",
+        "name": "source",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+        }
+      },
+      "Timestamp": {
+        "in": "header",
+        "name": "X-NounIQ-Timestamp",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9]{10}$"
+        },
+        "description": "Unix epoch seconds within five minutes of server time."
+      },
+      "KeyId": {
+        "in": "header",
+        "name": "X-NounIQ-Key-Id",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,48}$"
+        },
+        "description": "Required for a named signing key. Omit when using the source secret."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "additionalProperties": false
+      },
+      "EventId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 180
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "text",
+              "choice",
+              "date",
+              "asset",
+              "place",
+              "context"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "prefill": {
+            "enum": [
+              "requester",
+              "manager",
+              "assigned"
+            ]
+          },
+          "when": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "equals": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "question",
+              "equals"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "required"
+        ],
+        "additionalProperties": false
+      },
+      "File": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "data": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "1 byte through 2 MiB after decoding. Supported file formats are PDF, PNG, JPEG and UTF-8 text."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "Service": {
+        "type": "object",
+        "properties": {
+          "definition": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hours": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "searchPhrases": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            }
+          }
+        },
+        "required": [
+          "definition",
+          "version",
+          "hours",
+          "summary",
+          "searchPhrases",
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "DiscoveryInput": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "StartInput": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "diagnosticUrl": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "Optional HTTPS link on an operator-approved origin. Supply a path without credentials, query, or fragment. The link appears in the internal handoff for managers and the current provider."
+          }
+        },
+        "required": [
+          "eventId"
+        ],
+        "additionalProperties": false
+      },
+      "StatusInput": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          }
+        },
+        "required": [
+          "eventId"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "waiting",
+              "completed",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "run",
+          "state",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "SignalInput": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "node": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "signal": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "eventId",
+          "node",
+          "signal"
+        ],
+        "additionalProperties": false
+      },
+      "SignalAccepted": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accepted": {
+            "const": true
+          }
+        },
+        "required": [
+          "run",
+          "accepted"
+        ],
+        "additionalProperties": false
+      },
+      "EventInput": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "relatedTo": {
+            "$ref": "#/components/schemas/EventId"
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "eventId",
+          "relatedTo",
+          "summary"
+        ],
+        "additionalProperties": false
+      },
+      "EventLinked": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "linked": {
+            "const": true
+          }
+        },
+        "required": [
+          "run",
+          "linked"
+        ],
+        "additionalProperties": false
+      },
+      "MailInput": {
+        "type": "object",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "authenticated": {
+            "type": "boolean",
+            "description": "The gateway verified the sender before signing. False can be held for review when enabled."
+          },
+          "automatic": {
+            "type": "boolean"
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "inReplyTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Outgoing clarification Message-ID, including angle brackets."
+          },
+          "files": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/File"
+            }
+          }
+        },
+        "required": [
+          "messageId",
+          "from",
+          "to",
+          "authenticated",
+          "automatic"
+        ],
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "automatic": {
+                  "const": false
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "subject",
+                "body"
+              ]
+            }
+          }
+        ]
+      },
+      "MailAccepted": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Run"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ignored": {
+                "const": true
+              }
+            },
+            "required": [
+              "ignored"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/components/schemas/MailState"
+          }
+        ]
+      },
+      "MailState": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "enum": [
+              "unknown",
+              "held",
+              "retry",
+              "received",
+              "dismissed"
+            ]
+          },
+          "review": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "Invalid JSON, field, attachment, or command.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Invalid signature, sender, or source capability.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The requester no longer has workspace access.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Missing": {
+        "description": "The incident or service publication is unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "The command conflicts with a previously recorded action.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "The publication cannot be executed for this requester.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Throttled": {
+        "description": "The configured source budget has been reached.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds before retrying.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

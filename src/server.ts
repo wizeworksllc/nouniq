@@ -1,0 +1,37 @@
+import {recoveryMailer} from './recovery-mail.ts';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { writeFileSync, readFileSync, linkSync, unlinkSync } from 'node:fs';
+import pg from 'pg';
+import { localAuth } from './auth.ts';
+import { Kernel } from './kernel.ts';
+import { localhostServer } from './http.ts';
+
+function signingSecret() {
+  if(process.env.NOUNIQ_RELEASE){
+    const secret=process.env.NOUNIQ_SIGNING_SECRET;
+    if(!secret||secret.length<32)throw Error('Missing release signing key');
+    return secret;
+  }
+  const target = '/var/lib/nouniq-auth/signing-key';
+  const candidate = target + '.' + randomUUID();
+  writeFileSync(candidate, randomBytes(48).toString('base64url'), { flag: 'wx', mode: 0o600 });
+  try { linkSync(candidate, target); }
+  catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  finally { unlinkSync(candidate); }
+  return readFileSync(target, 'utf8');
+}
+if (!process.env.AUTH_DATABASE_URL || !process.env.DATABASE_URL) throw new Error('Run the localhost Compose API');
+const database = new pg.Pool({ max: process.env.NOUNIQ_RELEASE ? 4 : 10, connectionString: process.env.DATABASE_URL });
+const accounts = new pg.Pool({ max: process.env.NOUNIQ_RELEASE ? 3 : 10, connectionString: process.env.AUTH_DATABASE_URL, options: '-c search_path=auth' });
+const origin = process.env.LOCAL_ORIGIN ?? 'http://localhost:4310';
+if(process.env.NOUNIQ_RELEASE&&(!origin.startsWith('https://')||new URL(origin).origin!==origin))
+  throw Error('Set the canonical HTTPS origin');
+const secret=signingSecret();
+import {supportAuth} from './support-auth.ts';
+const server = localhostServer(localAuth(accounts, origin, secret, recoveryMailer(process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP)), new Kernel(database), origin,supportAuth(accounts,origin,secret),async()=>{
+  await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
+});
+server.listen(4310, '0.0.0.0', () => console.log('NounIQ is available at ' + origin));
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
+  server.close(async () => { await Promise.all([database.end(), accounts.end()]); });
+});

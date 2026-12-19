@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/appearance.js"></script>
+<link rel="icon" href="/icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/icons/site.webmanifest">
+    <title>NounIQ · Account</title><link rel="stylesheet" href="/silica.css" />
+    <link rel="stylesheet" href="/account.css"><script src="/account.js" defer></script></head>
+<body><main><header><img src="/branding/nouniq-horizontal-full.svg" alt="NounIQ"><img src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"></header>
+<section id="guest"><h1 id="title">Sign in</h1>
+<form id="account" method="post" action="/api/auth/sign-in/email">
+<label id="name-field" hidden>Name<input class="input" name="name" autocomplete="name" maxlength="120"></label>
+<label>Email<input class="input" name="email" type="email" autocomplete="username" required></label>
+<label>Password<input class="input" name="password" type="password" autocomplete="current-password" required></label>
+<small id="signup-tip" hidden>Use 12–128 characters. Next, create a workspace or join your team with an invitation.</small><button class="btn btn-primary" id="submit">Sign in</button></form><button class="btn btn-link btn-primary" id="switch" type="button">Create an account</button><button id="forgot" class="btn btn-link btn-primary" type="button" hidden>Forgot password?</button></section>
+<section id="recovery" hidden><h1 id="recovery-title">Reset password</h1>
+<form id="request-reset"><label>Account email<input class="input" name="email" type="email" autocomplete="email" required></label>
+<button class="btn btn-primary">Send reset link</button></form>
+<form id="set-password" hidden><small>Use 12–128 characters for your new password.</small><label>New password<input class="input" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button class="btn btn-primary">Reset password</button></form><a class="btn btn-link btn-primary" href="/">Back to sign in</a></section>
+<section id="member" hidden><h1>Your account</h1><p id="email"></p><p>Account ID<br><code id="user-id"></code></p>
+<p><a href="/workspace">Open workspace</a></p>
+<details><summary>Change password</summary><form id="change-password">
+<label>Current password<input class="input" name="currentPassword" type="password" autocomplete="current-password" required></label>
+<label>New password<input class="input" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<p>Changing your password signs you out on other devices.</p><button class="btn btn-primary">Save new password</button></form></details><button class="btn btn-outline btn-primary" id="sign-out" type="button">Sign out</button></section><p id="status" role="status"></p>
+</main></body></html>

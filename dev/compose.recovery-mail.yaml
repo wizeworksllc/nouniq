@@ -1,0 +1,9 @@
+services:
+  api:
+    environment:
+      NOUNIQ_RECOVERY_SMTP: /run/secrets/nouniq-recovery-mail
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_RECOVERY_MAIL_FILE:?Choose the account recovery SMTP file}
+        target: /run/secrets/nouniq-recovery-mail
+        read_only: true

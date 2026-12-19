@@ -1,0 +1,10 @@
+# Mount only an operator-controlled local clamd socket directory.
+services:
+  api:
+    environment:
+      NOUNIQ_CLAMD_SOCKET: /run/nouniq-scan/clamd.sock
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_SCAN_DIRECTORY:?Set the local socket directory}
+        target: /run/nouniq-scan
+        read_only: true

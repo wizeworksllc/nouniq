@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {fixture} from '../scripts/fixture.ts';
+test('scheduled requests coalesce missed intervals, preserve version and respect pause, retirement and restart',async t=>{
+  const f=await fixture();t.after(f.close);
+  const k=f.kernel,{tenant}=await k.createWorkspace('admin','Admin','Schedule test'),a={tenant,actor:'admin'},w={tenant,actor:'local-worker'};
+  const graph={nodes:[{id:'s',type:'start'},{id:'e',type:'end',outcome:'Done'}],edges:[{from:'s',to:'e'}]};
+  await k.saveDraft(a,'Check',graph);await k.publish(a,'Check',1);
+  const id=randomUUID(),first=new Date(Date.now()-3600000).toISOString();
+  await k.schedule(a,id,'Check',1,first,15,{});await k.schedule(a,id,'Check',1,first,15,{});
+  await k.saveDraft(a,'Check',{...graph,nodes:[graph.nodes[0],{...graph.nodes[1],outcome:'Changed'}]},1);await k.publish(a,'Check',2);
+  assert.deepEqual((await Promise.all([k.dispatchSchedule(w),k.dispatchSchedule(w)])).sort(),[false,true]);
+  let [item]=await k.schedules(a);assert.equal(item.version,1);assert.ok(new Date(item.next_at)>new Date());
+  while(await k.advance(w)){}assert.equal((await k.inspect(a,item.last_run)).outcome,'Done');
+  await k.setSchedule(a,id,item.revision,false);assert.equal(await k.dispatchSchedule(w),false);
+  const [policy]=await k.catalogSettings(a);await k.setCatalog(a,policy.id,policy.revision,true,null,'',null);
+  await k.setSchedule(a,id,item.revision+1,true);
+  await f.owner.query('UPDATE kernel.schedules SET next_at=now() WHERE tenant=$1 AND id=$2',[tenant,id]);
+  assert.ok(await k.dispatchSchedule(w));[item]=await k.schedules(a);assert.equal(item.state,'blocked');
+  assert.equal((await k.requests(a)).runs.length,1);
+  await k.setCatalog(a,policy.id,policy.revision+1,false,null,'',null);
+  await k.setSchedule(a,id,item.revision,true);assert.ok(await k.dispatchSchedule(w));assert.equal((await k.requests(a)).runs.length,2);
+});
+
+test('one-time schedules can be moved before dispatch and finish only once',async t=>{
+  const f=await fixture();t.after(f.close);
+  const k=f.kernel,{tenant}=await k.createWorkspace('admin','Admin','One-time hire'),a={tenant,actor:'admin'},w={tenant,actor:'local-worker'};
+  await k.saveDraft(a,'Hire',{nodes:[{id:'s',type:'start'},{id:'e',type:'end',outcome:'Ready'}],edges:[{from:'s',to:'e'}]});
+  await k.publish(a,'Hire',1);
+  const id=randomUUID(),first='2090-01-01T10:00:00.000Z',next='2090-01-02T11:30:00.000Z';
+  await k.schedule(a,id,'Hire',1,first,null,{});await k.schedule(a,id,'Hire',1,first,null,{});
+  await assert.rejects(k.reschedule({tenant,actor:'outside'},id,1,next),/denied/);
+  await assert.rejects(k.reschedule(a,id,1,'2000-01-01T00:00:00Z'),/future/);
+  await k.reschedule(a,id,1,next);await assert.rejects(k.reschedule(a,id,1,first),/refresh/);
+  assert.equal(new Date((await k.schedules(a))[0].next_at).toISOString(),next);
+  await f.owner.query('UPDATE kernel.schedules SET next_at=now() WHERE tenant=$1 AND id=$2',[tenant,id]);
+  assert.deepEqual((await Promise.all([k.dispatchSchedule(w),k.dispatchSchedule(w)])).sort(),[false,true]);
+  assert.equal(await k.dispatchSchedule(w),false);
+  const [done]=await k.schedules(a);assert.equal(done.state,'finished');assert.equal(done.minutes,null);
+  await assert.rejects(k.setSchedule(a,id,done.revision,true),/changed/);await assert.rejects(k.reschedule(a,id,done.revision,first),/refresh/);
+  while(await k.advance(w)){}assert.equal((await k.inspect(a,done.last_run)).outcome,'Ready');
+  assert.equal((await k.requests(a)).runs.length,1);
+});

@@ -1,0 +1,91 @@
+# NounIQ operator runbooks
+
+Use these procedures for the Docker Desktop installation. Record the workspace, request or execution ID, publication version, affected step and UTC time in the incident record. Keep credentials, message bodies, personnel data and attachments out of logs. Capture the starting state before making a change. Use the permitted role in the app for remediation. Verify the result in both the execution history and the affected person's view.
+
+## Read the workspace queues
+
+From the checkout, use the workspace UUID in the signed-in workspace URL. Operators with Docker access can run this command in a one-off worker container. It does not start the polling loop. Use the Compose project that owns the workspace.
+
+```powershell
+docker compose -p nouniq-kernel run --rm --build --no-deps worker node scripts/queue-health.ts WORKSPACE_UUID
+```
+
+The [snapshot](../../scripts/queue-health.ts) uses a read-only database transaction, the restricted application role and the worker's workspace membership. It returns aggregates. It does not return names, issue summaries, credentials, endpoint URLs or message content. An omitted queue has no outstanding rows. Take a second snapshot after a normal processing interval to distinguish a single delayed item from a growing backlog.
+
+| Field | Interpretation |
+|---|---|
+| `outstanding` | Pending rows, including intentionally paused or future work. The deadline queue tracks open, unprocessed deadlines. An already escalated task remains in human work. |
+| `due` and `oldest_due_seconds` | Eligible now and seconds since the oldest eligible timestamp. Null age indicates no eligible item. A due timer does not by itself establish a service breach. |
+| `paused` and `blocked` | Paused by configuration or requester wait, or blocked until intervention. A blocked item takes precedence over the pause count. |
+| `leased` and `expired_leases` | A delivery worker has temporary ownership, or its acknowledgement window expired. An expired lease may also count as due. Check the receiving system before any manual resend. |
+| `retries` | Queued attempts that have already been tried. Counts can overlap with due or paused. |
+| `human_work` and `waiting_for_signal` | Open tasks and approvals, and runs waiting for an explicit event. Investigate these separately from worker lag. |
+| `early_signals` and `current_source_usage` | Pending early events and recorded inbound usage in windows started within the past minute. These values do not count rejected calls. |
+| `observed_at` and `latest_event_at` | Snapshot and latest workspace event timestamps. An idle workspace may have no recent events. This is not an uptime measurement. |
+
+An access error requires the correct workspace and worker mapping. Never switch to the database owner to bypass the check. A database timeout needs a database operator's review. [Isolation and redaction test](../../test/queue-health.test.ts)
+
+## 1. An execution appears stuck
+
+1. Open **Reports**. Find the ID in the assignment, decision and system-wait lists. Check the pinned publication and most recent event in workflow history.
+2. For human work, check ownership, unclaimed team work, manager routing, a paused question or a confirmation request. Reassign with instructions, correct membership or ask the responsible person to respond. A missing approver cannot be treated as approval.
+3. For a system wait, check the wake time, signal, child, dispatch pause or blocked delivery. Inspect a blocked child before retrying it from history. A signal requires evidence of the underlying event.
+4. Verify one transition and the new responsible person or final outcome. If state is inconsistent, preserve the history and escalate to engineering.
+
+## 2. A repeated webhook or email appears to create more work
+
+Compare the source, event ID, message ID and request IDs. A retry with the original identity should return the original execution. A changed body under the same identity needs reconciliation with the sender. Check related-event correlation and the thread reference. If two legitimate submissions describe the same incident, link them in **Reports → Duplicate requests**. Linking preserves both histories. Closing one requires review of its effects. Verify the original identity still resolves to one execution.
+
+## 3. A connector is unavailable
+
+Check the affected connection, publication, target mapping and most recent attempt. For Entra, pause dispatch in Administration while the credential owner checks the independently managed file, group and permission. Let in-flight attempts settle. Verify actual membership before confirming a grant. For a blocked webhook or receipt, reconcile delivery identity at the receiver and retry the original delivery only if warranted. Resume the connection and check subsequent history. [Integration recovery](INTEGRATIONS-AND-RECOVERY.md)
+
+## 4. Queues grow or timers lag
+
+Take two snapshots. Compare due counts, age, blocked records, future starts and expired leases. Check whether the API and worker are running with `docker compose -p nouniq-kernel ps`. Inspect the worker's error category and workspace ID. If a worker stopped, check database availability and the site configuration before starting it. For an unexpected scheduling burst, pause the responsible schedule in Administration. Verify the backlog drains, expired work is claimed once and the next scheduled start is correct. Never edit lease or deadline columns by hand.
+
+In migration 051 and later, the multi-workspace worker discovers eligible workspace IDs separately for workflow transitions, mail, receipts, directory grants and webhooks. A future wait or paused connection may correctly produce no work. For a due row with no pickup, compare the configured worker actor and any single-workspace override to the intended workspace. Check for a discovery error before retrying delivery. The [discovery decision](../00-governance/ADR-010-WORKER-DISCOVERY.md) lists the eligibility checks.
+
+## 5. Suspected unauthorized access
+
+Preserve the UTC window, actor, affected resource IDs and audit references. Restrict disclosure to the incident owner. An authorized administrator can suspend the affected membership or revoke an unused invitation in People. For a compromised connector, pause its dispatch and coordinate key revocation with its owner. Check access denial in a fresh session and any existing session. Have the incident owner assess other workspaces and external recipients. Restore access only after the cause is resolved and the owner authorizes restoration. Escalate unexplained cross-workspace visibility immediately.
+
+## 6. A notification did not arrive
+
+Check the in-app notification, recipient role, current assignment, notification preference and delivery state. A deliberately suppressed notification may be correct. An SMTP acknowledgement shows handoff, while a delivery report is separate evidence. Review blocked, delayed, bounced or conflicting reports in Administration. Resolve the address or transport issue before retrying an eligible email. For a withdrawn question, direct the requester to the current conversation. Verify the delivery record and ensure there is only one actionable question.
+
+## 7. Restore and selective recovery
+
+Use the [recovery rehearsals](INTEGRATIONS-AND-RECOVERY.md#portability-and-restoration) on synthetic data. For a single workspace, verify the digest and stage the archive in a restricted database. Reconcile identity ownership, attachments, publication versions, task states, prior deliveries and outstanding external effects. For a complete installation check all four stores and separately managed connector files. Keep dispatch isolated until the operator has reconciled the destination. Verify a pre-existing session and finish a pending task on the clone. The original task should remain waiting. Activation of customer data and recovery objectives require separate approval.
+
+## 8. A publication introduced an error
+
+Use **Workflows → Published versions** to compare the affected publication with the last known good graph. Restore the earlier graph to a draft, validate and simulate both normal and unsuccessful outcomes. Check role mappings, service eligibility, external steps and dependent publications. Review impact and publish the correction. Test a new request and verify older waiting executions retain their original versions. For an older affected run, use its available recovery action or the reviewed withdrawal path. Do not rewrite its version or replay a completed external step.
+
+## 9. A queue loses its last provider
+
+Check **Administration > Service readiness** for routes without active providers. Open **People** and add an eligible provider to the team. For existing work already in manager triage, a manager must assign the work explicitly. Adding staff does not pull work back from another owner. Verify the new assignment in **My work** and inspect the audit trail. Review any pending publication against the new team membership.
+
+## 10. A receipt remains uncertain
+
+In **History**, locate the affected root workflow. Use retry only when the external action supports safe replay. Otherwise select **Review failed work**. Use a requester-safe reason. The manager opens **Withdrawal reviews**, confirms the current snapshot, assigns a provider to verify each completed or uncertain action and records a decision. An in-flight call blocks closure. If work resumes before the decision, keep the request open. Check the resulting verification tasks until the outcome is recorded.
+
+## 11. Restrict an attachment
+
+Open **Administration > Attachment controls** with a complete request ID. Identify the file by SHA-256, size, type and time. Block downloads to prevent future retrieval. A retention hold independently prevents row deletion. Neither action revokes a copy already downloaded. Record a non-sensitive reason for each change. Verify the fingerprint with the incident owner before releasing a blocked file. The PDF marker check cannot establish that a file is safe.
+
+## 12. Inspect a staged workspace
+
+Compare per-table counts and the digest with the export. Review identities requiring mapping, unfinished runs, invalid assignments, held files, quarantined files, pending directory jobs, receipts, notices and webhooks. An unresolved delivery can have reached its destination. Reconcile it with its stable reference before considering a replay. Staging neither provisions login credentials nor grants access to application roles. There is no automatic activation.
+
+## 13. Change a public topic's route
+
+Use **Administration > Public support portal**. Before choosing a service, verify that its first two questions mean subject and details, in that order. Verify the intended provider can receive customer information. Staff the destination before switching. The routing menu lists eligible publications by version. A new version requires a new selection. If the new service is unsuitable, choose **Manager triage** and save the portal settings. Re-test with a verified customer, claim the work in **Team queue** if applicable and send a shared message. Confirm the customer sees one copy and that older tickets remain accessible after the change. Do not put private notes in a shared message.
+
+## 14. Review an unanswered request
+
+The assigned provider sends a reminder from **My work**. Allow time according to the service's procedure. After a reminder, **Review no response** sends the case to a manager. In **Reports > Withdrawal reviews**, check the latest response, outstanding work and completed actions before deciding. Assign any required verification to a provider. **Keep request open** preserves the work. **Close without a reply** records the decision and ends open work. An intervening reply or withdrawal of the question supersedes the review. Refresh when the request changes. A later request for help can start a linked follow-up without repeating earlier fulfillment.
+
+## 15. Reconcile service targets
+
+Use **Administration > Service availability** to review the selected service's response and resolution minutes, working hours, time zone and holidays. A copied policy is independent. Save changes before starting a new test request. Under **Reports > Service targets**, choose the period covering the UTC start date, then expand the service and policy revision used at intake. Requests without a policy and cancelled or declined runs are excluded. Compare the displayed deadlines with the calendar saved at intake and the recorded provider response and completion times. The median is elapsed time. Step-level pauses do not pause the service clock. The list shows up to 25 recent misses per policy and the totals cover the whole selected period.

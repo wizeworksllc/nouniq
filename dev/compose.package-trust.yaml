@@ -1,0 +1,9 @@
+services:
+  api:
+    environment:
+      NOUNIQ_PACKAGE_TRUST: /run/secrets/nouniq-package-trust
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_PACKAGE_TRUST_FILE:?Choose the workspace signing policy file}
+        target: /run/secrets/nouniq-package-trust
+        read_only: true

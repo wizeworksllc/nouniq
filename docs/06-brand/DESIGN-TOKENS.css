@@ -1,0 +1,11 @@
+/* NounIQ brand reference tokens, pending accessibility and vector-master verification.
+   These are intentionally FLAT colors; no gradients. Brand colors do not replace
+   separate semantic success/warning/error/focus tokens needed in production. */
+:root {
+  --nouniq-slate: #2E3A46;
+  --nouniq-teal: #0F766E;
+  --nouniq-ochre: #C8890F;
+  --nouniq-aubergine: #5B2D56;
+  --nouniq-ivory: #F8F6EE;
+  --nouniq-font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}

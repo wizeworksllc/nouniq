@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import test from 'node:test';
+import {fixture} from '../scripts/fixture.ts';
+
+test('managers group duplicate requests privately with replay, stale review and concurrent cycle protection',async t=>{
+  const f=await fixture();t.after(f.close);
+  const k=f.kernel,{tenant}=await k.createWorkspace('owner','Owner','Duplicate review');
+  const owner={tenant,actor:'owner'},worker={tenant,actor:'local-worker'},requester={tenant,actor:'reporter'};
+  await k.join(requester.actor,'Reporter',(await k.invite(owner,'initiator')).code);
+  const start=async(actor:typeof owner,title:string)=>(await k.generalRequest(actor,randomUUID(),title,'Please inspect','',[],'general')).run;
+  const one=await start(requester,'North door jam'),two=await start(owner,'North entrance sticking'),three=await start(owner,'North door hinge');
+  while(await k.advance(worker)){}
+  const change=(run:string,primary:string|null,expected:number)=>({run,primary,expected,id:randomUUID(),reason:'Both reports concern the north entrance.'});
+  const initial=change(one,two,0);
+  assert.deepEqual((await k.duplicateSearch(owner,'NORTH DOOR',0)).rows.map(r=>r.title).sort(),['North door hinge','North door jam']);
+  await assert.rejects(k.duplicateReview(requester,one,0),/denied/);
+  await assert.rejects(k.decideDuplicate(requester,initial),/denied/);
+  await assert.rejects(k.decideDuplicate(owner,change(one,one,0)),/different/);
+  const other=await k.createWorkspace('external','External','Foreign workspace');
+  await assert.rejects(k.decideDuplicate({tenant:other.tenant,actor:'external'},initial),/unavailable/);
+  await Promise.all([k.decideDuplicate(owner,initial),k.decideDuplicate(owner,initial)]);
+  assert.deepEqual((await k.duplicateReview(owner,two,0)).members.map((m:{run:string})=>m.run),[one]);
+  assert.equal((await k.duplicateSearch(owner,one,0)).rows[0].primary_run,two);
+  await Promise.all([k.duplicateReview(owner,one,0),k.duplicateReview(owner,one,0)]);
+  const reads=await f.owner.query("SELECT cause FROM kernel.events WHERE tenant=$1 AND actor=$2 AND event='audit.duplicate_review_viewed' AND node=$3",[tenant,owner.actor,one]);
+  assert.equal(reads.rowCount,1);assert.deepEqual(Object.keys(JSON.parse(reads.rows[0].cause)).sort(),['count','page','snapshot']);
+  await assert.rejects(k.decideDuplicate(owner,change(three,one,0)),/already points/);
+  await assert.rejects(k.decideDuplicate(owner,change(two,three,0)),/primary for other/);
+  await assert.rejects(k.decideDuplicate(owner,{...initial,reason:'Different reason'}),/already used/);
+  const privateDetail=JSON.stringify(await k.requestDetail(requester,one));
+  assert.ok(!privateDetail.includes(two)&&!privateDetail.includes(initial.reason));
+  assert.equal((await k.duplicateReview(owner,one,0)).state,'waiting');
+  const moved=change(one,three,1);await k.decideDuplicate(owner,moved);
+  assert.deepEqual((await k.duplicateReview(owner,two,0)).members,[]);
+  assert.equal((await k.duplicateReview(owner,one,0)).primary_run,three);
+  await assert.rejects(k.decideDuplicate(owner,change(one,null,1)),/review changed/);
+  await k.decideDuplicate(owner,change(one,null,2));
+  assert.deepEqual(await k.decideDuplicate(owner,initial),{revision:1});
+  assert.equal((await k.duplicateReview(owner,one,0)).primary_run,null);
+  const attempts=await Promise.allSettled([k.decideDuplicate(owner,change(three,two,0)),k.decideDuplicate(owner,change(two,three,0))]);
+  assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+  const audit=await f.owner.query("SELECT run,actor FROM kernel.events WHERE tenant=$1 AND event='request.duplicate_reviewed'",[tenant]);
+  assert.ok(audit.rows.every(e=>e.actor===owner.actor));assert.equal(audit.rows.length,9);
+});

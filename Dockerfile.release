@@ -1,0 +1,30 @@
+FROM node:24-slim AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY tsconfig.json ./
+COPY src ./src
+COPY images ./images
+COPY scripts ./scripts
+COPY test ./test
+COPY db ./db
+RUN npm run check && npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+
+FROM node:24-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production NOUNIQ_RELEASE=1
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/src ./src
+COPY --from=build /app/images ./images
+COPY package.json ./
+USER node
+EXPOSE 4310
+CMD ["node","src/server.ts"]
+
+FROM runtime AS migration
+COPY db ./db
+COPY scripts/kernel-migrations.ts scripts/migrate-release.ts ./scripts/
+CMD ["node","scripts/migrate-release.ts"]
+
+FROM runtime AS app

@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: nouniq-api, namespace: nouniq }
+spec:
+  replicas: 2
+  strategy: { rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector:
+    matchLabels: { app: nouniq-api }
+  template:
+    metadata:
+      labels: { app: nouniq-api }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: nouniq-api }
+      containers:
+        - name: api
+          image: APP_IMAGE
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          envFrom:
+            - secretRef: { name: nouniq-db }
+            - secretRef: { name: nouniq-api }
+          env:
+            - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
+            - { name: NOUNIQ_TRUST_CADDY, value: "1" }
+          ports: [{ name: http, containerPort: 4310 }]
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 4
+          livenessProbe:
+            httpGet: { path: /livez, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 4
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: nouniq-worker, namespace: nouniq }
+spec:
+  replicas: 1
+  strategy: { rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector:
+    matchLabels: { app: nouniq-worker }
+  template:
+    metadata:
+      labels: { app: nouniq-worker }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: worker
+          image: APP_IMAGE
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          envFrom:
+            - secretRef: { name: nouniq-db }
+          env:
+            - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
+            - { name: WORKER_ACTOR, value: local-worker }
+          command: ["node", "src/worker.ts"]

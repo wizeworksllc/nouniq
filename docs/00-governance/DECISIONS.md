@@ -1,0 +1,42 @@
+# Decision register
+
+The **Decided** entries below reflect explicit direction in the product conversation; they are not claims that engineering has implemented them.
+
+| ID | State | Decision | Implication |
+|---|---|---|---|
+| D-001 | Decided | Working name **NounIQ** | Product naming is established for design; formal legal clearance remains separate. |
+| D-002 | Decided | **Enterprise without the complexity** | Full capability, intuitive experience; never market as crippled/lightweight enterprise. |
+| D-003 | Decided | **Workflow-first** rather than ticket-first | Workflow definitions/executions are core; tickets and requests serve the workflow. |
+| D-004 | Decided | One intelligent/simple entry point | Entry adapts to intent and context; no unnecessary request taxonomy for users. |
+| D-005 | Decided | Distinct experiences by role | Requester, service provider, manager, administrator. |
+| D-006 | Decided | Visual drag-and-drop workflow design | Human tasks and automated actions both first-class. |
+| D-007 | Decided | Noun context: person, place, thing, process | Conceptual narrative and potential domain model, not a forced UI taxonomy. |
+| D-008 | Decided | Independent of WizeLens, optionally connected | Open integration both ways; no technical or commercial dependency. |
+| D-009 | Decided | Selected original logo #8, “Nouns in Action” | Four deliberately different outer silhouettes in 2×2 arrangement; preserve symbolism and proportions. |
+| D-010 | Decided | Selected brand board | Slate/Teal/Ochre/Aubergine/Ivory, Inter, four-symbol story, restrained professional feel. |
+| D-011 | Decided | `.com` required | Owner reported nouniq.com available; live availability is not independently confirmed in this document. |
+| D-012 | Decided | NounIQ is not synonymous with embedded generative AI | Business intelligence, context and workflow rules can work independently of AI. |
+| D-013 | Decided · 2026-12-11 | Use Better Auth for localhost user authentication. Store salted password hashes. | The kernel derives human actor IDs from verified sessions. The current development and test environment runs on the owner’s machine. See [ADR-002](ADR-002-LOCAL-AUTH.md). |
+| D-014 | Decided · 2026-12-11 | Use SilicaUI for the localhost product interface. | All four role views and account pages share NounIQ theme tokens. See [ADR-003](ADR-003-DESIGN-SYSTEM.md). |
+
+## Delivery scope
+
+**D-015 · Decided · 2026-12-11.** The owner directed engineering to build the full NounIQ platform through completion. Milestones set implementation order. Docker Desktop and localhost describe the current development and test environment. Track unfinished capabilities against the [platform scope](../02-product/PLATFORM-SCOPE.md) and PRD. Production rollout remains a separate decision.
+
+## Proposed decisions awaiting ratification
+
+| ID | State | Proposal | Owner decision required |
+|---|---|---|---|
+| P-001 | Proposed | Start with internal service management for ~50–1,000 employee organizations | Target customer segment, verticals |
+| P-002 | Proposed | SaaS multi-tenant launch, with tenant isolation in data and runtime | Hosting/deployment strategy |
+| P-003 | Proposed | Versioned execution engine with event persistence | Technology choices and guarantees |
+| P-004 | Proposed | Initial native email + portal intake | Which connectors and channels at launch |
+| P-005 | Proposed | Bring-your-own provider optional AI assistance | Product packaging, privacy, approved providers |
+| P-006 | Proposed | API-first integration with webhooks, OpenAPI, optional MCP tools | Public API security and maturity |
+| P-007 | Proposed | No deployment deadline or price committed yet | Resource and customer validation |
+
+## Change process
+
+A change to a Decided item requires a dated decision record, rationale, affected docs, and owner approval. Proposals become decisions only after they are explicitly approved. Product scope, security, tenancy, data retention and service-level guarantees require written acceptance criteria.
+
+**D-016 Decided 2026-12-18.** Deploy NounIQ on Sparx AKS at nouniq.com and www.nouniq.com. Defer Entra integration. See [ADR-025](ADR-025-SPARX.md).

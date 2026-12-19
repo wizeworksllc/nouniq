@@ -1,0 +1,27 @@
+{
+  "$comment": "Illustrative only; not a validated or implemented NounIQ schema",
+  "schemaVersion": "draft-0",
+  "definitionId": "software-access",
+  "version": 1,
+  "name": "Software access request",
+  "input": {"employeeId": "string", "softwareId": "string"},
+  "nodes": [
+    {"id": "start", "type": "start"},
+    {"id": "policy", "type": "condition", "rule": "managerApprovalRequired"},
+    {"id": "approve", "type": "approval", "assignee": "requester.manager", "onReject": "rejected"},
+    {"id": "provision", "type": "action", "action": "software.provision", "onFailure": "manual"},
+    {"id": "manual", "type": "humanTask", "team": "it", "instructions": "Provision and verify access"},
+    {"id": "done", "type": "end", "outcome": "fulfilled"},
+    {"id": "rejected", "type": "end", "outcome": "rejected"}
+  ],
+  "edges": [
+    {"from": "start", "to": "policy"},
+    {"from": "policy", "to": "approve", "when": "true"},
+    {"from": "policy", "to": "provision", "when": "false"},
+    {"from": "approve", "to": "provision", "when": "approved"},
+    {"from": "approve", "to": "rejected", "when": "rejected"},
+    {"from": "provision", "to": "done", "when": "success"},
+    {"from": "provision", "to": "manual", "when": "failure"},
+    {"from": "manual", "to": "done", "when": "completed"}
+  ]
+}

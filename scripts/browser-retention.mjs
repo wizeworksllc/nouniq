@@ -1,0 +1,92 @@
+// Run from the NounIQ checkout against the dedicated acceptance stack only.
+import {execFileSync} from 'node:child_process';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {launchBrowser} from './browser-launch.mjs';
+import {submitSignup} from './browser-signup.mjs';
+const origin='http://localhost:4321';
+const browser=await launchBrowser();
+let active;
+try {
+  const page=active=await browser.newPage({viewport:{width:1280,height:890}});
+  page.setDefaultTimeout(15000);
+  const button=name=>page.getByRole('button',{name,exact:true});
+  async function api(path,data){
+    const result=await page.request.fetch(origin+path,{method:data?'POST':'GET',headers:{Origin:origin},data});
+    assert.ok(result.ok(),path+' returned '+result.status());
+    return result.json();
+  }
+  await page.goto(origin+'/login');
+  await button('Create an account').click();
+  await page.getByLabel('Name',{exact:true}).fill('Retention tester');
+  await page.getByLabel('Email',{exact:true}).fill('test-'+randomUUID()+'@example.test');
+  await page.getByLabel('Password',{exact:true}).fill(randomBytes(24).toString('hex'));
+  await submitSignup(page);await page.waitForURL('**/workspace');
+  const {tenant}=await api('/api/workspaces',{title:'Disposable retention test',key:randomUUID()});
+  assert.match(tenant,/^[a-f0-9-]{36}$/);
+  const base='/api/tenants/'+tenant+'/',aged=randomUUID(),recent=randomUUID();
+  for(const id of [aged,recent])await api(base+'general-draft',{id,category:'general',answers:{subject:'Test draft',details:'Synthetic example'},files:[]});
+  assert.equal((await api(base+'requests')).drafts.length,2);
+  const sql="UPDATE kernel.intake_drafts SET updated_at=now()-interval '45 days' WHERE tenant='"+tenant+"' AND id='"+aged+"'";
+  const result=execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',sql],{encoding:'utf8',windowsHide:true});
+  assert.match(result,/UPDATE 1/);
+  const manage=action=>JSON.parse(execFileSync('docker',['compose','-p','nouniq-integration-check','run','--no-deps','--rm','dev','node','scripts/managed-backups.ts',action,tenant],
+    {encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']}));
+  const older=manage('capture').id;
+  assert.match(older,/^[a-f0-9-]{36}$/);
+  const adjust="UPDATE backup_store.archives SET created_at=now()-interval '45 days' WHERE tenant='"+tenant+"' AND id='"+older+"'";
+  assert.match(execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',adjust],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
+  manage('capture');
+  await page.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'designer',view:'Administration'}));
+  await page.getByRole('button',{name:'Retention and attachments',exact:true}).click();
+  await page.getByText('Retention controls',{exact:true}).click();
+  await page.getByLabel('Workspace drafts since last save').selectOption('30');
+  await page.getByLabel('Backup frequency').selectOption('24');
+  await page.getByLabel('Managed backups since capture').selectOption('30');
+  await button('Save retention policy').click();
+  await button('Preview cleanup').click();
+  const panel=page.getByRole('region',{name:'Cleanup preview'});
+  await panel.getByText('1 private draft and 0 files from closed requests in this batch.',{exact:true}).waitFor();
+  assert.ok(await button('Remove reviewed records').isDisabled());
+  assert.ok(!(await panel.innerText()).includes('Test draft'));
+  if(process.env.NOUNIQ_PUBLIC_EVIDENCE)await panel.screenshot({path:resolve(process.env.NOUNIQ_PUBLIC_EVIDENCE,'retention-preview.png')});
+  await page.getByLabel('I reviewed this batch and authorize permanent removal').check();
+  await button('Remove reviewed records').click();
+  await page.getByText(/Reviewed batch removed/).waitFor();
+  assert.deepEqual((await api(base+'requests')).drafts.map(d=>d.id),[recent]);
+  await button('Preview cleanup').click();
+  await page.getByText('No eligible records.',{exact:true}).waitFor();
+  await button('Review backups').click();
+  const schedule=page.getByRole('region',{name:'Capture schedule'});
+  await schedule.getByText('Every 24 hours').waitFor();
+  assert.equal(manage('tick').status,'current');
+  await button('Refresh backups').click();
+  await schedule.getByText(/Last operator check/).waitFor();
+  await schedule.getByText(/Next backup due/).waitFor();
+  console.log('Saved daily backup schedule and verified operator check-in without duplicate capture.');
+  const inventory=page.getByRole('region',{name:'Backup inventory'});
+  await inventory.getByText('Protected minimum').waitFor();
+  const approve=async()=>{
+    await inventory.getByText('Eligible for removal').waitFor();
+    assert.ok(await button('Approve removal').isDisabled());
+    await page.getByLabel('Authorize permanent deletion of this copy').check();
+    await button('Approve removal').click();
+    await inventory.getByText('Approved for removal').waitFor();
+  };
+  await approve();
+  await button('Cancel approval').click();
+  await inventory.getByText('Eligible for removal').waitFor();
+  await button('Hold backup').last().click();await button('Release backup').waitFor();
+  assert.deepEqual(manage('prune').removed,[]);
+  await button('Release backup').click();
+  await approve();
+  if(process.env.NOUNIQ_PUBLIC_EVIDENCE)await inventory.screenshot({path:resolve(process.env.NOUNIQ_PUBLIC_EVIDENCE,'backups.png')});
+  assert.deepEqual(manage('prune').removed,[older]);assert.equal(manage('verify').verified,1);
+  await button('Refresh backups').click();await inventory.getByText('Removed',{exact:true}).waitFor();
+  console.log('Confirmed hold, approval, cancellation, operator removal and protected backup verification.');
+  console.log('Browser confirmed retention review, explicit consent, removal of one aged synthetic draft, preservation of the fresh draft and empty recheck.');
+ }catch(e){
+  if(active&&process.env.NOUNIQ_PUBLIC_EVIDENCE)await active.screenshot({path:resolve(process.env.NOUNIQ_PUBLIC_EVIDENCE,'retention-debug.png')});
+  throw e;
+}finally{await browser.close();}

@@ -1,0 +1,186 @@
+import {isIP} from 'node:net';
+import {checkDownload} from './scan-download.ts';
+import {contact} from './contact.ts';
+import {serveSupport,type supportAuth} from './support-auth.ts';
+import {inboundRequest} from './inbound.ts';
+import { InvalidAnswers } from './intake.ts';
+import { createServer, type ServerResponse } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { toNodeHandler, fromNodeHeaders } from 'better-auth/node';
+import type { localAuth } from './auth.ts';
+import { InvalidPublication, type Kernel } from './kernel.ts';
+import { workspaceRequest, taskReport, InputError, uuidPattern } from './workspace-api.ts';
+
+const sourceContract = readFileSync(new URL('./source-api.openapi.json', import.meta.url));
+const site = readFileSync(new URL('./public.html',import.meta.url));
+const siteStyle = readFileSync(new URL('./public.css',import.meta.url));
+const siteBundle = readFileSync(new URL('../dist/public.js',import.meta.url));
+const home = readFileSync(new URL('./account.html', import.meta.url));
+const script = readFileSync(new URL('./account.js', import.meta.url));
+const appearance = readFileSync(new URL('./appearance.js', import.meta.url));
+const style = readFileSync(new URL('./account.css', import.meta.url));
+const silica = readFileSync(new URL('../dist/silica.css', import.meta.url));
+const tenantId = uuidPattern;
+const workspace = readFileSync(new URL('./workspace.html', import.meta.url));
+const bundle = readFileSync(new URL('../dist/workspace.js', import.meta.url));
+const design = readFileSync(new URL('./workspace.css', import.meta.url));
+const dashboardStyle = readFileSync(new URL('./dashboard.css', import.meta.url));
+const branding = new Map<string,{type:string;content:Buffer}>();
+for(const name of ['nouniq-horizontal-full.svg','nouniq-horizontal-ivory.svg','favicon.ico','favicon-32x32.png',
+  'apple-touch-icon.png','site.webmanifest','android-chrome-192x192.png','android-chrome-512x512.png']){
+  const svg=name.endsWith('.svg');
+  const type=svg?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.webmanifest')?'application/manifest+json':'image/png';
+  const content=readFileSync(new URL('../images/NounIQ-Brand-Assets/'+(svg?'svg/':'icons/')+name,import.meta.url));
+  branding.set((svg?'/branding/':'/icons/')+name,{type,content});
+}
+const campus = readFileSync(new URL('./campus.jpg', import.meta.url));
+const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
+const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + tenantId + ')/files/([1-9][0-9]{0,9})/(' + tenantId + ')$', 'i');
+const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
+const completion = new RegExp('^/api/tenants/(' + tenantId + ')/tasks/(' + tenantId + ')/([^/]+)/complete$', 'i');
+
+async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>) {
+  const data=await checkDownload(read);
+  if(typeof data==='string'){
+    res.writeHead(data==='blocked'?403:503,{'Content-Type':'text/plain; charset=utf-8'});
+    res.end(data==='blocked'?'Download blocked by file screening. Contact support.':'File screening unavailable. Please try again later.');
+    return;
+  }
+  res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':data.bytes.length,
+    'Content-Disposition':`attachment; filename="${data.name.replace(/[^A-Za-z0-9 ._()-]/g,'_')}"; filename*=UTF-8''`+encodeURIComponent(data.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))});
+  res.end(data.bytes);
+}
+
+export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>) {
+  const handleAuth = toNodeHandler(auth);
+  return createServer(async (req, res) => {
+    const reply = (status: number, value: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(value));
+    };
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    try {
+      if(req.method==='GET'&&req.url==='/livez')return reply(200,{live:true});
+      if(req.method==='GET'&&req.url==='/readyz'&&ready){
+        try{await ready();return reply(200,{ready:true});}catch{return reply(503,{ready:false});}
+      }
+      // In AKS, only the Caddy pods may reach this service. Caddy replaces this header.
+      const peer=req.headers['x-nouniq-client'];
+      req.headers['x-nouniq-peer'] = process.env.NOUNIQ_TRUST_CADDY==='1'&&typeof peer==='string'&&isIP(peer)?peer:req.socket.remoteAddress;
+      const platform=new URL(origin);
+      const host=req.headers.host?.toLowerCase()??'';
+      const path=new URL(req.url??'/',origin).pathname;
+      let portalOrigin=origin;
+      if(host!==platform.host){
+        const hostname=host.split(':')[0];
+        const valid=/^[a-z0-9.-]{3,240}$/.test(hostname)&&host===hostname+platform.host.slice(platform.hostname.length);
+        const slug=valid&&await kernel.portalHost(hostname);
+        if(!slug)return reply(403,{error:'Unknown support host.'});
+        portalOrigin=platform.protocol+'//'+host;
+        if(req.method==='GET'&&(path==='/'||path==='/support/'+slug||path==='/support/'+slug+'/')){
+          res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});
+          return res.end(site.toString().replace('<head>','<head><meta name="portal" content="'+slug+'"><meta name="platform" content="'+platform.origin+'">'));
+        }
+        if(!path.startsWith('/api/support/'+slug+'/')&&
+          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-full.svg','/icons/favicon.ico','/favicon.ico'].includes(path)))
+          return reply(404,{error:'Unknown portal page.'});
+      }
+      if(path==='/api/contact'&&req.method==='POST'){
+        if(req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
+        return await contact(req,reply);
+      }
+      if (req.method === 'GET' && path === '/appearance.js') {
+        res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(appearance);
+      }
+      if (req.method==='GET' && path==='/campus.jpg') {
+        res.writeHead(200,{'Content-Type':'image/jpeg'});return res.end(campus);
+      }
+      const brand=branding.get(path==='/favicon.ico'?'/icons/favicon.ico':path);
+      if(req.method==='GET' && brand){
+        res.writeHead(200,{'Content-Type':brand.type});return res.end(brand.content);
+      }
+      if (req.method === 'GET' && ['/workspace','/workspace.js','/workspace.css'].includes(path)) {
+        const asset = path === '/workspace' ? ['text/html', workspace] as const :
+          path.endsWith('.js') ? ['text/javascript',bundle] as const : ['text/css',Buffer.concat([design,dashboardStyle])] as const;
+        res.writeHead(200, { 'Content-Type': asset[0] + '; charset=utf-8' });
+        return res.end(asset[1]);
+      }
+      if (req.method === 'GET' && (path === '/account.css' || path === '/silica.css')) {
+        res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
+        return res.end(path === '/silica.css' ? silica : style);
+      }
+      if(req.method==='GET'){
+        const params=new URL(req.url!,origin).searchParams;
+        const account=path==='/login'||path==='/signup'||path==='/'&&(params.has('account')||params.has('recovery'));
+        const asset=account?home:path==='/account.js'?script:path==='/public.js'?siteBundle:path==='/public.css'?siteStyle:
+          ['/', '/product','/solutions','/pricing','/docs','/contact'].includes(path)||/^\/support(?:\/[a-z0-9-]+)?\/?$/.test(path)?site:null;
+        if(asset){
+          const mime=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html';
+          res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});
+          return res.end(asset);
+        }
+      }
+      if(portal&&path.startsWith('/api/support/')){
+        if(req.method!=='GET'&&req.headers.origin!==portalOrigin)return reply(403,{error:'Same-origin request required'});
+        return await serveSupport(req,res,path,kernel,portal,reply,download,portalOrigin);
+      }
+      if(req.method==='GET' && path==='/api/v1/openapi.json'){
+        res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'});
+        return res.end(sourceContract);
+      }
+      if(path.startsWith('/api/v1/sources/')){
+        const response=await inboundRequest(req,path,kernel);
+        if(response.retryAfter)res.setHeader('Retry-After',String(response.retryAfter));
+        return reply(response.status,response.value);
+      }
+      if(req.method==='GET' && path==='/api/account-capabilities')
+        return reply(200,{passwordRecovery:!!auth.options.emailAndPassword?.sendResetPassword});
+      if (path.startsWith('/api/auth/')) {
+        if (req.method !== 'GET' && req.headers.origin !== origin) return reply(403, { error: 'Same-origin request required' });
+        await handleAuth(req, res);
+        return;
+      }
+      const match = req.method === 'GET' ? queue.exec(path) : req.method === 'POST' ? completion.exec(path) : null;
+      if (!match && !path.startsWith('/api/tenants/') && !path.startsWith('/api/workspaces')) return reply(404, { error: 'Unknown endpoint' });
+      if (req.method === 'POST' && req.headers.origin !== origin) return reply(403, { error: 'Same-origin request required' });
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+      if (!session) return reply(401, { error: 'Sign in to continue' });
+      const file=req.method==='GET' && fileDownload.exec(path);
+      if (file && (file[3]==='initiator' || file[3]==='provider' || file[3]==='manager')) {
+        const role=file[3];
+        return await download(res,()=>kernel.getFile({tenant:file[1],actor:session.user.id},file[2],role,file[4]));
+      }
+      const draftFile=req.method==='GET' && draftDownload.exec(path);
+      if (draftFile) {
+        return await download(res,()=>kernel.requestDraftFile({tenant:draftFile[1],actor:session.user.id},draftFile[2],Number(draftFile[3]),draftFile[4]));
+      }
+      if (!match) {
+        const result = await workspaceRequest(req,path,session.user,kernel);
+        if (result === undefined) return reply(404,{ error:'Unknown endpoint' });
+        return reply(200,result);
+      }
+      const who = { tenant: match[1], actor: session.user.id };
+      if (req.method === 'GET') return reply(200, await kernel.assigned(who));
+      let node: string;
+      try { node = decodeURIComponent(match[3]); } catch { return reply(400, { error: 'Invalid task ID' }); }
+      const {report,revision}=await taskReport(req);
+      return reply(200, { completed: await kernel.complete(who, match[2], node,undefined,report,undefined,revision) });
+    } catch (err) {
+      if (res.headersSent) { res.destroy(); return; }
+      if (err instanceof InputError || err instanceof InvalidAnswers) return reply(400,{error:err.message});
+      if (err instanceof InvalidPublication) return reply(422,{error:err.message});
+      if (err instanceof Error && err.message.startsWith('Request draft changed.')) return reply(409,{error:err.message});
+      if (err instanceof Error && err.message==='Request draft unavailable') return reply(404,{error:err.message});
+      if (err instanceof Error && /^(Stale draft revision|A different decision was already recorded|Start key conflicts|Duplicate review changed|Identity mapping changed|Assignment changed|Question changed|Note changed|Waiting for the requester)/.test(err.message)) return reply(409,{error:err.message});
+      if (err instanceof Error && /^(Assign each step|A different person must request|Give a reason for reassignment|Choose a different provider|Choose an eligible provider)/.test(err.message)) return reply(422,{error:err.message});
+      if (err instanceof Error && /^(Invitation unavailable|Published version unavailable|Run unavailable|Workspace record unavailable)$/.test(err.message)) return reply(404,{error:err.message});
+      if (err instanceof Error && err.message === 'Access denied') return reply(403, { error: 'Membership required' });
+      if (err instanceof Error && err.message === 'Task unavailable') return reply(404, { error: 'Task unavailable' });
+      console.error('Local API request failed');
+      return reply(500, { error: 'Request could not be completed' });
+    }
+  });
+}

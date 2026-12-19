@@ -1,0 +1,32 @@
+apiVersion: batch/v1
+kind: Job
+metadata: { name: nouniq-migrate-RELEASE_TAG, namespace: nouniq }
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 420
+  ttlSecondsAfterFinished: 1800
+  template:
+    metadata:
+      labels: { app: nouniq-migrate-RELEASE_TAG }
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: MIGRATION_IMAGE
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          envFrom:
+            - secretRef: { name: nouniq-bootstrap-RELEASE_TAG }
+          env:
+            - { name: PGHOST, value: psql-nouniq-prod-cus.postgres.database.azure.com }

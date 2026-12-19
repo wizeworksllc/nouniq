@@ -1,0 +1,95 @@
+# NounIQ on Sparx
+
+The first release is `r084-01`. The primary origin is `https://nouniq.com`.
+The same origin serves the website, `/signup`, `/login`, `/workspace` and
+`/support`. Caddy redirects HTTPS www requests with a 308 and preserves
+the URL path and query. No wildcard or additional support hostname is routed.
+This database starts empty. Create an account and workspace through the
+product. Delivery lab accounts and sample data stay in development.
+
+## Release procedure
+
+The [infrastructure change](https://github.com/wizeworksllc/wize-infrastructure/commit/f6fc7c820e7c2629ab2f05ad05f48b3da8be4cd0)
+adds the routes and a separate Terraform root at `terraform/envs/nouniq`.
+The shared pipeline manages Caddy. The NounIQ Azure state is operated
+independently. Check the active Azure subscription, the AKS context
+`aks-sparx-prod-cus` and access to the registry, Key Vault and namespace.
+Keep the deployment workstation and Terraform state restricted to operators.
+
+Use PowerShell 7, Azure CLI, Docker Desktop in Linux mode, kubectl, Node 24,
+the project dependencies and Chrome. Run from the application root after
+acceptance tests. Choose a new unique tag for each build. Do not overwrite a
+published tag or deploy two releases concurrently.
+
+```powershell
+$tag = 'r084-02' # example only
+pwsh -NoProfile -File deploy/Build.ps1 -Tag $tag
+if ($LASTEXITCODE) { throw 'Build failed' }
+pwsh -NoProfile -File deploy/Release.ps1 -Tag $tag
+if ($LASTEXITCODE) { throw 'Release failed' }
+Get-Content -Raw deploy/check-db.mjs | kubectl --context aks-sparx-prod-cus exec -i -n nouniq deploy/nouniq-api -- node --input-type=module -
+if ($LASTEXITCODE) { throw 'Database verification failed' }
+Get-Content -Raw deploy/check-api.mjs | kubectl --context aks-sparx-prod-cus exec -i -n nouniq deploy/nouniq-api -- node --input-type=module -
+if ($LASTEXITCODE) { throw 'API verification failed' }
+node deploy/check-chrome.mjs
+if ($LASTEXITCODE) { throw 'Chrome verification failed' }
+node deploy/check-public.mjs
+```
+
+The build pushes separate runtime and migration targets. The deploy script
+looks up immutable image digests. Secrets come from Key Vault through stdin.
+The bootstrap Secret is removed after the Job. If interrupted, inspect the Job
+before removing that release's bootstrap Secret. Neither Deployment can
+read the owner's credentials. Re-run a failed migration with a fresh tag
+only after inspecting the failure. Migrations must remain backward compatible
+with the previous API and worker during rolling upgrades.
+
+The database check uses TLS and rolls back both workspaces. The Chrome check
+uses a loopback-only port forward and intercepts GET requests for the real
+origin. It cannot demonstrate public certificate validity. For the public
+check, set the apex A record to `20.12.217.0` and www CNAME to `nouniq.com`.
+The Cloudflare proxy can stay enabled. Public DNS answers then show proxy
+addresses. The public check verifies Cloudflare responses, the canonical
+redirect and NounIQ content rather than expecting the origin IP in DNS.
+Remove parking addresses. Preserve mail records. Wait for public resolution
+and Caddy ACME issuance. Require a successful public check before announcing
+availability. It checks both names, TLS, redirect, access control and probes.
+
+## Operations and rollback
+
+Inspect `kubectl --context aks-sparx-prod-cus -n nouniq get pods,jobs` and
+the Deployment logs. Two API pods provide readiness against both database
+roles. One worker polls across workspaces. Version 084 uses the existing
+internal worker principal. Cloudflare terminates visitor TLS. Caddy uses HTTP-01 for both NounIQ
+origin certificates. Keep the HTTP challenge path reachable from the edge.
+If the default resolver still shows a parking site, compare its answers to
+the active Cloudflare nameservers before changing the records.
+Keep the network policy in place because Caddy
+overwrites the client address that the app trusts.
+
+For a bad upgrade, check schema compatibility and deployment history. Restore
+the prior API and worker digests using `kubectl rollout undo` for the affected
+Deployments and check both rollout statuses and all smoke checks. The first
+release has no previous revision. For containment remove just the NounIQ
+routes through the shared repository and scale down the two NounIQ
+Deployments as needed. Preserve the namespace, secrets and database.
+For data loss, pause writes, restore Azure PostgreSQL to a new private server
+within the seven-day retention window, verify the roles and application
+against the restored database in isolation, then switch connections and
+restart both Deployments under a reviewed recovery plan. The automated
+Docker recovery rehearsals do not exercise Azure point-in-time restore.
+
+## Current boundaries
+
+- Interactive accounts use Better Auth email and password. No Entra setup.
+- No production SMTP configuration. Password recovery, contact delivery,
+  emailed support codes and outbound notifications require a verified sender,
+  destination settings, mounted credentials and restricted network access.
+- Egress permits cluster DNS and the private database subnet. External
+  webhooks and provisioning require separately approved configuration.
+  External receipts fail explicitly with no provider. No test receiver runs.
+- The optional ClamAV socket is absent. File download scanning is inactive.
+- No replicated PostgreSQL standby, automated Azure restore exercise, or
+  on-call alert routing has been configured by this release.
+- Application releases currently run from this checkout. The public shared
+  repository only contains infrastructure definitions.

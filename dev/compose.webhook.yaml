@@ -1,0 +1,9 @@
+services:
+  worker:
+    environment:
+      NOUNIQ_WEBHOOK_CONFIG: /run/secrets/nouniq-webhook
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_WEBHOOK_CONFIG_FILE:?Select a workspace connection file}
+        target: /run/secrets/nouniq-webhook
+        read_only: true

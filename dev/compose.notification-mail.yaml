@@ -1,0 +1,9 @@
+services:
+  worker:
+    environment:
+      NOUNIQ_NOTIFICATION_SMTP: /run/secrets/nouniq-notification-mail
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_NOTIFICATION_MAIL_FILE:?Choose the notification SMTP file}
+        target: /run/secrets/nouniq-notification-mail
+        read_only: true

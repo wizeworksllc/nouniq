@@ -1,0 +1,12 @@
+services:
+  worker:
+    environment:
+      NOUNIQ_REPLY_ADDRESS: ${NOUNIQ_REPLY_ADDRESS:-}
+  api:
+    environment:
+      NOUNIQ_INBOUND_CONFIG: /run/secrets/nouniq-inbound
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_INBOUND_CONFIG_FILE:?Select a source configuration file}
+        target: /run/secrets/nouniq-inbound
+        read_only: true

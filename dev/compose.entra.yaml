@@ -1,0 +1,9 @@
+services:
+  worker:
+    environment:
+      NOUNIQ_ENTRA_CONFIG: /run/secrets/nouniq-entra
+    volumes:
+      - type: bind
+        source: ${NOUNIQ_ENTRA_CONFIG_FILE:?Select a workspace connection file}
+        target: /run/secrets/nouniq-entra
+        read_only: true

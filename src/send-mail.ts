@@ -1,0 +1,31 @@
+import {smtpConnection} from './smtp.ts';
+import { notificationView,mailSubjects,type MailClaim } from './mail-events.ts';
+
+const capture=smtpConnection();
+const {smtp,from}=smtpConnection(process.env.NOUNIQ_NOTIFICATION_SMTP);
+
+export async function sendMail(claim:MailClaim,origin:string):Promise<'sent'|'suppressed'|'failed'> {
+  if (!claim.recipient_email) return 'suppressed';
+  const link=new URL('/workspace',origin);
+  link.searchParams.set('workspace',claim.tenant);
+  link.searchParams.set('role',claim.required_role);
+  link.searchParams.set(claim.required_role==='initiator'?'request':'q',claim.run);
+  const view=notificationView(claim.event);
+  if(view)link.searchParams.set('view',view);
+  const title=claim.confirmation?'Please confirm your request resolution':mailSubjects[claim.event];
+  try {
+    if(claim.portal){
+      const portal=new URL('/support/'+claim.portal,origin);
+      if(claim.domain)portal.hostname=claim.domain;
+      await capture.smtp.sendMail({from:capture.from,to:{name:'',address:claim.recipient_email},
+        messageId:'<'+claim.id+'@nouniq.test>',subject:title,
+        text:[title,'Ticket #'+claim.run.slice(0,8),'','Verify your email at your support portal to see this ticket.',portal.href].join('\n')});
+      return 'sent';
+    }
+    const replyTo=process.env.NOUNIQ_REPLY_ADDRESS;
+    await smtp.sendMail({replyTo:(claim.event==='information.requested'||claim.event==='information.reminded')&&!claim.confirmation?replyTo:undefined,from,to:{name:'',address:claim.recipient_email},
+      messageId:'<'+claim.id+'@nouniq.test>',subject:title,
+      text:[title,claim.definition,...(claim.question?[claim.question]:[]),...(claim.confirmation?['Choose Confirm resolution or Still needs work in your request.']:[]),'','Open your NounIQ workspace:',link.href].join('\n') });
+    return 'sent';
+  } catch { return 'failed'; }
+}

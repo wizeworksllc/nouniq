@@ -1,0 +1,111 @@
+name: nouniq-kernel
+
+x-app-db: &app-db postgresql://nouniq_app@localhost/nouniq?host=/var/run/postgresql
+x-owner-db: &owner-db postgresql://postgres@localhost/nouniq?host=/var/run/postgresql
+x-auth-db: &auth-db postgresql://nouniq_auth@localhost/nouniq?host=/var/run/postgresql
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: nouniq
+      # initdb permits passwordless initialization. The active HBA uses peer identification.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    command: ["postgres", "-c", "listen_addresses=", "-c", "hba_file=/etc/nouniq/hba.conf", "-c", "ident_file=/etc/nouniq/ident.conf"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - socket:/var/run/postgresql
+      - ./dev/pg_hba.conf:/etc/nouniq/hba.conf:ro
+      - ./dev/pg_ident.conf:/etc/nouniq/ident.conf:ro
+      - ./dev/00-local-role.sql:/docker-entrypoint-initdb.d/00-role.sql:ro
+      - ./db/001-kernel.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qx postgres /proc/1/comm && gosu postgres pg_isready -U postgres -d nouniq"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    build: .
+    user: "999:999"
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - socket:/var/run/postgresql
+    environment:
+      FIXTURE_DATABASE_URL: *owner-db
+    command: ["node", "scripts/migrate-auth.ts"]
+  api:
+    build: .
+    user: "65534:65534"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      worker: { condition: service_started }
+    volumes:
+      - socket:/var/run/postgresql
+      - signing:/var/lib/nouniq-auth
+    ports:
+      - "127.0.0.1:${NOUNIQ_PORT:-4310}:4310"
+    environment:
+      DATABASE_URL: *app-db
+      AUTH_DATABASE_URL: *auth-db
+      LOCAL_ORIGIN: http://localhost:${NOUNIQ_PORT:-4310}
+    command: ["node", "src/server.ts"]
+  dev:
+    build: .
+    user: "999:999"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    volumes:
+      - socket:/var/run/postgresql
+      - managed-backups:/var/lib/nouniq-backups
+    environment:
+      DATABASE_URL: *app-db
+      FIXTURE_DATABASE_URL: *owner-db
+      AUTH_DATABASE_URL: *auth-db
+      npm_config_cache: /tmp/npm-cache
+    command: ["npm", "test"]
+    profiles: [tools]
+  worker:
+    build: .
+    user: "33:33"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      receipt-receiver: { condition: service_started }
+      mailpit: { condition: service_started }
+    networks: [default, receipts]
+    volumes:
+      - socket:/var/run/postgresql
+    environment:
+      DATABASE_URL: *app-db
+      LOCAL_ORIGIN: http://localhost:${NOUNIQ_PORT:-4310}
+      WORKER_ACTOR: local-worker
+      WORKER_TENANT: ${WORKER_TENANT:-}
+    command: ["node", "src/worker.ts"]
+    restart: unless-stopped
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    command: ["--ignore-duplicate-ids"]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mail-data:/data
+    ports:
+      - "127.0.0.1:${NOUNIQ_MAIL_PORT:-4325}:8025"
+    networks: [default]
+    restart: unless-stopped
+  receipt-receiver:
+    build: .
+    command: ["node", "scripts/receipt-receiver.ts"]
+    networks: [receipts]
+    volumes:
+      - receipt-data:/var/lib/nouniq-receipts
+    restart: unless-stopped
+networks:
+  receipts: { internal: true }
+volumes:
+  pgdata: {}
+  managed-backups: {}
+  socket: {}
+  signing: {}
+  receipt-data: {}
+  mail-data: {}
