@@ -1,7 +1,6 @@
-import { Fieldset, FieldsetLegend, Button, Checkbox, Input, NativeSelect, SearchInput } from '@wizeworks/silicaui-react';
-import {priorityNames} from '../priority.ts';
-import { useEffect,useRef,useState } from 'react';
-import { api, Feedback, RequestReference, time, useAction, useResource, type Person } from './common.tsx';
+import {Fieldset,FieldsetLegend,Button,Checkbox,Input,NativeSelect} from '@wizeworks/silicaui-react';
+import {useState} from 'react';
+import {api,Feedback,useAction,useResource,type Person} from './common.tsx';
 
 import {SharedLimits} from './workload.tsx';
 import {ApprovalGroups,type Group} from './approval-groups.tsx';
@@ -66,43 +65,3 @@ export function OrganizationSettings({base,people}:{base:string;people:Person[]}
 }
 
 type TeamTask={room:number|null;run:string;node:string;assignment_revision:number;priority:number;team:string;definition:string;due_at:string|null};
-export function TeamQueue({base,target,showAll,refresh,setClaiming,queueRevision}:{queueRevision:number;setClaiming:(busy:boolean)=>void;base:string;target?:string;showAll:()=>void;refresh:(run:string)=>Promise<void>}) {
-  const [term,setTerm]=useState(''),[urgent,setUrgent]=useState(false),[index,setIndex]=useState(0);
-  const params=new URLSearchParams({target:target??'',page:String(index),term,urgent:String(urgent)});
-  const {data,error,reload}=useResource<{rows:TeamTask[];page:number;matched:number;total:number}>(base+'team-page?'+params,true);
-  const action=useAction();
-  const lastRevision=useRef(queueRevision);
-  useEffect(()=>{
-    if(lastRevision.current!==queueRevision){lastRevision.current=queueRevision;void reload();}
-  },[queueRevision,reload]);
-  const heading=useRef<HTMLHeadingElement>(null),focused=useRef(false);
-  useEffect(()=>{if(target!==undefined&&data&&!focused.current){heading.current?.focus();focused.current=true;}},[data,target]);
-  return <section className="data-panel" aria-label="Team queue"><h2 id="team-queue" ref={heading} tabIndex={-1}>Team queue</h2><Feedback error={error}/>
-    {target?<Button variant="link" onClick={showAll}>Show all team tasks</Button>:<div className="triage-controls">
-      <label>Search team queue<SearchInput maxLength={256} value={term} placeholder="Team, service or reference" onValueChange={value=>{setTerm(value);setIndex(0);}}/></label>
-      <label>Team task priority<NativeSelect value={urgent?'urgent':'all'} onChange={e=>{setUrgent(e.target.value==='urgent');setIndex(0);}}>
-        <option value="all">All priorities</option><option value="urgent">High or urgent</option>
-      </NativeSelect></label>
-      {(term||urgent)&&<Button variant="link" onClick={()=>{setIndex(0);setUrgent(false);setTerm('');}}>Clear team filters</Button>}
-    </div>}
-    {data&&data.matched===0&&<p>{target?'The linked task is no longer in your unclaimed queue.':data.total?'No team tasks match these filters.':'No unclaimed tasks in your teams.'}</p>}
-    {data&&data.matched>0&&!target&&<small role="status">{data.matched} of {data.total} unclaimed tasks</small>}
-    {data?.rows[0]?.room===0&&<p role="status">Your shared team limit is reached. Complete or release work to claim another task.</p>}
-    {data?.rows.map(t=><div key={t.run} className="row team-task"><div><strong>{t.definition}</strong><p>{t.team} · {priorityNames[t.priority]} priority</p><RequestReference run={t.run}/>
-      {t.due_at&&<small>Due {time(t.due_at)}</small>}</div>
-      <Button disabled={action.busy||t.room===0} onClick={()=>void action.act(async()=>{
-        // Do not allow a message or completion on the previous selection while switching tickets.
-        setClaiming(true);
-        try{
-          await api(base+'team-queue/claim',{run:t.run,node:t.node,revision:t.assignment_revision});
-          await refresh(t.run);
-          await reload();
-        }finally{setClaiming(false);}
-      })}>Claim task</Button></div>)}
-    {data&&data.matched>10&&<nav className="buttons" aria-label="Team queue pages">
-      <Button variant="outline" disabled={data.page===0} onClick={()=>{setIndex(data.page-1);heading.current?.focus();}}>Previous</Button>
-      <span>{data.page*10+1}–{data.page*10+data.rows.length} of {data.matched}</span>
-      <Button variant="outline" disabled={(data.page+1)*10>=data.matched} onClick={()=>{setIndex(data.page+1);heading.current?.focus();}}>Next</Button>
-    </nav>}
-    {action.notice}</section>;
-}

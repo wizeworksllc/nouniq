@@ -23,17 +23,17 @@ export function WithdrawRequest({base,run,current,closed,reload}:{base:string;ru
 export function FalseAlarm({base,run,node,revision,state,reload}:{base:string;run:string;node:string;revision:number;state:string;reload:()=>Promise<void>}){
   const [reason,setReason]=useState(''),[key,setKey]=useState(()=>crypto.randomUUID());
   const action=useAction();
-  if(state==='pending')return <p role="status">A manager is reviewing the possible false alarm. Completion is paused.</p>;
-  return <section>
-    {state==='declined'&&<p>A manager kept this incident open. Continue the investigation.</p>}
-    <Collapse ghost><CollapseTitle>Report a possible false alarm</CollapseTitle><CollapseContent>
+  if(state==='pending')return null;
+  return <section className="m-0">
+    {state==='declined'&&<p className="m-0">A manager says this is a real problem. Please look further.</p>}
+    <Collapse ghost><CollapseTitle className="px-0">Is this a false alarm?</CollapseTitle><CollapseContent>
       <form className="intake-form" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
         await api(base+'withdrawals/false-alarm',{id:key,run,node,revision,reason});
         setKey(crypto.randomUUID());setReason('');await reload();
       });}}>
-        <p>A manager will review the incident before closing it. Keep private diagnostics in the handoff.</p>
-        <label>Explanation shared with requester<Textarea required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-        <Button variant="outline" type="submit" disabled={action.busy||!reason.trim()}>Send for manager review</Button>
+        <p className="m-0">A manager looks at it before it closes. Put private facts in a team note.</p>
+        <label>Why is it a false alarm? The person who asked reads this.<Textarea required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+        <Button variant="outline" type="submit" disabled={action.busy||!reason.trim()}>Ask a manager</Button>
       </form>{action.notice}
     </CollapseContent></Collapse>
   </section>;
@@ -103,10 +103,10 @@ export function ReportDisposition({base,run,node,reload,equipment=false,revision
   const action=useAction();
   return <form className="intake-form" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
     await api(base+'tasks/'+run+'/'+encodeURIComponent(node)+'/complete',{revision,report:{disposition,evidence}});await reload();
-  });}}><label>Observed disposition<NativeSelect required value={disposition} onChange={e=>setDisposition(e.target.value as Disposition)}>
-    <option value="">Choose what happened</option>{Object.entries(dispositions).filter(([key])=>!equipment||key!=='no_effect').map(([id,label])=><option key={id} value={id}>{label}</option>)}
-  </NativeSelect></label><label>Verification shared with managers<Textarea required maxLength={500} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label>
-  <Button type="submit" disabled={action.busy||!disposition||!evidence.trim()}>Record disposition and complete</Button>{action.notice}</form>;
+  });}}><label>What did you find?<NativeSelect required value={disposition} onChange={e=>setDisposition(e.target.value as Disposition)}>
+    <option value="">Pick what happened</option>{Object.entries(dispositions).filter(([key])=>!equipment||key!=='no_effect').map(([id,label])=><option key={id} value={id}>{label}</option>)}
+  </NativeSelect></label><label>How do you know? Managers read this.<Textarea required maxLength={500} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label>
+  <Button type="submit" color="primary" disabled={action.busy||!disposition||!evidence.trim()}>Save and mark it done</Button>{action.notice}</form>;
 }
 
 type FollowupRow={run:string;title:string;source:string;subject:string|null;node:string;kind:string;provider:string|null;assignee:string|null;

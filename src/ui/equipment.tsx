@@ -7,23 +7,23 @@ import {useState} from 'react';
 import {api,Feedback,time,useAction,useResource} from './common.tsx';
 
 type Option={id:string;title:string;reference:string;loan:string|null};
-export function EquipmentWork({base,run,node,reloadTask}:{base:string;run:string;node:string;reloadTask:()=>Promise<void>}){
+export function EquipmentWork({base,run,node,reloadTask,who}:{who:string;base:string;run:string;node:string;reloadTask:()=>Promise<void>}){
   const options=useResource<{rows:Option[]}>(base+'equipment/work?'+new URLSearchParams({run,node}),true);
   const [asset,setAsset]=useState(''),[key,setKey]=useState(()=>crypto.randomUUID()),a=useAction();
   const [due,schedule]=useState('');
   const item=options.data?.rows.find(r=>r.id===asset);
-  return <section aria-label="Equipment handoff"><h3>Equipment handoff</h3><Feedback error={options.error}/>
-    {options.data?.rows.length===0?<p>No equipment is available for this handoff.</p>:<><label>Inventory item<NativeSelect value={item?.id??''}
-      onChange={e=>{setAsset(e.target.value);schedule('');setKey(crypto.randomUUID());}}><option value="">Choose equipment</option>
-      {options.data?.rows.map(r=><option key={r.id} value={r.id}>{r.reference} · {r.title}{r.loan?' · On loan':' · Available'}</option>)}</NativeSelect></label>
-      {item&&!item.loan&&<label>Return by (optional, UTC)<Input type="date" value={due} min={new Date().toISOString().slice(0,10)} onChange={e=>schedule(e.target.value)}/></label>}
+  return <section aria-label="The thing" className="m-0 flex flex-col items-start gap-3"><Feedback error={options.error}/>
+    {options.data?.rows.length===0?<p className="m-0">There is no thing on the shelf that fits.</p>:<><label className="w-full max-w-md">Which thing?<NativeSelect value={item?.id??''}
+      onChange={e=>{setAsset(e.target.value);schedule('');setKey(crypto.randomUUID());}}><option value="">Pick a thing</option>
+      {options.data?.rows.map(r=><option key={r.id} value={r.id}>{r.title}, {r.reference}{r.loan?', '+who+' has it':''}</option>)}</NativeSelect></label>
+      {item&&!item.loan&&<label>Back by (you can leave this empty)<Input type="date" value={due} min={new Date().toISOString().slice(0,10)} onChange={e=>schedule(e.target.value)}/></label>}
       <Button variant="outline" disabled={!item||a.busy} onClick={()=>void a.act(async()=>{
         if(!item)return;
         try{await api(base+'equipment/work',{run,node,asset:item.id,loan:item.loan||key,due:!item.loan&&due?due:undefined,action:item.loan?'return':'issue'});}
         catch(e){setAsset('');await options.reload();throw e;}
         setAsset('');setKey(crypto.randomUUID());await Promise.all([options.reload(),reloadTask()]);
-        return item.loan?'Equipment return recorded.':'Equipment issued to the requester.';
-      })}>{item?.loan?'Record equipment return':'Issue equipment'}</Button></>}{a.notice}</section>;
+        return item.loan?'It is back on the shelf.':who+' has it now.';
+      })}>{item?.loan?'It came back':'Give it to '+who}</Button></>}{a.notice}</section>;
 }
 
 export function RequestReturn({base,loan,open,openRequest}:{base:string;loan:string;open:string|null;openRequest:(run:string)=>void}){

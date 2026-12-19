@@ -1,3 +1,4 @@
+import {thingFilters} from './lookups.ts';
 import {resolveTxt} from 'node:dns/promises';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {dispositions,type Disposition,type FollowupAssignment,type FollowupReport} from './reconciliation.ts';
@@ -164,7 +165,7 @@ export async function workspaceRequest(
       const term=(params.get('term')??'').trim(),service=params.get('service')??'',selected=params.get('selected')||null,
         filter=params.get('filter')??'All work',order=params.get('order')??'Due soonest',zone=params.get('zone')??'UTC',page=Number(params.get('page')??0);
       if(term.length>256||service.length>100||selected && !runId.test(selected)||!Number.isSafeInteger(page)||page<0||page>10000000||
-         !['All work','Due today','Overdue','Awaiting reply','High or urgent'].includes(filter)||!['Highest priority','Due soonest','Oldest step','Service name'].includes(order)||zone.length>80)
+         !['All work','Due today','Overdue','Awaiting reply','High or urgent'].includes(filter)||!['Do first','Highest priority','Due soonest','Oldest step','Service name'].includes(order)||zone.length>80)
         throw new InputError('Check the assigned work filters');
       try{new Intl.DateTimeFormat('en',{timeZone:zone});}catch{throw new InputError('Choose a valid time zone');}
       return k.taskPage(who,{term,service,selected,filter,order,zone,page});
@@ -229,8 +230,25 @@ export async function workspaceRequest(
       const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),target=params.get('target')||null;
       if(term.length>256||!Number.isSafeInteger(page)||page<0||page>10000000||target&&!runId.test(target))
         throw new InputError('Check the team search, page and task reference.');
-      return k.teamPage(who,term,params.get('urgent')==='true',page,target);
+      const team=params.get('team')??'';
+      if(team.length>100)throw new InputError('Choose one of your teams.');
+      return k.teamPage(who,term,params.get('urgent')==='true',page,target,team);
     }
+    const look=action.split('/');
+    if(look[0]==='lookup'&&look.length===3&&(look[1]==='provider'||look[1]==='designer')){
+      const params=new URL(req.url!,'http://localhost').searchParams,[,role,kind]=look;
+      if(kind==='person'||kind==='place'||kind==='thing'){
+        const id=params.get('id')??'';
+        if(kind==='person'?!id||id.length>256:!runId.test(id))throw new InputError('Choose a person, a place or a thing.');
+        return k.lookupOne(who,role,kind,id);
+      }
+      if(kind==='people'||kind==='places'||kind==='things'){
+        const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),filter=thingFilters.find(f=>f===(params.get('filter')??'all'));
+        if(term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||!filter)throw new InputError('Check the search and the page.');
+        return k.lookup(who,role,kind,{term,page,filter});
+      }
+    }
+    if(action==='guides')return k.guides(who);
     if(action==='retention')return k.retention(who);
     if(action==='files/restricted')return k.restrictedFiles(who,Number(new URL(req.url!,'http://localhost').searchParams.get('page')??0));
     if(action==='queue-health')return k.queueSnapshot(who);

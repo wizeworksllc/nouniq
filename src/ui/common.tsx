@@ -54,6 +54,7 @@ export type Task = {
   alert_review?:string|null;
   confirmation_required?:boolean;
   return_pending?:boolean;
+  path?:import('../request-path.ts').PathStep[];team_name?:string|null;requester_id?:string|null;
   reconciliation?:{run:string;node:string;kind:string;workflow:string;receipt?:string;delivery?:string;group?:string;member?:string}|null;
   priority:number;
   subject?:string;
@@ -62,7 +63,7 @@ export type Task = {
   requester:string|null;version:number;
   deadline_paused?:boolean;due_at?:string; escalated_at?:string;
   clarifications: import('./clarifications.tsx').Clarification[];
-  answers?: import('../intake.ts').Answer[];
+  answers?: (import('../intake.ts').Answer & {kind?:'asset'|'place'|'custom'})[];
   run: string;
   definition: string;
   node: string;

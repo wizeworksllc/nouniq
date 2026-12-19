@@ -97,13 +97,13 @@ export function SideNav({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
   const own=entries.filter(e=>e.role===f.role),groups=[...new Set(own.map(e=>e.group??''))];
   const ask=f.w.roles.includes('initiator');
   if(ask&&!groups.includes('Your own'))groups.push('Your own');
-  const count=(n?:number)=>n===undefined?undefined:<Badge size="sm" color="neutral" variant="soft">{n}</Badge>;
-  return <Sidebar data-theme="dark" className="side sticky top-0 h-dvh max-md:hidden"><SidebarHeader><img className="h-9" src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"/></SidebarHeader>
-    <SidebarContent><SidebarItem icon={<Search/>} trailing={<Kbd size="sm">Ctrl K</Kbd>} aria-keyshortcuts="Control+K" onClick={find}>Find anything</SidebarItem>
+  const count=(n?:number)=>n===undefined?undefined:<span className="text-sm text-muted">{n}</span>;
+  return <Sidebar data-theme="dark" className="side sticky top-0 h-dvh max-md:hidden"><SidebarHeader className="border-0 px-5 pt-5"><img className="h-9" src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"/></SidebarHeader>
+    <SidebarContent><SidebarItem className="mb-1 border border-line" icon={<Search/>} trailing={<Kbd size="sm">Ctrl K</Kbd>} aria-keyshortcuts="Control+K" onClick={find}>Find anything</SidebarItem>
       {groups.map(g=><SidebarGroup key={g} role="navigation" aria-label={g||roleNames[f.role]}>{g&&<SidebarGroupLabel>{g}</SidebarGroupLabel>}
         {g==='Your own'&&ask&&<SidebarItem icon={<CirclePlus/>} onClick={()=>f.go({role:'initiator',view:'Overview'})}>Ask for something</SidebarItem>}
         {own.filter(e=>(e.group??'')===g).map(e=><SidebarItem key={e.label} icon={<e.icon/>} active={isOn(f,e)} trailing={e.count?count(counts.nav[e.count]):undefined} onClick={()=>f.go({role:e.role,view:e.view})}>{e.label}</SidebarItem>)}</SidebarGroup>)}</SidebarContent>
-    <SidebarFooter><SidebarItem icon={<Bell/>} active={f.view==='Inbox'} trailing={counts.news?count(counts.news):undefined} onClick={()=>f.go({role:f.role,view:'Inbox'})}>What is new</SidebarItem>
+    <SidebarFooter className="border-0"><SidebarItem icon={<Bell/>} active={f.view==='Inbox'} trailing={counts.news?count(counts.news):undefined} onClick={()=>f.go({role:f.role,view:'Inbox'})}>What is new</SidebarItem>
       <AccountMenu f={f}><SidebarItem icon={<Face name={f.name} size="sm"/>} trailing={<ChevronsUpDown size={16}/>} aria-label={f.name+', '+roleNames[f.role]+', your account'}>{f.name}<small className="block font-normal">{jobNames[f.role].title}</small></SidebarItem></AccountMenu></SidebarFooter>
   </Sidebar>;
 }

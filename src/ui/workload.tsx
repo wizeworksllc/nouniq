@@ -1,6 +1,6 @@
 import {Button,Collapse,CollapseContent,CollapseTitle,Input,NativeSelect} from '@wizeworks/silicaui-react';
 import {useState} from 'react';
-import {api,useAction,type Task,type Person} from './common.tsx';
+import {api,useAction,type Person} from './common.tsx';
 import type {Organization} from './organization.tsx';
 
 type Row=Organization['staffing'][number];
@@ -38,23 +38,4 @@ function Limits({row,base,reload}:{row:Row;base:string;reload:()=>Promise<void>}
     <Button color="primary" type="submit" disabled={a.busy||row.daily===+daily&&row.concurrent===concurrent}>Save shared limits</Button>
     {a.notice}{a.error&&<Button type="button" variant="outline" onClick={()=>void reload()}>Reload providers</Button>}
   </form>;
-}
-
-export function HandlingTime({base,task,reload}:{base:string;task:Task;reload:()=>Promise<void>}){
-  const [minutes,edit]=useState(task.effort?.minutes.toString()??'');
-  const a=useAction();
-  return <Collapse><CollapseTitle>Handling time{task.effort?.minutes?' / '+task.effort.minutes+' min':''}</CollapseTitle>
-    <CollapseContent>
-      <p>Record only your active time on this assignment. Saving replaces your total. Enter zero to clear it. Managers see aggregate handling times for completed tasks.</p>
-      <form className="triage-controls" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
-        await api(base+'team-queue/effort',{run:task.run,node:task.node,assignment:task.assignment_revision,
-          revision:task.effort?.revision??0,minutes:+minutes});
-        await reload();
-      });}}>
-        <label>Active minutes<Input type="number" required min={0} max={100000} value={minutes} onChange={e=>edit(e.target.value)}/></label>
-        <Button type="submit" variant="outline" disabled={a.busy||!minutes||+minutes===(task.effort?.minutes??0)}>Save handling time</Button>
-        {a.notice}{a.error&&<Button type="button" onClick={()=>void reload()}>Reload task</Button>}
-      </form>
-    </CollapseContent>
-  </Collapse>;
 }

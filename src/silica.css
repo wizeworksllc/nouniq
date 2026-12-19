@@ -6,11 +6,11 @@
 /* The React package composes these classes from props at runtime. */
 @source inline("toggle-group toggle-group-item toggle-group-{sm,lg} toggle-group-{primary,neutral} fieldset fieldset-legend card-body card-actions");
 @source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-primary progress-sm progress-bar btn-square");
-@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm}");
+@source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} tabs tabs-{list,list-scroll,scroller,tab,indicator,panel} scroll-strip alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm}");
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @plugin "@wizeworks/silicaui" {
   colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line;
-  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, dialog, drawer, dropdown, command-palette;
+  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette;
   prefersdark: false;
 }
 
@@ -25,6 +25,9 @@
   --text-title: clamp(2.125rem, 1.75rem + 1.5vw, 3.0625rem);
   --text-title--line-height: 1.06;
   --text-title--letter-spacing: -.045em;
+  --text-sheet: clamp(1.75rem, 1.5rem + .6vw, 2.125rem);
+  --text-sheet--line-height: 1.12;
+  --text-sheet--letter-spacing: -.04em;
   --text-band: clamp(1.25rem, 1rem + .85vw, 1.75rem);
   --text-band--line-height: 1.25;
   --text-band--letter-spacing: -.025em;
@@ -159,6 +162,9 @@ a { color: var(--color-primary); text-decoration: underline; }
 .path.steps-vertical > .step-now::before { font-size: .875rem; }
 .path.steps-vertical > .step-now::after { top: calc(50% + var(--n)/2 + .5rem); }
 
+/* On a phone the buttons of a job take the place of the bottom menu. */
+@media(max-width:47.99rem){ body:has(.task-open .task-bar) .dock { visibility: hidden; } }
+
 ::placeholder { color: var(--color-muted); opacity: 1; }
 
 /* Our boards do not use capital-letter labels. */
@@ -169,6 +175,7 @@ a { color: var(--color-primary); text-decoration: underline; }
 :is(h1,h2,h3)[tabindex="-1"]:focus { outline: none; }
 /* The box around these fields shows the focus. */
 :is(.command-palette-input,.bare):is(:focus,:focus-visible) { outline: none; box-shadow: none; }
-/* The side menu is always dark. */
-.side { background-image: none; --color-base-100: #2e3a46; --color-base-200: #42515f; }
+/* The side menu is always dark. Its open page is a light line, not a colored one. */
+.side { background-image: none; --sidebar-ink: var(--color-base-content); --sidebar-accent: var(--color-base-content); --color-base-100: #2e3a46; --color-base-200: #42515f; }
 :root[data-theme="dark"] .side { --color-base-100: #121920; --color-base-200: #2b3743; }
+.side .sidebar-group-label { color: var(--color-muted); font-weight: 500; }

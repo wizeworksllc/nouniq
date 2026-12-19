@@ -77,14 +77,16 @@ export function Sheet({title,actions,children,className='',id,label,lead}:{title
     {lead&&<p className="m-0 text-muted">{lead}</p>}{children}</CardBody></Card>;
 }
 const words=(title:ReactNode,detail:ReactNode,big=false)=><><span className={'block font-semibold '+(big?'md:text-lg':'')}>{title}</span>{detail&&<span className={'block text-muted '+(big?'text-sm md:text-base':'text-sm')}>{detail}</span>}</>;
+// A table with the lines and spaces of the boards. It becomes a list on a small screen.
+export const tableLook='[&_th]:text-base [&_thead_th]:text-sm [&_thead_th]:font-semibold [&_thead_th]:text-muted! [&_tr]:border-base-300 @2xl:[&_:is(th,td)]:py-3 [&_:is(th,td):first-child]:pl-0 [&_:is(th,td):last-child]:pr-0 @max-2xl:[&_td]:pl-0';
 export function Rows({children,label}:{children:ReactNode;label?:string}){
   return <List role="list" aria-label={label}>{children}</List>;
 }
 // The button is the name. Its click area covers the row, so the whole row opens.
-export function RowItem({shape,title,detail,children,open,current,label,big,below}:{big?:boolean;below?:ReactNode;shape?:ReactNode;title:ReactNode;detail?:ReactNode;children?:ReactNode;open?:()=>void;current?:boolean;label?:string}){
+export function RowItem({shape,title,detail,children,open,current,label,big,below,wide}:{wide?:boolean;big?:boolean;below?:ReactNode;shape?:ReactNode;title:ReactNode;detail?:ReactNode;children?:ReactNode;open?:()=>void;current?:boolean;label?:string}){
   const body=<>{shape}<ListColGrow className="text-left wrap-anywhere">{words(title,detail,big)}</ListColGrow></>,line='flex min-w-0 flex-[1_1_12rem] items-center justify-start gap-4';
   return <ListRow role="listitem" className={'relative flex-wrap gap-x-5 gap-y-2.5 border-base-300 px-0 '+(big?'py-3.5 md:py-5':'py-3.5')}>{open?<Button variant="link" color="neutral" className={line+" static h-auto p-0 leading-snug font-normal whitespace-normal no-underline after:absolute after:inset-0 after:content-[''] active:transform-none"} aria-current={current?'true':undefined} aria-label={label} onClick={open}>{body}</Button>:
-    <div className={line}>{body}</div>}{children&&<div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-muted [&_.btn]:relative [&_.btn]:z-1">{children}</div>}{below&&<div className={'relative z-1 w-full '+(big?'max-md:hidden':'')}>{below}</div>}</ListRow>;
+    <div className={line}>{body}</div>}{children&&<div className={'flex flex-wrap items-center gap-x-5 gap-y-2 text-muted [&_.btn]:relative [&_.btn]:z-1 '+(wide?'max-md:w-full':'')}>{children}</div>}{below&&<div className={'relative z-1 w-full '+(big?'max-md:hidden':'')}>{below}</div>}</ListRow>;
 }
 export type Tone='neutral'|'primary'|'secondary'|'warning'|'error';
 // The colors are in the theme, in silica.css. SilicaUI makes the parts from them.
@@ -110,6 +112,8 @@ export function when(value:string|null|undefined,full=false){
   return far===0?(full?'Today, ':'')+clock(d):full?day+', '+clock(d):day;
 }
 const far=(value:string)=>days(new Date(value));
+// The day alone, for a fact or a table: Today, Yesterday, January 4.
+export const theDay=(value:string)=>far(value)===0?'Today':when(value);
 // Inside a sentence: at 3:00 PM, yesterday, on Tuesday.
 export const onDay=(value:string)=>far(value)===0?'at '+when(value):far(value)===-1?'yesterday':'on '+when(value);
 export const sinceDay=(value:string)=>far(value)===0?'today':far(value)===-1?'yesterday':when(value);
@@ -117,8 +121,8 @@ export const exact=(value:string)=>when(value,far(value)!==0).replace('Yesterday
 export function dueWords(value:string|null|undefined){
   if(!value)return '';
   const d=new Date(value);
-  if(d.getTime()<Date.now())return 'Late since '+when(value);
-  return 'Due '+(days(d)===0?clock(d):when(value));
+  if(d.getTime()<Date.now())return 'Late since '+when(value).replace('Yesterday','yesterday');
+  return 'Due '+(days(d)===0?clock(d):when(value).replace('Tomorrow','tomorrow'));
 }
 export const isLate=(value:string|null|undefined)=>!!value&&new Date(value).getTime()<Date.now();
 export function When({value,full=false}:{value:string;full?:boolean}){
@@ -171,11 +175,14 @@ export function planWords(step:PathStep){
 }
 const marks={done:'\u2713',now:'',next:' ',stopped:'\u2715'};
 const stepColor={done:'primary',now:undefined,next:undefined,stopped:'error'} as const;
-function useNarrow(){
-  const [narrow,setNarrow]=useState(()=>matchMedia('(max-width:47.99rem)').matches);
-  useEffect(()=>{const m=matchMedia('(max-width:47.99rem)'),on=()=>setNarrow(m.matches);m.addEventListener('change',on);return ()=>m.removeEventListener('change',on);},[]);
-  return narrow;
+function useMedia(query:string){
+  const [on,set]=useState(()=>matchMedia(query).matches);
+  useEffect(()=>{const m=matchMedia(query),look=()=>set(m.matches);look();m.addEventListener('change',look);return ()=>m.removeEventListener('change',look);},[query]);
+  return on;
 }
+const useNarrow=()=>useMedia('(max-width:47.99rem)');
+// Wide enough to show a list and the one you picked next to each other.
+export const useTwoSides=()=>useMedia('(min-width:64rem)');
 // SilicaUI Steps. The rules for the marks are under path in silica.css.
 export function Path({steps,label='Who has it now'}:{steps:PathStep[];label?:string}){
   const narrow=useNarrow()||steps.length>6;

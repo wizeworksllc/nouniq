@@ -1,5 +1,7 @@
 import type {PoolClient} from 'pg';
 import type {Identity} from './kernel.ts';
+import {recordKinds} from './lookups.ts';
+import {readPaths} from './request-path.ts';
 export const taskOpenedAt=`(SELECT min(e.occurred_at) FROM kernel.events e WHERE (e.tenant,e.run,e.node)=(t.tenant,t.run,t.node)
   AND e.event IN ('task.opened','task.unrouted','approval.requested','task.queued','approval.unrouted')) AS opened_at`;
 // Signed starts can serve other business processes. Only surface this action for monitored work.
@@ -20,8 +22,9 @@ const assignedDetails=`SELECT (SELECT jsonb_build_object('minutes',e.minutes,'re
         LEFT JOIN kernel.provisioning p ON f.kind='directory membership' AND (p.tenant,p.run,p.node)=(f.tenant,f.effect_run,f.node)
         WHERE (f.tenant,f.run)=(t.tenant,t.run)) AS reconciliation,instructions,r.definition,r.queued_at,r.answers || COALESCE((SELECT s.responses FROM kernel.support_tickets s
           WHERE (s.tenant,s.run)=(r.tenant,r.run)),'[]'::jsonb) AS answers,t.paused_remaining IS NOT NULL AS deadline_paused,t.due_at,t.escalated_at,
-      r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,r.version,t.team,t.assignment_revision,${taskOpenedAt},
-      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',c.id,'question',c.question,'answer',c.answer,'confirmation',c.confirmation,'verdict',c.verdict,'reminded_at',c.reminded_at,'withdrawn_at',c.withdrawn_at,'asked_at',c.asked_at) ORDER BY c.asked_at,c.id)
+      r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,CASE WHEN r.started_by NOT LIKE 'portal:%' THEN r.started_by END AS requester_id,
+      (SELECT g.name FROM kernel.teams g WHERE (g.tenant,g.id)=(t.tenant,t.team)) AS team_name,r.version,t.team,t.assignment_revision,${taskOpenedAt},
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('id',c.id,'question',c.question,'answer',c.answer,'confirmation',c.confirmation,'verdict',c.verdict,'reminded_at',c.reminded_at,'withdrawn_at',c.withdrawn_at,'asked_at',c.asked_at,'answered_at',c.answered_at) ORDER BY c.asked_at,c.id)
         FROM kernel.clarifications c WHERE (c.tenant,c.run,c.node)=(t.tenant,t.run,t.node)), '[]'::jsonb) AS clarifications FROM kernel.tasks t
       JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people p ON p.tenant=r.tenant AND p.actor=r.started_by
       WHERE t.tenant=$1 AND assignee=$2 AND kind='humanTask' AND completed_by IS NULL AND cancelled_at IS NULL`;
@@ -30,14 +33,14 @@ export async function assignedRows(db:PoolClient,who:Identity){
 }
 export type QueueQuery={term:string;service:string;filter:string;order:string;zone:string;selected:string|null;page:number};
 export async function assignedPage(db:PoolClient,who:Identity,q:QueueQuery){
-  const order=q.order==='Highest priority'?'priority DESC,due_at NULLS LAST,run':q.order==='Service name'?'definition,run':q.order==='Oldest step'?'opened_at NULLS LAST,run':'due_at NULLS LAST,run';
+  const order=q.order==='Do first'?'place,due_at NULLS LAST,priority DESC,run':q.order==='Highest priority'?'priority DESC,due_at NULLS LAST,run':q.order==='Service name'?'definition,run':q.order==='Oldest step'?'opened_at NULLS LAST,run':'due_at NULLS LAST,run';
   const opened=q.order==='Oldest step'?taskOpenedAt:'NULL::timestamptz AS opened_at';
   const result=await db.query(`WITH queue AS MATERIALIZED(
-    SELECT r.run,r.priority,r.definition,r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,t.instructions,t.due_at,${opened},
+    SELECT q.*,CASE WHEN waiting THEN 2 WHEN overdue OR today THEN 0 ELSE 1 END AS place FROM (SELECT r.run,r.priority,r.definition,r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,t.instructions,t.due_at,${opened},
       t.due_at<=now() AS overdue,(t.due_at AT TIME ZONE $6)::date=(now() AT TIME ZONE $6)::date AS today,
       EXISTS(SELECT FROM kernel.clarifications c WHERE (c.tenant,c.run,c.node)=(t.tenant,t.run,t.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL) AS waiting
     FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by)
-    WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL
+    WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL) q
   ), matches AS MATERIALIZED(
     SELECT run,row_number() OVER(ORDER BY ${order}) AS pos FROM queue
     WHERE ($3='' OR strpos(lower(concat_ws(' ',subject,definition,instructions,requester,run)),lower($3))>0)
@@ -46,9 +49,15 @@ export async function assignedPage(db:PoolClient,who:Identity,q:QueueQuery){
     SELECT matched,least(greatest(0,(matched-1)/10),coalesce((SELECT ((pos-1)/10)::int FROM matches WHERE run=$7::uuid),$8::int)) AS page FROM counts
   ), visible AS MATERIALIZED (SELECT m.run,m.pos FROM matches m,bounds b WHERE m.pos>b.page*10 AND m.pos<=b.page*10+10)
   SELECT b.matched,b.page,(SELECT count(*)::int FROM queue) AS total,
-    (SELECT count(*)::int FROM queue WHERE today) AS today,(SELECT count(*)::int FROM queue WHERE waiting) AS waiting,
+    (SELECT count(*)::int FROM queue WHERE today) AS today,(SELECT count(*)::int FROM queue WHERE place=0) AS now,(SELECT count(*)::int FROM queue WHERE waiting) AS waiting,
     (SELECT count(*)::int FROM queue WHERE overdue) AS overdue,ARRAY(SELECT DISTINCT definition FROM queue ORDER BY definition) AS services,
     coalesce((SELECT jsonb_agg(to_jsonb(d) ORDER BY v.pos) FROM visible v CROSS JOIN LATERAL (${assignedDetails} AND t.run=v.run OFFSET 0) d),'[]'::jsonb) AS rows
   FROM bounds b`,[who.tenant,who.actor,q.term,q.service,q.filter,q.zone,q.selected,q.page]);
-  return result.rows[0];
+  const report=result.rows[0],runs=report.rows.map((r:{run:string})=>r.run);
+  const paths=await readPaths(db,who.tenant,runs,who.actor,false),kinds=await recordKinds(db,who.tenant,runs);
+  for(const row of report.rows){
+    row.path=paths.get(row.run)??[];
+    row.answers=row.answers?.map((a:{id:string})=>kinds.get(row.run)?.[a.id]?{...a,kind:kinds.get(row.run)![a.id]}:a);
+  }
+  return report;
 }

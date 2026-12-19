@@ -2,7 +2,7 @@ import {backups,type BackupEdit,conversationHold,policy,savePolicy,cleanup,type 
 import {demandSeries} from './workforce.ts';
 import {draftTotals} from './draft-activity.ts';
 import {experience,rateRequest} from './experience.ts';
-import {board,notices,publishNotice,respond,type AdvisoryEdit,type Reaction} from './advisories.ts';
+import {board,library,notices,publishNotice,respond,type AdvisoryEdit,type Reaction} from './advisories.ts';
 import {checkGroup,chooseManager,saveGroup,revokeGroups,type ApprovalGroup} from './approval-groups.ts';
 import {roster} from './staffing.ts';
 import {skillList,deadlineZones,votingRules,voteOutcome} from './definition.ts';
@@ -17,6 +17,8 @@ import {requestUpdates,type UpdatePost} from './request-updates.ts';
 import {savedViews,type ViewRole,type ViewEdit} from './saved-views.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {scheduleCoverage,readCoverage,endCoverage,reconcileCoverage,type CoverageInput} from './approval-coverage.ts';
+import {findPeople,findPlaces,findThings,readPerson,readPlace,readThing,type LookupQuery,type LookupRole} from './lookups.ts';
+import {spareTime,type Spare} from './spare-time.ts';
 import {draftPath,readPaths} from './request-path.ts';
 import {navCounts,type NavRole} from './nav-counts.ts';
 import {stuckList} from './stuck.ts';
@@ -99,7 +101,7 @@ const inboxVisible=`m.tenant=$1 AND m.recipient=$2 AND EXISTS(SELECT FROM kernel
             OR m.required_role='provider' AND m.event='task.queued'
           OR EXISTS(SELECT FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node) AND t.assignee=$2))`;
 
-const unclaimedWork=`SELECT kernel.shared_room($1,$2) AS room,t.run,t.node,t.assignment_revision,r.definition,r.priority,g.name AS team,t.due_at,r.queued_at
+const unclaimedWork=`SELECT kernel.shared_room($1,$2) AS room,t.run,t.node,t.assignment_revision,r.definition,r.priority,g.name AS team,t.due_at,r.queued_at,r.request_type
       FROM kernel.team_members m JOIN kernel.teams g ON (g.tenant,g.id)=(m.tenant,m.team)
       JOIN kernel.tasks t ON (t.tenant,t.team)=(m.tenant,m.team)
       JOIN kernel.runs r ON (r.tenant,r.run,r.node)=(t.tenant,t.run,t.node)
@@ -482,20 +484,50 @@ export class Kernel {
     });
   }
 
-  async teamPage(who:Identity,term:string,urgent:boolean,page:number,target:string|null){
-    return this.command(who,'provider',async ({db})=>(await db.query(`WITH available AS MATERIALIZED (
-      ${unclaimedWork}
+  async teamPage(who:Identity,term:string,urgent:boolean,page:number,target:string|null,team=''){
+    return this.command(who,'provider',async ({db})=>{
+      const spare:Spare=await spareTime(db,who);
+      const found=(await db.query(`WITH sized AS MATERIALIZED (
+      SELECT a.*,(SELECT (k->>'minutes')::int FROM jsonb_array_elements($7::jsonb) k WHERE k->>'definition'=a.definition AND k->>'node'=a.node) AS minutes
+      FROM (${unclaimedWork}) a
+    ), available AS MATERIALIZED (
+      -- The most urgent jobs go first into the free time that is left today.
+      SELECT s.*,coalesce(minutes IS NOT NULL AND sum(minutes) OVER(PARTITION BY minutes IS NULL ORDER BY priority DESC,due_at NULLS LAST,queued_at,run)<=$8::int,false) AS fits FROM sized s
     ), matches AS MATERIALIZED (
-      SELECT a.*,row_number() OVER(ORDER BY priority DESC,due_at NULLS LAST,queued_at,run) AS pos
+      SELECT a.*,row_number() OVER(ORDER BY fits DESC,priority DESC,due_at NULLS LAST,queued_at,run) AS pos
       FROM available a WHERE ($3='' OR strpos(lower(concat_ws(' ',definition,team,run)),lower($3))>0)
-        AND (NOT $4 OR priority>=2) AND ($6::uuid IS NULL OR run=$6)
+        AND (NOT $4 OR priority>=2) AND ($6::uuid IS NULL OR run=$6) AND ($9='' OR team=$9)
     ), counts AS (
       SELECT count(*)::int AS matched,least(greatest(0,(count(*)::int-1)/10),$5::int) AS page FROM matches
     )
-    SELECT page,matched,(SELECT count(*)::int FROM available) AS total,
-      coalesce((SELECT jsonb_agg(to_jsonb(m)-'pos'-'queued_at' ORDER BY pos) FROM matches m
+    SELECT page,matched,(SELECT count(*)::int FROM available) AS total,(SELECT count(*)::int FROM available WHERE fits) AS fitting,
+      coalesce((SELECT jsonb_agg(to_jsonb(m)-'pos' ORDER BY pos) FROM matches m
         WHERE pos>page*10 AND pos<=page*10+10),'[]'::jsonb) AS rows
-    FROM counts`,[who.tenant,who.actor,term,urgent,page,target])).rows[0]);
+    FROM counts`,[who.tenant,who.actor,term,urgent,page,target,JSON.stringify(spare.known),spare.free,team])).rows[0];
+      return {...found,free:spare.free,off:spare.off,unskilled:spare.unskilled,teams:spare.teams};
+    });
+  }
+
+  // People, places and things. Who holds a thing is private enough to leave a trace, as it does for administrators.
+  lookup(who:Identity,role:LookupRole,kind:'people'|'places'|'things',q:LookupQuery){
+    return this.command(who,role,async cmd=>{
+      if(kind==='people')return findPeople(cmd,q);
+      if(kind==='places')return findPlaces(cmd,role,q);
+      const found=await findThings(cmd,role,q);
+      await recordPrivateRead(cmd,{definition:'Equipment custody',revision:1,node:'list/'+q.filter},'audit.custody_viewed',found.rows.filter(r=>r.holder_id),found.page);
+      return found;
+    });
+  }
+  lookupOne(who:Identity,role:LookupRole,kind:'person'|'place'|'thing',id:string){
+    return this.command(who,role,async cmd=>{
+      if(kind==='place')return readPlace(cmd,role,id);
+      const card=kind==='person'?await readPerson(cmd,role,id):await readThing(cmd,role,id);
+      await recordPrivateRead(cmd,{definition:'Equipment custody',revision:1,node:id},'audit.custody_viewed','turns' in card?card.turns:card.things);
+      return card;
+    });
+  }
+  guides(who:Identity){
+    return this.command(who,'provider',async cmd=>library(cmd,(await eligibleServices(cmd.db,who)).rows.map(s=>s.definition)));
   }
 
   async teamQueue(who:Identity){
@@ -3178,7 +3210,11 @@ export class Kernel {
         provider:`SELECT 'Assigned task' AS kind,coalesce(r.subject,r.definition) AS title,r.run::text AS target,concat_ws(' ',r.run,r.subject,r.definition,t.instructions) AS keywords
           FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL
           UNION ALL SELECT 'Team task',concat_ws(' / ',q.definition,q.team,left(q.run::text,8)),q.run::text,concat_ws(' ',q.definition,q.team,q.run)
-          FROM (${unclaimedWork}) q`,
+          FROM (${unclaimedWork}) q
+          UNION ALL SELECT 'Person',p.name,p.actor,p.name FROM kernel.people p WHERE p.tenant=$1
+            AND EXISTS(SELECT FROM kernel.memberships ms WHERE (ms.tenant,ms.actor)=(p.tenant,p.actor) AND ms.role<>'worker')
+          UNION ALL SELECT CASE d.kind WHEN 'asset' THEN 'Equipment' ELSE 'Location' END,d.title,d.id::text,d.reference||' '||d.title
+            FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind IN ('asset','place') AND NOT d.archived AND (d.custodian IS NULL OR d.custodian=$2)`,
         manager:`SELECT 'Assignment' AS kind,coalesce(r.subject,r.definition) AS title,r.run::text AS target,concat_ws(' ',r.run,r.subject,r.definition) AS keywords
           FROM kernel.runs r JOIN kernel.tasks t ON (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node)
           WHERE r.tenant=$1 AND r.state='waiting' AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND $2::text IS NOT NULL`,
@@ -3192,6 +3228,12 @@ export class Kernel {
       const order=role==='initiator'
         ? `(kind='My request'),kind,title,submitted DESC,target`
         : 'kind,title,target';
+      // A worker searches five kinds of things. Each kind keeps some room in the result.
+      if(role==='provider')return (await db.query(`SELECT kind,title,target,code FROM (
+          SELECT s.*,lower(title)=lower($3) AS exact,(SELECT d.reference FROM kernel.directory_records d WHERE d.tenant=$1 AND s.kind IN ('Equipment','Location') AND d.id::text=s.target) AS code,
+            row_number() OVER(PARTITION BY kind ORDER BY (lower(title)=lower($3)) DESC,title,target) AS pos
+          FROM (SELECT DISTINCT * FROM (${sources.provider}) a WHERE strpos(lower(keywords),lower($3))>0) s) ranked
+        WHERE pos<=5 ORDER BY exact DESC,kind,pos`,[who.tenant,who.actor,term])).rows;
       return (await db.query(`SELECT kind,title,target FROM (SELECT DISTINCT kind,title,target,lower(title)=lower($3) AS exact`+
         (role==='initiator'?',submitted':'')+` FROM (`+sources[role]+`) s
         WHERE strpos(lower(keywords),lower($3))>0) matches ORDER BY exact DESC,`+order+' LIMIT 12',[who.tenant,who.actor,term])).rows;

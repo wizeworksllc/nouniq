@@ -1,0 +1,77 @@
+import {Button,ChatBubble,Tabs,TabsList,TabsPanel,TabsTab,Textarea} from '@wizeworks/silicaui-react';
+import {Lock} from 'lucide-react';
+import {useState,type ReactNode} from 'react';
+import {api,Feedback,useAction,useResource,type Task} from './common.tsx';
+import {exact,Face} from './parts.tsx';
+import {Moved,Pages,useMessages} from './request-updates.tsx';
+
+type Entry={seq:string;event:string;occurred_at:string;author:string;body:string|null;previous_owner:string|null;new_owner:string|null;reason:string|null};
+type Line={id:string;at:string;name:string;face?:string|null;text?:string;body?:ReactNode;team?:boolean};
+
+// What happened between the people who do the work. The person who asked never sees these lines.
+function handed(e:Entry):Line{
+  const line={id:'h'+e.seq,at:e.occurred_at,name:e.author,face:e.author,team:true};
+  switch(e.event){
+    case 'task.note_added':return {...line,body:e.body};
+    case 'task.reassigned':return {...line,text:'gave this to '+(e.new_owner??'somebody'),body:e.reason};
+    case 'task.team_changed':return {...line,text:'sent this to '+(e.new_owner??'another team'),body:e.body??e.reason};
+    case 'task.claimed':return {...line,text:'took this'};
+    case 'task.released':return {...line,text:'gave this back to the team'};
+    default:return {...line,name:'NounIQ',face:null,text:'has facts from the monitor',body:e.body&&<a href={e.body} target="_blank" rel="noopener noreferrer">See what the monitor saw</a>};
+  }
+}
+function Said({line:l}:{line:Line}){
+  const head=<span className="flex flex-wrap items-baseline gap-x-2 text-sm"><strong className="font-semibold">{l.name}</strong>{l.text&&<span>{l.text}</span>}<time dateTime={l.at} title={new Date(l.at).toLocaleString()}>{exact(l.at)}</time>
+    {l.team&&<span className="inline-flex items-center gap-1 self-center font-semibold text-note-content"><Lock size={14} aria-hidden="true"/>Team only</span>}</span>;
+  return <li className="flex gap-3"><Face name={l.face} size="sm"/><ChatBubble color={l.team?'note':'shell'} className="min-w-0 max-w-none flex-1 rounded-tl-sm text-base-content">{head}{l.body&&<div className="whitespace-pre-wrap wrap-anywhere">{l.body}</div>}</ChatBubble></li>;
+}
+type BoxProps={label:string;hint:string;value:string;write:(v:string)=>void;send:()=>void;ready:boolean;busy:boolean;max:number;children?:ReactNode;action?:string};
+function Box({label,hint,value,write,send,ready,busy,max,children,action='Send'}:BoxProps){
+  return <form className="m-0 flex flex-col gap-2" onSubmit={e=>{e.preventDefault();send();}}>
+    <Textarea aria-label={label} placeholder={label} rows={2} maxLength={max} disabled={busy} value={value} onChange={e=>write(e.target.value)} className="bare w-full border-0 bg-transparent px-3"/>
+    {children&&<div className="px-3">{children}</div>}
+    <div className="flex items-center justify-between gap-3 pl-3"><span className="text-sm text-muted">{hint}</span><Button type="submit" variant="outline" disabled={!ready||busy}>{action}</Button></div></form>;
+}
+
+// Each tab keeps its own words, so a note for the team can never go to the person who asked.
+export function TaskTalk({base,task:t,who,me,reload}:{base:string;task:Task;who:string;me:string;reload:()=>Promise<void>}){
+  const open=!t.reconciliation,asking=open&&!t.clarifications.some(c=>c.answer===null&&!c.withdrawn_at);
+  const [tab,setTab]=useState(open?'reply':'note'),now=tab==='ask'&&!asking?'reply':tab;
+  const mail=useMessages(base,t.run,'provider'),journal=useResource<Entry[]>(base+'handoff/provider/'+t.run,15000);
+  const note=useDraft(t.assignment_revision),ask=useDraft(t.assignment_revision);
+  const sendNote=()=>void note.action.act(async()=>{
+    await api(base+'handoff/note',{role:'provider',run:t.run,node:t.node,revision:note.revision,id:note.id,body:note.body});
+    note.clear();await journal.reload();return 'Saved for the team.';
+  });
+  const sendAsk=()=>void ask.action.act(async()=>{
+    await api(base+'ask',{run:t.run,node:t.node,id:ask.id,question:ask.body,confirmation:false,revision:ask.revision});
+    ask.clear();setTab('reply');await reload();return 'Sent. The job waits for the answer.';
+  });
+  const lines:Line[]=[...(mail.data?.rows??[]).map(m=>({id:m.id,at:m.sent_at,name:m.mine?'You':m.name||who,face:m.mine?me:m.name,body:m.body})),...(journal.data??[]).map(handed)];
+  for(const c of t.clarifications){
+    const asked=c.asked_at??t.queued_at;
+    lines.push({id:c.id,at:asked,name:'You',face:me,text:c.withdrawn_at?'asked, but do not need the answer now':c.confirmation?'asked if it works':'asked',body:c.question});
+    if(c.answer!==null)lines.push({id:c.id+'/a',at:c.answered_at??asked,name:t.requester??who,face:t.requester,text:c.verdict==='confirmed'?'said it works':c.verdict==='needs_work'?'said something is wrong':'answered',body:c.answer});
+  }
+  lines.sort((a,b)=>b.at.localeCompare(a.at));
+  const said=[mail.draft?'':mail.action.message,note.action.message,ask.action.message].find(Boolean)??'';
+  return <section className="m-0 flex flex-col gap-4" aria-label="Messages and notes">
+    <div className="rounded-2xl border border-line bg-base-100 p-2 pt-0 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">
+      <Tabs value={now} onValueChange={v=>setTab(String(v))}><TabsList aria-label="What do you write?">
+        {open&&<TabsTab value="reply">Reply<span className="max-md:hidden"> to {who}</span></TabsTab>}{asking&&<TabsTab value="ask">Ask and wait</TabsTab>}
+        <TabsTab value="note"><span className="inline-flex items-center gap-2"><Lock size={16} aria-hidden="true"/>Team note</span></TabsTab></TabsList>
+        <TabsPanel value={now} className="pt-1">{now==='reply'?mail.target||mail.draft?<Box label={'Write to '+who} hint={who+' sees this'} max={1000} value={mail.draft?.body??''} write={mail.write} send={mail.send} ready={mail.ready} busy={mail.action.busy}>{mail.changed&&<Moved m={mail}/>}</Box>:
+            <p className="m-0 p-3 text-muted">You cannot write to {who} here.</p>:
+          now==='ask'?<Box label={'What must '+who+' tell you?'} hint="The job waits for the answer" max={500} value={ask.body} write={ask.write} send={sendAsk} ready={ask.ready} busy={ask.action.busy} action="Ask">{ask.moved}</Box>:
+          <Box label="Write a note for your team" hint={who+' does not see this'} max={1000} value={note.body} write={note.write} send={sendNote} ready={note.ready} busy={note.action.busy} action="Save the note">{note.moved}</Box>}</TabsPanel></Tabs></div>
+    <span role="status" className="sr-only">{said}</span><Feedback error={mail.action.error||note.action.error||ask.action.error||mail.list.error||journal.error}/>
+    {lines.length>0&&<ol className="m-0 flex list-none flex-col gap-4 p-0" aria-label="What happened">{lines.map(l=><Said key={l.id} line={l}/>)}</ol>}<Pages m={mail}/></section>;
+}
+// A draft remembers for which turn it was written. When the job moves, the person must look again before it goes out.
+function useDraft(current:number){
+  const [body,setBody]=useState(''),[id,setId]=useState(()=>crypto.randomUUID()),[revision,setRevision]=useState(current),action=useAction();
+  const changed=!!body&&revision!==current;
+  const write=(text:string)=>{if(!body)setRevision(current);setBody(text);setId(crypto.randomUUID());};
+  return {body,id,revision,action,write,clear:()=>write(''),ready:!!body.trim()&&!changed,
+    moved:changed&&<p role="alert" className="m-0">This job changed while you wrote. Read it again. <Button type="button" variant="link" onClick={()=>setRevision(current)}>Keep my words</Button></p>};
+}

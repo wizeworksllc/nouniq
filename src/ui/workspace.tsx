@@ -13,8 +13,12 @@ import {
   type Workspace,
 } from './common.tsx';
 import {Requests} from './ask.tsx';
-import { Provider, Operations } from './work.tsx';
-import {Dock,Finder,homeView,lastJob,rememberJob,SideNav,TopBar,useCounts,type Destination,type Frame} from './frame.tsx';
+import {Operations} from './work.tsx';
+import {Guides} from './guides.tsx';
+import {People,Places,Things} from './lookup.tsx';
+import {MyWork} from './my-work.tsx';
+import {TeamQueue} from './team-queue.tsx';
+import {currentEntry,Dock,Finder,lastJob,rememberJob,SideNav,TopBar,useCounts,type Destination,type Frame} from './frame.tsx';
 import {NewsPage} from './news.tsx';
 import {YouPage} from './you.tsx';
 import { Studio } from './studio.tsx';
@@ -192,7 +196,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
                   openService={w.roles.includes('initiator')?(q=>navigate({role:'initiator',view:'Services',query:q})):undefined}
                   openQueue={w.roles.includes('provider')?(run=>navigate({role:'provider',view:'',query:run})):undefined}/>
               ) : role === 'provider' ? (
-                <Provider changeView={setView} base={base} assignedFirst={view===''} initialSelection={view==='Team queue'?'':query} teamRun={view==='Team queue'?query:undefined} />
+                <Work base={base} view={view} query={query} name={user.name} w={w} go={navigate}/>
               ) : role === 'manager' ? (
                 <Operations base={base} showReport={view==='Reports'} selection={view==='Withdrawal review'?'':query} withdrawalRun={view==='Withdrawal review'?query:undefined}/>
               ) : (
@@ -205,11 +209,19 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     </>
   );
 }
+// One page for each line of the menu. An address without a page opens My work.
+const lookups={People,Places,Things};
+function Work({base,view,query,name,w,go}:{base:string;view:string;query:string;name:string;w:Workspace;go:Frame['go']}){
+  if(view==='Team queue')return <TeamQueue base={base} target={query} go={go}/>;
+  if(view==='Guides')return <Guides base={base} initial={query} canWrite={w.roles.includes('manager')}/>;
+  const Look=lookups[view as keyof typeof lookups];
+  return Look?<Look base={base} role="provider" initial={query} go={go} canAsk={w.roles.includes('initiator')}/>:<MyWork base={base} initial={query} me={name} go={go}/>;
+}
 // People who ask get a bar at the top. People who do the work get a menu at the side.
 function Chrome({f,children}:{f?:Frame;children:ReactNode}){
   // Ask and one request draw their own bands from edge to edge. Every other page gets the page margins here.
-  const asks=f?.role==='initiator',own=asks&&!['Setup','Inbox','You'].includes(f.view);
-  const main=<main id="content" tabIndex={-1} className={'layout w-full min-w-0 flex-1 outline-none '+(own?'flex flex-col':asks||!f?'flex flex-col px-page pt-5 pb-28 md:pt-7 md:pb-16':'px-page pt-6 pb-28 md:px-[clamp(1rem,4vw,3.5rem)] md:pt-10 md:pb-12')}>{children}</main>;
+  const asks=f?.role==='initiator',own=asks&&!['Setup','Inbox','You'].includes(f.view),desk=f?.role==='provider'&&currentEntry(f.role,f.view)?.view==='';
+  const main=<main id="content" tabIndex={-1} className={'layout w-full min-w-0 flex-1 outline-none '+(own?'flex flex-col':desk?'':asks||!f?'flex flex-col px-page pt-5 pb-28 md:pt-7 md:pb-16':'px-page pt-6 pb-28 md:px-[clamp(1rem,4vw,3.5rem)] md:pt-10 md:pb-12')}>{children}</main>;
   return f?<Framed f={f}>{main}</Framed>:main;
 }
 function Framed({f,children}:{f:Frame;children:ReactNode}){
