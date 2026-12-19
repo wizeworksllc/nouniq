@@ -12,7 +12,8 @@ import {
   type Role,
   type Workspace,
 } from './common.tsx';
-import { Requests, Provider, Operations } from './work.tsx';
+import {Requests} from './ask.tsx';
+import { Provider, Operations } from './work.tsx';
 import {Dock,Finder,homeView,lastJob,rememberJob,SideNav,TopBar,useCounts,type Destination,type Frame} from './frame.tsx';
 import {NewsPage} from './news.tsx';
 import {YouPage} from './you.tsx';
@@ -195,7 +196,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
               ) : role === 'manager' ? (
                 <Operations base={base} showReport={view==='Reports'} selection={view==='Withdrawal review'?'':query} withdrawalRun={view==='Withdrawal review'?query:undefined}/>
               ) : (
-                <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Administration',query:'Directory'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} tenant={w.tenant} name={user.name} initialSearch={query} section={view} onDirty={setDirty} />
+                <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Administration',query:'Directory'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} tenant={w.tenant} initialSearch={query} section={view} onDirty={setDirty} />
               )}
               </DisplayProvider>
             </div>

@@ -193,5 +193,5 @@ export function Empty({ children }: { children: React.ReactNode }) {
 }
 
 export function RequestReference({run}:{run:string}) {
-  return <Collapse ghost className="request-reference"><CollapseTitle>Request ID · {run.slice(0,8)}</CollapseTitle><CollapseContent><code>{run}</code></CollapseContent></Collapse>;
+  return <Collapse ghost className="request-reference"><CollapseTitle>Number {run.slice(0,8)}</CollapseTitle><CollapseContent><code>{run}</code></CollapseContent></Collapse>;
 }

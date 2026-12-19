@@ -70,7 +70,7 @@
 h1, h2, h3, strong { font-weight: 700; }
 a { color: var(--color-primary); text-decoration: underline; }
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
-.alert { margin-block: 1rem; }
+@layer base { .alert { margin-block: 1rem; } }
 
 @media(max-width:46.25rem){ :root { --panel-padding: var(--space-4); --page-gap: var(--space-4); } }
 
@@ -85,9 +85,11 @@ a { color: var(--color-primary); text-decoration: underline; }
 .shape-place { background: #0f766e; border-radius: 46% 14% 46% 10%; }
 .shape-thing { background: #c8890f; border-radius: 46% 12% 16% 46%; }
 .shape-process { background: #5b2d56; border-radius: 16%; }
-[data-theme="dark"] .shape-person { background: #5a6b7a; }
+[data-theme="dark"] .shape-person, [data-theme="dark"] .step-now::before { background: #5a6b7a; }
 [data-theme="dark"] .shape-process { background: #7d4a77; }
-.step-now::before { border-radius: 50% 50% 16% 16%; outline: 3px solid var(--color-warning); outline-offset: 2px; }
+.step-now::before { background: #2e3a46; color: #fff; border-radius: 50% 50% 16% 16%; outline: 3px solid var(--color-warning); outline-offset: 2px; }
+.step-now::after { background-color: var(--color-primary); }
+.steps { padding-top: .375rem; }
 .step > span { padding-inline: .25rem; }
 
 /* Our boards do not use capital-letter labels. */

@@ -36,7 +36,7 @@
 .workspace-body main { overflow:visible; width: 100%; max-width: 101rem; padding: var(--page-gap) var(--gutter); }
 .context { font-size: .72rem; font-weight: 750; text-transform: uppercase; letter-spacing: .135em; color: var(--color-primary); }
 .page-heading { margin: var(--space-1) 0 var(--page-gap); }
-.page-heading h1, main h1 { font-size: 2.125rem; margin: var(--space-1) 0 var(--space-2); letter-spacing: -.04em; }
+.page-heading h1 { font-size: 2.125rem; margin: var(--space-1) 0 var(--space-2); letter-spacing: -.04em; }
 .page-heading p { color: var(--color-muted); font-size: .9375rem; }
 .panel-title,.period { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .panel-title h2 { line-height: 1.25; }
@@ -316,7 +316,7 @@
 .home-shortcuts button:hover,.home-record:hover {background:var(--color-base-200);}
 .admin-links {display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem;}
 :where([data-theme="light"]) {
-  .layout {--home-bg:#f9f6f0;--panel:#fffcf8;--edge:#dedbd6;--color-base-content:#16212b;}
+  .layout {--home-bg:#f9f6f0;}
   .home-hero,.home-grid h2 {color:#101b24;}
   .home-hero::before {mix-blend-mode:multiply;}
 }
@@ -406,7 +406,7 @@
 .collection-create label {margin:0;min-width:0;font-size:.8125rem;color:var(--color-muted);}
 .collection-create .select {color:var(--color-base-content);max-width:17rem;}
 .collection-create .btn,.collection-create .select,.collection-controls .select,.collection-search .input,.page-heading>.btn {height:var(--control-height);}
-.collection {background:var(--panel);border:1px solid var(--edge);border-radius:var(--surface-radius);min-width:0;}
+.collection {background:var(--panel);border:1px solid var(--edge);border-radius:var(--radius-box);min-width:0;}
 main > div > .collection, .request-main > .collection {margin:0;}
 .collection-bar {justify-content:space-between;padding:var(--space-4) var(--panel-padding);}
 .collection-title h2,.loan-panel h3 {font-size:1.125rem;letter-spacing:-.02em;line-height:1.35;margin:0;}
@@ -416,7 +416,7 @@ main > div > .collection, .request-main > .collection {margin:0;}
 .collection-search .input,.collection-select,.collection-create .select {font-weight:450;font-size:.875rem;}
 .collection-wrap {border-radius:0 0 var(--surface-radius) var(--surface-radius);}
 .collection .table {--table-pad-x:var(--panel-padding);--table-pad-y:var(--space-3);font-size:.875rem;overflow-wrap:anywhere;}
-.collection thead {background:color-mix(in oklab,var(--color-base-content) 5%,var(--panel));}
+.collection thead {background:none;}
 .collection thead th {font-weight:600;font-size:.8125rem;color:var(--color-muted);padding-block:var(--space-2);border-top:1px solid var(--edge);}
 .collection tbody tr {border-color:color-mix(in oklab,var(--edge) 78%,transparent);}
 .collection-name h3 {font-size:.9375rem;font-weight:650;letter-spacing:-.01em;line-height:1.4;margin:0;}

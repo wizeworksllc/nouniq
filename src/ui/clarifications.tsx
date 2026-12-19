@@ -1,4 +1,5 @@
 import { Button, Textarea } from '@wizeworks/silicaui-react';
+import {CircleCheck,Wrench} from 'lucide-react';
 import { useState } from 'react';
 import { api, time, useAction } from './common.tsx';
 
@@ -10,7 +11,7 @@ export const pendingQuestion=(entry:Clarification)=>entry.answer===null&&!entry.
 
 export function Conversation({entries,reply,provider,closed}:{entries:Clarification[];reply?:Context;provider?:FollowContext;closed?:boolean}) {
   if (!entries.length) return null;
-  return <section className="conversation"><h4>Follow-up questions</h4>{entries.map(c=>
+  return <section className="conversation"><h4>{reply?'A question for you':'Questions and answers'}</h4>{entries.map(c=>
     <div key={c.id}>
       {c.asked_at&&<small>{time(c.asked_at)}</small>}
       {c.confirmation&&<small>{c.verdict==='confirmed'?'Resolution confirmed':c.verdict==='needs_work'?'More work requested':closed?'Resolution unanswered':'Resolution awaiting confirmation'}</small>}
@@ -51,23 +52,24 @@ function FollowQuestion({entry,context}:{entry:Clarification;context:FollowConte
 }
 
 function ReplyForm({context,entry}:{context:Context;entry:Clarification}) {
-  const [answer,setAnswer] = useState('');
+  const [answer,setAnswer] = useState(''),[wrong,setWrong]=useState(false);
   const action = useAction();
   if(entry.confirmation){
     const decide=(verdict:'confirmed'|'needs_work')=>action.act(async()=>{
-      await api(context.base+'reply',{run:context.run,node:entry.node,id:entry.id,verdict,answer:answer.trim()||'The resolution worked.'});
+      await api(context.base+'reply',{run:context.run,node:entry.node,id:entry.id,verdict,answer:answer.trim()||'It works.'});
       await context.reload();
     });
-    return <div><label>Resolution feedback<Textarea value={answer} maxLength={1000} placeholder="Describe anything that still needs work" onChange={e=>setAnswer(e.target.value)}/></label>
-      <div className="buttons"><Button disabled={action.busy} onClick={()=>void decide('confirmed')}>Confirm resolution</Button>
-        <Button variant="outline" disabled={action.busy||!answer.trim()} onClick={()=>void decide('needs_work')}>Still needs work</Button></div>{action.notice}</div>;
+    return <div className="flex flex-col gap-3">{wrong&&<label>What is wrong?<Textarea autoFocus value={answer} maxLength={1000} onChange={e=>setAnswer(e.target.value)}/></label>}
+      <div className="flex flex-wrap gap-2">{!wrong&&<Button color="primary" disabled={action.busy} onClick={()=>void decide('confirmed')}><CircleCheck size={18}/>Yes, it works</Button>}
+        <Button color={wrong?'primary':undefined} variant={wrong?'solid':'outline'} disabled={action.busy||wrong&&!answer.trim()} onClick={()=>{if(wrong)void decide('needs_work');else setWrong(true);}}><Wrench size={18}/>{wrong?'Send it back':'No, something is wrong'}</Button>
+        {wrong&&<Button variant="ghost" disabled={action.busy} onClick={()=>setWrong(false)}>Go back</Button>}</div>{action.notice}</div>;
   }
   return <form onSubmit={e=>{ e.preventDefault(); void action.act(async()=>{
     await api(context.base+'reply',{run:context.run,node:entry.node,id:entry.id,answer});
     await context.reload();
   }); }}>
-    <label>Your reply<Textarea maxLength={1000} required value={answer} onChange={e=>setAnswer(e.target.value)}/></label>
-    <Button color="primary" type="submit" disabled={action.busy || !answer.trim()}>Send reply</Button>{action.notice}
+    <label>Your answer<Textarea maxLength={1000} required value={answer} onChange={e=>setAnswer(e.target.value)}/></label>
+    <Button color="primary" type="submit" disabled={action.busy || !answer.trim()}>Send</Button>{action.notice}
   </form>;
 }
 

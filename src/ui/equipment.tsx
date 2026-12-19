@@ -1,5 +1,6 @@
-import { Alert,Button, NativeSelect,Input,Badge,Collapse,CollapseTitle,CollapseContent } from '@wizeworks/silicaui-react';
-import {Package} from 'lucide-react';
+import { Button, NativeSelect,Input,Badge,Collapse,CollapseTitle,CollapseContent } from '@wizeworks/silicaui-react';
+import {CalendarClock,Package} from 'lucide-react';
+import {Strip,when} from './parts.tsx';
 import {Collection} from './collection.tsx';
 import type {TermAction} from '../equipment.ts';
 import {useState} from 'react';
@@ -27,28 +28,28 @@ export function EquipmentWork({base,run,node,reloadTask}:{base:string;run:string
 
 function RequestReturn({base,loan,open,openRequest}:{base:string;loan:string;open:string|null;openRequest:(run:string)=>void}){
   const [id]=useState(()=>crypto.randomUUID()),action=useAction();
-  if(open)return <Button variant="link" onClick={()=>openRequest(open)}>View return request</Button>;
+  if(open)return <Button variant="link" onClick={()=>openRequest(open)}>See the return</Button>;
   return <><Button variant="outline" disabled={action.busy} onClick={()=>void action.act(async()=>{
     const result=await api<{run:string}>(base+'equipment/return-request',{loan,id});openRequest(result.run);
-  })}>Submit return request</Button>{action.notice}</>;
+  })}>Give it back</Button>{action.notice}</>;
 }
 export function EquipmentHistory({base,asset,openRequest}:{base:string;asset?:string;openRequest?:(run:string)=>void}){
   const [page,setPage]=useState(0),[returned,view]=useState(false);
   const list=useResource<Loan[]>(
     base+(asset?'equipment/history?asset='+asset+'&':'equipment/mine?returned='+returned+'&')+'page='+page,true);
-  return <section aria-label={asset?'Equipment loan history':'Equipment issued to me'}><h3>{asset?'Equipment loan history':'Equipment issued to me'}</h3>
-    {!asset&&<label>My equipment<NativeSelect value={returned?'returned':'active'} onChange={e=>{view(e.target.value==='returned');setPage(0);}}>
-      <option value="active">Currently issued</option><option value="returned">Past returns</option></NativeSelect></label>}
-    <Feedback error={list.error}/>{list.data?.length===0&&<p>{asset?'No equipment loans on this page.':returned?'No past returns on this page.':'No current equipment loans on this page.'}</p>}
-    {list.data?.map(r=><div key={r.loan}><p><strong>{r.reference} · {r.title}</strong>{asset?' · '+(r.borrower??'Workspace member'):''}<br/>
-      Issued {time(r.issued_at)} · {r.returned_at?'Returned '+time(r.returned_at):'On loan'}</p>
+  return <section aria-label={asset?'Equipment loan history':'Equipment issued to me'}><h3>{asset?'Equipment loan history':returned?'What you gave back':'What you have'}</h3>
+    {!asset&&<label>Show<NativeSelect value={returned?'returned':'active'} onChange={e=>{view(e.target.value==='returned');setPage(0);}}>
+      <option value="active">What you have</option><option value="returned">What you gave back</option></NativeSelect></label>}
+    <Feedback error={list.error}/>{list.data?.length===0&&<p>{asset?'No equipment loans on this page.':returned?'You gave nothing back yet.':'You have nothing on loan.'}</p>}
+    {list.data?.map(r=><div key={r.loan}><p><strong>{r.title}</strong>{asset?' · '+(r.borrower??'Workspace member'):''}<br/>
+      {r.reference}. {asset?'Given':'Yours since'} {when(r.issued_at)}{r.returned_at?'. Given back '+when(r.returned_at):''}</p>
       <Dates row={r}/>
       {openRequest&&r.revision>0&&<ExtensionHistory key={r.loan+r.revision} row={r} base={base}/>}
       {openRequest&&r.returned_at&&<div className="buttons">
-        <Button variant="outline" onClick={()=>receipt(r)}>Download return receipt</Button>
-        <Button variant="link" onClick={()=>openRequest(r.issue_run!)}>View original request</Button></div>}
+        <Button variant="outline" onClick={()=>receipt(r)}>Download the receipt</Button>
+        <Button variant="link" onClick={()=>openRequest(r.issue_run!)}>See the request</Button></div>}
       {openRequest&&!r.returned_at&&!r.open_return&&r.due&&<LoanActions row={r} base={base} reload={list.reload} key={r.revision}/>}
-      {openRequest&&r.requested&&<small>Submitting a return withdraws the pending extension.</small>}
+      {openRequest&&r.requested&&<small>If you give it back, we drop your question for more time.</small>}
       {openRequest&&!r.returned_at&&<RequestReturn base={base} loan={r.loan} open={r.open_return??null} openRequest={openRequest}/>}</div>)}
     {(page>0||list.data?.length===50)&&<nav aria-label="Equipment history pages"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>
       <Button disabled={list.data?.length!==50} onClick={()=>setPage(page+1)}>Next</Button></nav>}</section>;
@@ -60,8 +61,8 @@ type Loan={loan:string;initial_due?:string|null;issue_run?:string;open_return?:s
 function Dates({row:r}:{row:Loan}){
   if(!r.due)return <small>No due date</small>;
   const late=!r.returned_at&&r.due<r.today;
-  return <div><Badge color={late?'warning':'neutral'} variant="soft">{late?'Overdue since':'Due'} {r.due}</Badge>
-    {!r.returned_at&&(r.requested?<p>Extension requested through {r.requested}</p>:
+  return <div><Badge color={late?'warning':'neutral'} variant="soft">{late?'Late since':'Back by'} {when(r.due+'T12:00:00')}</Badge>
+    {!r.returned_at&&(r.requested?<p>You asked to keep it until {when(r.requested+'T12:00:00')}</p>:
       r.last_action==='approve'?<p>Extension approved</p>:r.last_action==='decline'?<p>Extension declined</p>:null)}</div>;
 }
 
@@ -80,16 +81,16 @@ function LoanActions({base,row,reload,manager=false,notify}:{notify?:(message:st
     {manager?<><Button color="primary" disabled={a.busy||row.requested<row.today} onClick={()=>send('approve')}>Approve extension</Button>
       <Button variant="outline" disabled={a.busy} onClick={()=>send('decline')}>Decline extension</Button>
       {row.requested<row.today&&<small>The requested date has passed.</small>}</>:
-      <Button variant="outline" disabled={a.busy} onClick={()=>send('withdraw')}>Withdraw extension</Button>}
+      <Button variant="outline" disabled={a.busy} onClick={()=>send('withdraw')}>Do not ask for more time</Button>}
     {a.notice}</div>;
   if(manager&&row.due)return <small>On loan</small>;
-  const label=manager?'Set return date':'Request extension';
+  const label=manager?'Set return date':'Keep it longer';
   if(row.due==='9999-12-31')return <small>Latest supported return date</small>;
   const min=row.due&&row.due>=row.today?new Date(Date.parse(row.due)+86400000).toISOString().slice(0,10):row.today;
   return <Collapse ghost><CollapseTitle>{label}</CollapseTitle><CollapseContent>
     <form onSubmit={e=>{e.preventDefault();send(manager?'schedule':'extend');}}>
-      <label>{manager?'Return date (UTC)':'New return date (UTC)'}<Input type="date" required min={min} max="9999-12-31" value={day} onChange={e=>pick(e.target.value)}/></label>
-      <Button type="submit" disabled={!day||day<min||a.busy} color="primary">{manager?'Save return date':'Submit extension'}</Button>
+      <label>{manager?'Return date (UTC)':'Keep it until (UTC)'}<Input type="date" required min={min} max="9999-12-31" value={day} onChange={e=>pick(e.target.value)}/></label>
+      <Button type="submit" disabled={!day||day<min||a.busy} color="primary">{manager?'Save return date':'Ask for more time'}</Button>
       {a.notice}
     </form>
   </CollapseContent></Collapse>;
@@ -100,10 +101,9 @@ type Reminders={overdue:number;soon:number;pending:number};
 export function BorrowerReminders({base,show}:{base:string;show:()=>void}){
   const {data}=useResource<Reminders>(base+'equipment/my-reminders',60000);
   if(!data||!data.overdue&&!data.soon)return null;
-  return <Alert color={data.overdue?'warning':'info'} variant="soft">
-    <div><strong>Equipment returns</strong><p>{data.overdue} overdue · {data.soon} due in the next seven days</p></div>
-    <Button variant="outline" onClick={show}>Review my equipment</Button>
-  </Alert>;
+  const things=(n:number)=>n===1?'One thing':n+' things';
+  return <Strip icon={CalendarClock} actions={<Button variant="outline" onClick={show}>See your things</Button>}><p className="m-0">{data.overdue>0&&<><strong>{things(data.overdue)} {data.overdue===1?'is':'are'} late.</strong> Give {data.overdue===1?'it':'them'} back, or ask for more time. </>}
+    {data.soon>0&&<>{things(data.soon)} must come back in the next 7 days.</>}</p></Strip>;
 }
 
 export function LoanReview({base}:{base:string}){

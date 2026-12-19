@@ -28,7 +28,7 @@ type FileProps={base:string;run:string;role:'initiator'|'provider'|'manager';clo
 export function Attachments(props:FileProps) {
   const [expanded,setExpanded]=useState(false);
   return <section className="files"><Button color="primary" variant="link" aria-expanded={expanded}
-    onClick={()=>setExpanded(!expanded)}>{expanded?'Hide attachments':'Attachments'}</Button>
+    onClick={()=>setExpanded(!expanded)}>{expanded?'Hide files':'Files'}</Button>
     {expanded && <FileList {...props}/>}</section>;
 }
 function FileList({base,run,role,closed}:FileProps) {

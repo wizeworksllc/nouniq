@@ -8,14 +8,14 @@ export type Withdrawal={unanswered?:string;recovery?:boolean;id:string;reason:st
 export function WithdrawRequest({base,run,current,closed,reload}:{base:string;run:string;current:Withdrawal|null;closed:boolean;reload:()=>Promise<void>}){
   const [reason,setReason]=useState(''),[key,setKey]=useState(()=>crypto.randomUUID());
   const a=useAction();
-  return <section>{current && <p><strong>{current.unanswered?({pending:'Waiting for a reply or manager decision',accepted:'Closed without a reply',declined:'Request remains open',superseded:'No further review needed'} as Record<string,string>)[current.state]:current.recovery?({pending:'Manager reviewing failed fulfillment',accepted:'Fulfillment failed',declined:'Recovery continuing',superseded:'Request closed before recovery review'} as Record<string,string>)[current.state]:({pending:'Withdrawal under review',accepted:'Withdrawal approved',declined:'Withdrawal declined',superseded:'Request closed before withdrawal review'} as Record<string,string>)[current.state]}</strong>
+  return <section>{current && <p><strong>{current.unanswered?({pending:'Waiting for a reply or manager decision',accepted:'Closed without a reply',declined:'Request remains open',superseded:'No further review needed'} as Record<string,string>)[current.state]:current.recovery?({pending:'Manager reviewing failed fulfillment',accepted:'Fulfillment failed',declined:'Recovery continuing',superseded:'Request closed before recovery review'} as Record<string,string>)[current.state]:({pending:'A manager looks at your cancel request',accepted:'Cancelled',declined:'A manager kept this open',superseded:'It closed before a manager looked'} as Record<string,string>)[current.state]}</strong>
     {' · '+current.reason}{current.resolution && ' · '+current.resolution}</p>}
-    {!closed&&current?.state!=='pending' && <Collapse ghost><CollapseTitle>Request withdrawal</CollapseTitle><CollapseContent><form className="intake-form" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
+    {!closed&&current?.state!=='pending' && <Collapse ghost><CollapseTitle>Cancel this request</CollapseTitle><CollapseContent><form className="intake-form" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
       await api(base+'withdrawals/request',{id:key,run,reason});await reload();setKey(crypto.randomUUID());setReason('');
     });}}>
-      <p>A manager reviews work already performed. Fulfillment continues until the manager accepts the withdrawal.</p>
-      <label>Reason for withdrawal<Textarea required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-      <Button type="submit" variant="outline" disabled={a.busy||!reason.trim()}>Send withdrawal request</Button>
+      <p>A manager looks at the work that is already done. The work goes on until the manager says yes.</p>
+      <label>Why do you want to cancel?<Textarea required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <Button type="submit" variant="outline" disabled={a.busy||!reason.trim()}>Ask to cancel</Button>
     </form></CollapseContent></Collapse>}{a.notice}</section>;
 }
 

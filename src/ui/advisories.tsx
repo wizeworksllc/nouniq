@@ -95,13 +95,13 @@ function Reader({post:p,feed}:{post:Notice;feed:Feed}){
       return 'Saved.';
     });
   }
-  return <Collapse ghost><CollapseTitle><span><Badge>{names[p.kind]}</Badge> {p.phase!=='guide'&&p.phase+' / '}{p.title}{p.unread?' / New update':''}</span></CollapseTitle>
+  return <Collapse ghost><CollapseTitle><span className="inline-flex flex-wrap items-center gap-2">{p.title}{p.kind!=='guide'&&<Badge variant="soft" color={p.phase==='resolved'?'success':'warning'}>{({active:'Now',scheduled:'Planned',resolved:'Fixed',ended:'Over'} as Record<string,string>)[p.phase]??p.phase}</Badge>}{p.unread&&<Badge variant="soft" color="primary">New</Badge>}</span></CollapseTitle>
     <CollapseContent>{period(p)}<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{p.body}</p><small>Updated {time(p.created_at)}</small>
-      <p>Follow to see changes on Home.</p><div className="buttons">
-        <Button type="button" variant="outline" disabled={a.busy} onClick={()=>respond(!p.following,p.helpful)}>{p.following?'Unfollow':'Follow'}</Button>
-        {p.unread&&<Button type="button" variant="outline" disabled={a.busy} onClick={()=>respond(true,p.helpful)}>Mark read</Button>}
+      <div className="buttons">
+        <Button type="button" variant="outline" disabled={a.busy} onClick={()=>respond(!p.following,p.helpful)}>{p.following?'Stop telling me':'Tell me when it changes'}</Button>
+        {p.unread&&<Button type="button" variant="outline" disabled={a.busy} onClick={()=>respond(true,p.helpful)}>I have seen this</Button>}
         {[true,false].map(v=><Button key={String(v)} type="button" color="primary" variant={p.helpful===v?'solid':'outline'}
-          aria-pressed={p.helpful===v} disabled={a.busy} onClick={()=>respond(p.following,p.helpful===v?null:v)}>{v?'Helpful':'Not helpful'}</Button>)}
+          aria-pressed={p.helpful===v} disabled={a.busy} onClick={()=>respond(p.following,p.helpful===v?null:v)}>{v?'This helped':'This did not help'}</Button>)}
       </div>{a.notice}
     </CollapseContent></Collapse>;
 }

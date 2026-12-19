@@ -24,25 +24,25 @@ export function RecordList({base,kind,request,openRequest}:{base:string;kind:Kin
   const records=data?.filter(r=>r.kind===kind);
   const equipment=kind==='asset';
   return <>
-    <Collection title={equipment?'Equipment directory':'Available locations'} label={equipment?'Asset':'Place'}
-      column={equipment?'Availability':'Reference'} searchLabel={equipment?'Find an asset':'Find a place'} error={error}
-      filter={equipment?{name:'Asset availability',all:'All availability',options:['Available','On loan']}:undefined}
-      empty={equipment?'No equipment available to you.':'No locations available to you.'}
+    <Collection title={equipment?'Things you can ask about':'Places'} label={equipment?'Thing':'Place'}
+      column={equipment?'Can you get it?':'Number'} searchLabel={equipment?'Find a thing':'Find a place'} error={error}
+      filter={equipment?{name:'Can you get it?',all:'All things',options:['Free','Somebody has it']}:undefined}
+      empty={equipment?'There are no things to show.':'There are no places to show.'}
       rows={records?.map(r=>{
-        const status=r.on_loan?'On loan':'Available';
+        const status=r.on_loan?'Somebody has it':'Free';
         return {id:r.id,name:r.title,icon:equipment?Package:MapPin,terms:r.reference,groups:equipment?[status]:[],
           detail:equipment?r.reference:undefined,
           value:equipment?<Badge variant="soft" color={r.on_loan?'neutral':'success'}>{status}</Badge>:r.reference,
-          actions:<Button variant="outline" color="primary" aria-label={'Request help with '+r.title} onClick={()=>request(r.id)}>Request help</Button>};
+          actions:<Button variant="outline" color="primary" aria-label={'Get help with '+r.title} onClick={()=>request(r.id)}>Get help</Button>};
       })}/>
     {equipment&&<div className="data-panel loan-panel"><EquipmentHistory base={base} openRequest={openRequest}/></div>}
   </>;
 }
-export function RequestEntry({base,initial,startService,serviceNotice,loading,submitted,onDirty,openDraft,catalog,feed}:{
+export function RequestEntry({base,initial,startService,serviceNotice,loading,submitted,onDirty,openDraft,catalog,feed,words=''}:{words?:string;
   catalog:(CatalogEntry & {version:number;original:CatalogEntry})[];feed:Feed;openDraft:(id:string)=>void;base:string;initial:string;startService:(definition:string)=>void;serviceNotice:React.ReactNode;loading:boolean;submitted:(id:string)=>void;onDirty:(v:boolean)=>void}){
   const {data,error}=useResource<DirectoryRecord[]>(base+'records/initiator',10000);
   const [mode,setMode]=useState(initial?initial==='general'?'general':'record':''),[context,setContext]=useState(initial==='general'?'':initial);
-  const [subject,setSubject]=useState(''),[details,setDetails]=useState(''),[files,setFiles]=useState<PickedFile[]>([]);
+  const [subject,setSubject]=useState(words.slice(0,120)),[details,setDetails]=useState(words.length>120?words:''),[files,setFiles]=useState<PickedFile[]>([]);
   const action=useAction(),key=useRef(crypto.randomUUID());
   const targets=useRef(new Map<string,string>());
   const matches=subject.trim().length>=3?findServices(catalog,subject).slice(0,3):[];

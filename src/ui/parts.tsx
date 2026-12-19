@@ -72,7 +72,7 @@ export function Tag({tone='neutral',children}:{tone?:Tone;children:ReactNode}){
   return <Badge variant="soft" color={tone}>{children}</Badge>;
 }
 export function Strip({icon:Icon,tone='warning',children,actions,role='note',label}:{icon?:LucideIcon;tone?:'warning'|'primary'|'error';children:ReactNode;actions?:ReactNode;role?:string;label?:string}){
-  return <Alert variant="soft" color={tone} role={role} aria-label={label} className="m-0 flex-wrap">{Icon&&<Icon aria-hidden="true"/>}<AlertContent className="min-w-[min(100%,16rem)]">{children}</AlertContent>{actions&&<AlertActions>{actions}</AlertActions>}</Alert>;
+  return <Alert variant="soft" color={tone} role={role} aria-label={label} className="m-0 flex-wrap items-center text-base-content">{Icon&&<Icon aria-hidden="true"/>}<AlertContent className="min-w-[min(100%,16rem)]">{children}</AlertContent>{actions&&<AlertActions>{actions}</AlertActions>}</Alert>;
 }
 export function Pair({label,value,shape}:{label:ReactNode;value?:ReactNode;shape?:ReactNode}){
   return <div className="flex min-w-0 items-center gap-3.5">{shape}<div className="min-w-0 wrap-anywhere">{words(label,value)}</div></div>;
@@ -146,7 +146,7 @@ export function Path({steps,label='Who has it now'}:{steps:PathStep[];label?:str
     data-content={step.state==='now'?initials(step.who??step.team):marks[step.state]}><span className="wrap-anywhere">{words(stepWords(step),stepTime(step))}</span></Step>)}</Steps>;
 }
 export function MiniPath({steps}:{steps:PathStep[]}){
-  const at=steps.findIndex(s=>s.state==='now'||s.state==='stopped');
-  return <Tag tone={at<0?'primary':steps[at].state==='stopped'?'error':'neutral'}>{at<0?'Done':'Step '+(at+1)+' of '+steps.length}</Tag>;
+  const at=steps.findIndex(s=>s.state==='now'||s.state==='stopped'),step=steps[at];
+  return <span className="inline-flex items-center gap-2">{step?.state==='now'&&<Face name={step.who??step.team} size={28}/>}{at<0?'All steps done':'Step '+(at+1)+' of '+steps.length}</span>;
 }
 export const stepNow=(steps:PathStep[]|undefined)=>steps?.find(s=>s.state==='now'||s.state==='stopped');
