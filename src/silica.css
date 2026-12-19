@@ -1,16 +1,17 @@
 @import "tailwindcss" source(none);
 @source "./ui";
 @source "./account.html";
-:root[data-accent="plum"] { --color-primary: #5b2d56; }
-:root[data-accent="slate"] { --color-primary: #2e3a46; }
+[data-accent="teal"] { --color-primary: #0f766e; }
+[data-accent="plum"] { --color-primary: #5b2d56; }
+[data-accent="slate"] { --color-primary: #2e3a46; }
 /* The React package composes these classes from props at runtime. */
 @source inline("toggle-group toggle-group-item toggle-group-{sm,lg} toggle-group-{primary,neutral} fieldset fieldset-legend card-body card-actions");
-@source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-{primary,warning} progress-sm progress-bar btn-square");
+@source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-{primary,warning} progress-sm progress-bar btn-square btn-circle switch switch-thumb switch-{sm,primary}");
 @source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} tabs tabs-{list,list-scroll,scroller,tab,indicator,panel} scroll-strip alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm} select-sm btn-neutral");
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @plugin "@wizeworks/silicaui" {
-  colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line;
-  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette;
+  colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line, mist;
+  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette;
   prefersdark: false;
 }
 
@@ -46,6 +47,7 @@
   --color-sand-content: var(--color-base-content);
   --color-shell: #f1eee2;
   --color-shell-content: var(--color-base-content);
+  --color-mist: #e2e8ec;
   --color-note: #fbeccb;
   --color-note-content: #7a4e00;
   --color-calm: #ddeeea;
@@ -54,7 +56,7 @@
   --color-alarm-content: var(--color-error);
   --color-line: #8a949c;
 }
-:root {
+:root, [data-theme="light"] {
   color-scheme: light;
   --font-sans: Inter, system-ui, sans-serif;
   --color-base-content: #26313b;
@@ -88,7 +90,11 @@
   --input-border: #8a949c;
   --select-border: #8a949c;
   --textarea-border: #8a949c;
+  --checkbox-border: #8a949c;
+  --radio-border: #8a949c;
   --radius-box: 1.375rem;
+}
+:root {
   font: 100%/1.55 var(--font-sans);
   color: var(--color-base-content);
   background: var(--color-base-200);
@@ -105,11 +111,14 @@
     --input-border: #71808c;
     --select-border: #71808c;
     --textarea-border: #71808c;
+    --checkbox-border: #71808c;
+    --radio-border: #71808c;
     --color-secondary: #bc93b7;
     --color-warning: #edbf69;
     --color-error: #ffb3b5;
     --color-sand: #2b3743;
     --color-shell: #2b3743;
+    --color-mist: #3a4a58;
     --color-note: #4a3818;
     --color-note-content: #f2c979;
     --color-calm: #1e4643;
@@ -119,9 +128,9 @@
     --color-neutral-content: var(--color-base-100);
 }
 h1, h2, h3, strong { font-weight: 700; }
-a { color: var(--color-primary); text-decoration: underline; }
+@layer base { a { color: var(--color-primary); text-decoration: underline; } }
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
-@layer base { .alert { margin-block: 1rem; } }
+@layer base { .alert { margin-block: 1rem; } .fieldset-legend:not(.sr-only) { margin-bottom: .625rem; } }
 
 @media(max-width:46.25rem){ :root { --panel-padding: var(--space-4); --page-gap: var(--space-4); } }
 
@@ -130,6 +139,8 @@ a { color: var(--color-primary); text-decoration: underline; }
 
 /* A field inside a sentence is sand, not white. SilicaUI reads its fill and its line from these tokens. */
 .field-shell { --color-base-100: var(--color-sand); --select-border: transparent; --input-border: transparent; }
+/* Inside a sentence, a person or a team is blue-gray. */
+.field-who { --color-base-100: var(--color-mist); }
 
 /* The four noun shapes. SilicaUI has no part for these. */
 .shape { --s: 2.75rem; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--s); height: var(--s); color: #fff; font-size: calc(var(--s)*.34); font-weight: 600; line-height: 1; letter-spacing: 0; }

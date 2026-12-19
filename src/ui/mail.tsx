@@ -1,53 +1,40 @@
-import { Button, Collapse, CollapseContent, CollapseTitle, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
+import {Button,Input} from '@wizeworks/silicaui-react';
+import {Mail} from 'lucide-react';
 import {useState} from 'react';
-import { mailSubjects } from '../mail-events.ts';
-import { api, Empty, Feedback, time, useAction, useResource } from './common.tsx';
+import {mailSubjects} from '../mail-events.ts';
+import {api,Feedback,useAction,useResource} from './common.tsx';
+import type {Go} from './frame.tsx';
+import {changed} from './give.tsx';
+import {field,RowItem,Rows,Shape,Sheet,Tag,when,type Tone} from './parts.tsx';
+import {Pick} from './sentence-fields.tsx';
+import {row,SettingPage,Turns,wide} from './setting-page.tsx';
+
 type Notice={reports:{source:string;status:string;code:string;received_at:string}[];gateway:null|string;id:string;event:string;definition:string;recipient:string|null;state:string;attempts:number;problem:string|null;created_at:string};
-export function MailHistory({base}:{base:string}) {
-  const [filter,setFilter]=useState('all'),[page,setPage]=useState(0);
-  const {data,error,reload}=useResource<Notice[]>(base+'mail?'+new URLSearchParams({filter,page:String(page)}),true);
-  const action=useAction();
-  return <><MailReviews base={base}/><section><h2>Email delivery</h2><Feedback error={error}/>{action.notice}
-    <label>Notification delivery outcome<NativeSelect value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}>
-      {Object.entries({all:'All notifications',blocked:'SMTP blocked',suppressed:'Suppressed',delivered:'Delivered',bounced:'Bounced',delayed:'Delayed',conflicting:'Conflicting reports'}).map(([value,label])=><option value={value} key={value}>{label}</option>)}</NativeSelect></label>
-    {data?.length===0 && <Empty>No notifications match this page.</Empty>}
-    {data?.map(m=><article className="row" key={m.id}><div><h3>{mailSubjects[m.event]}</h3>
-      <p>{m.definition} · {m.recipient ?? 'Workspace member'}</p>
-      <small>{time(m.created_at)} · {m.state==='sent'?'Accepted by SMTP':m.state} · {m.attempts} attempts</small>{m.gateway&&<p>{({bounced:'Gateway reported a bounce',delayed:'Gateway reported a delay',delivered:'Gateway confirmed delivery',conflicting:'Gateway reports disagree. Check the delivery history.'} as Record<string,string>)[m.gateway]}</p>}{m.reports?.length>0&&<Collapse ghost><CollapseTitle>Recent gateway reports</CollapseTitle><CollapseContent><ul>{m.reports.map((r,i)=><li key={i}>{time(r.received_at)} · {r.source} · {r.status} · {r.code}</li>)}</ul></CollapseContent></Collapse>}{m.problem && <p>{m.problem}</p>}</div>
-      {m.state==='blocked' && <Button color="primary" disabled={action.busy} onClick={()=>void action.act(async()=>{
-        const r=await api<{queued:boolean}>(base+'mail/retry',{id:m.id,attempts:m.attempts});await reload();
-        return r.queued?'Email queued for retry.':'Delivery already changed.';
-      })}>Retry email</Button>}</article>)}
-    {(page>0||data?.length===100)&&<nav aria-label="Notification delivery pages"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>
-      <Button disabled={data?.length!==100} onClick={()=>setPage(page+1)}>Next</Button></nav>}
-  </section></>;
+const gateway:Record<string,[string,Tone]>={bounced:['Came back','error'],delayed:['Late','warning'],delivered:['Arrived','primary'],conflicting:['Not sure','warning']},states:Record<string,[string,Tone]>={queued:['Waits','neutral'],sending:['On its way','neutral'],sent:['Sent','primary'],blocked:['Did not go out','error'],suppressed:['We do not send here','neutral']};
+const filters:Record<string,string>={all:'all emails',blocked:'emails that did not go out',bounced:'emails that came back',delayed:'late emails',conflicting:'emails we are not sure about',suppressed:'emails we do not send',delivered:'emails that arrived'};
+export function MailPage({base,go}:{base:string;go:Go}){
+  const [filter,setFilter]=useState('all'),[page,setPage]=useState(0),[open,setOpen]=useState(''),list=useResource<Notice[]>(base+'mail?'+new URLSearchParams({filter,page:String(page)}),10000),a=useAction();
+  return <SettingPage go={go} title="Email" lead="What we sent, and what came in and needs a person."><Incoming base={base}/>
+    <div role="group" aria-label="What the list shows" className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-ask sm:text-band">Show <Pick label="Which emails" value={filter} change={v=>{setFilter(v);setPage(0);}}>{Object.entries(filters).map(([v,label])=><option key={v} value={v}>{label}</option>)}</Pick></div>
+    <Feedback error={list.error}/>{a.notice}{list.data&&<Sheet title="Sent" id="sent-emails">{!list.data.length&&<p className="m-0 text-muted">There are no such emails.</p>}<Rows>{list.data.map(m=>{
+      const [label,tone]=m.gateway?gateway[m.gateway]??[m.gateway,'neutral']:states[m.state]??[m.state,'neutral'],more=m.reports?.length>0||!!m.problem;
+      return <RowItem key={m.id} shape={<Shape noun="process"><Mail/></Shape>} title={mailSubjects[m.event]??m.event} detail={'To '+(m.recipient??'somebody here')+', about “'+m.definition+'”. '+when(m.created_at,true)+(m.attempts>1?', '+m.attempts+' tries':'')} open={more?()=>setOpen(open===m.id?'':m.id):undefined} label={more?'Details of the email to '+(m.recipient??'somebody')+', '+when(m.created_at,true):undefined}
+        below={open===m.id&&<div className="rounded-2xl bg-shell p-4 text-sm wrap-anywhere">{m.problem&&<p className="m-0">{m.problem}</p>}{m.reports?.map((r,i)=><p key={i} className="m-0">{when(r.received_at,true)}: {r.source} says “{r.status}”, {r.code}</p>)}</div>}><Tag tone={tone}>{label}</Tag>
+        {m.state==='blocked'&&<Button variant="outline" size="sm" disabled={a.busy} aria-label={'Send the email to '+(m.recipient??'somebody')+' again'} onClick={()=>void a.act(async()=>{const r=await api<{queued:boolean}>(base+'mail/retry',{id:m.id,attempts:m.attempts});await list.reload();changed();return r.queued?'We send it again.':'Somebody did this already.';})}>Send it again</Button>}</RowItem>;})}</Rows>
+      <Turns page={page} more={list.data.length===100} turn={setPage} label="More emails"/></Sheet>}</SettingPage>;
 }
 
-type MailReview={id:string;source:string;message_key:string;reason:string;state:string;revision:number;updated_at:string};
-function MailReviews({base}:{base:string}){
-  const [state,setState]=useState('held'),[page,setPage]=useState(0),[notice,setNotice]=useState('');
-  const list=useResource<{rows:MailReview[];more:boolean}>(base+'mail/reviews?'+new URLSearchParams({state,page:String(page)}),10000);
-  return <section className="data-panel"><h2>Inbound email review</h2>
-    <label>Delivery state<NativeSelect aria-label="Delivery state" value={state} onChange={e=>{setState(e.target.value);setPage(0);}}>
-      <option value="held">Needs review</option><option value="retry">Retry requested</option>
-      <option value="received">Received after review</option><option value="dismissed">Dismissed</option>
-    </NativeSelect></label><Feedback error={list.error}/>{notice && <p role="status">{notice}</p>}
-    {list.data?.rows.length===0 && <Empty>No messages in this view.</Empty>}
-    {list.data?.rows.map(item=><MailReviewItem key={item.id+'/'+item.revision} item={item} save={async(action,note)=>{
-      await api(base+'mail/reviews',{id:item.id,revision:item.revision,action,note});
-      setNotice(action==='retry'?'Retry requested. The gateway can redeliver the corrected message.':'Message dismissed.');await list.reload();
-    }}/>)}
-    {(page>0||list.data?.more)&&<div className="buttons"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous messages</Button>
-      <Button disabled={!list.data?.more} onClick={()=>setPage(page+1)}>Next messages</Button></div>}
-  </section>;
+type Held={id:string;source:string;message_key:string;reason:string;state:string;revision:number;updated_at:string};
+// Emails that came in, but do not fit to a request. We keep only the reason and a fingerprint, not the text.
+function Incoming({base}:{base:string}){
+  const [state,setState]=useState('held'),[page,setPage]=useState(0),list=useResource<{rows:Held[];more:boolean}>(base+'mail/reviews?'+new URLSearchParams({state,page:String(page)}),10000),[done,setDone]=useState('');
+  return <Sheet title="Came in, and waits for you" id="held-emails" actions={<span className="flex items-center gap-2 text-base">Show <Pick label="Which incoming emails" value={state} change={v=>{setState(v);setPage(0);}}><option value="held">new ones</option><option value="retry">ones that come again</option><option value="received">ones that came in after all</option><option value="dismissed">ones you closed</option></Pick></span>}><Feedback error={list.error} message={done}/>
+    {list.data?.rows.length===0&&<p className="m-0 text-muted">{state==='held'?'Nothing waits for you.':'There are no such emails.'}</p>}
+    <Rows>{list.data?.rows.map(h=><OneHeld key={h.id+h.revision} h={h} save={async(action,note)=>{await api(base+'mail/reviews',{id:h.id,revision:h.revision,action,note});await list.reload();changed();setDone(action==='retry'?'The mail server can send it again now.':'Closed.');}}/>)}</Rows><Turns page={page} more={list.data?.more} turn={setPage} label="More incoming emails"/></Sheet>;
 }
-function MailReviewItem({item,save}:{item:MailReview;save:(action:'retry'|'dismissed',note:string)=>Promise<void>}){
-  const [note,setNote]=useState('');const action=useAction();
-  return <Collapse ghost><CollapseTitle>{item.reason} · {item.source} · {time(item.updated_at)}</CollapseTitle><CollapseContent>
-    <p>Gateway review ID <code>{item.id}</code></p><p>Message ID SHA-256 <code>{item.message_key}</code></p>
-    {(item.state==='held'||item.state==='retry')&& <div className="intake-form">
-      <label>Review reason<Textarea required value={note} maxLength={500} onChange={e=>setNote(e.target.value)}/></label>
-      <div className="buttons">{item.state==='held'&& <Button disabled={action.busy||!note.trim()} onClick={()=>void action.act(()=>save('retry',note))}>Request gateway retry</Button>}
-      <Button variant="outline" disabled={action.busy||!note.trim()} onClick={()=>void action.act(()=>save('dismissed',note))}>Dismiss message</Button></div>{action.notice}
-    </div>}</CollapseContent></Collapse>;
+function OneHeld({h,save}:{h:Held;save:(action:'retry'|'dismissed',note:string)=>Promise<void>}){
+  const [open,setOpen]=useState(false),[note,setNote]=useState(''),a=useAction(),waits=h.state==='held'||h.state==='retry';
+  return <RowItem shape={<Shape noun="process"><Mail/></Shape>} title={h.reason} detail={'From '+h.source+', '+when(h.updated_at,true)} open={()=>setOpen(!open)} label={'Open the email: '+h.reason} below={open&&<div className="flex flex-col gap-3 rounded-2xl bg-shell p-4"><p className="m-0 text-sm wrap-anywhere">Number on the mail server: {h.id}. Fingerprint: {h.message_key}</p>
+    {waits&&<form className={'m-0 '+row} onSubmit={e=>{e.preventDefault();if(h.state==='held')void a.act(()=>save('retry',note));}}><label className={field+wide}>What did you find?<Input required maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>{h.state==='held'&&<Button type="submit" color="primary" disabled={a.busy||!note.trim()}>Let it come in again</Button>}
+      <Button type="button" variant="outline" disabled={a.busy||!note.trim()} onClick={()=>void a.act(()=>save('dismissed',note))}>Close it</Button></form>}{a.notice}</div>}/>;
 }

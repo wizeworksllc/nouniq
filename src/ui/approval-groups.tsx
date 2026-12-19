@@ -1,57 +1,26 @@
-import {Button,Checkbox,Collapse,CollapseTitle,CollapseContent,Fieldset,FieldsetLegend,Input,NativeSelect,SearchInput} from '@wizeworks/silicaui-react';
+import {Button,Checkbox,Fieldset,FieldsetLegend,Input,SearchInput} from '@wizeworks/silicaui-react';
+import {Plus} from 'lucide-react';
 import {useState} from 'react';
 import type {ApprovalGroup} from '../approval-groups.ts';
 import {api,useAction,type Person} from './common.tsx';
+import {changed} from './give.tsx';
+import {field,listOf,RowItem,Rows,Sheet,Tag,tick} from './parts.tsx';
 
 export type Group=ApprovalGroup&{pending:number;workflows:{definition:string;required:number}[]};
 type Props={groups:Group[];people:Person[];base:string;reload:()=>Promise<void>};
+// A group of managers. Any of them can decide, but nobody decides about their own request.
 export function ApprovalGroups({groups,people,base,reload}:Props){
-  const [id,select]=useState('');
-  const group=groups.find(g=>g.id===id);
-  const action=useAction();
-  return <Collapse><CollapseTitle>Approval groups</CollapseTitle><CollapseContent>
-    <p>Only selected managers can vote, receive delegated decisions or provide coverage for this group. A requester cannot approve their own work.</p>
-    <label>Approval group<NativeSelect aria-label="Approval group" value={id} disabled={action.busy} onChange={e=>select(e.target.value)}>
-      <option value="">New approval group</option>
-      {groups.map(g=><option key={g.id} value={g.id}>{g.name} ({g.members.length}){g.retired?' / Retired':''}</option>)}
-    </NativeSelect></label>
-    <Editor key={(group?.id??'new')+'/'+group?.revision} group={group} people={people.filter(p=>p.roles.includes('manager'))}
-      busy={action.busy} save={input=>void action.act(async()=>{
-        const result=await api<{id:string;rerouted:number}>(base+'organization/approval-group',input);
-        await reload();select(result.id);
-        return 'Approval group saved.'+(result.rerouted?' Decisions routed again / '+result.rerouted:'');
-      })}/>
-    {action.notice}
-    {action.error&&<Button variant="outline" onClick={()=>void reload()}>Reload groups</Button>}
-  </CollapseContent></Collapse>;
+  const [open,setOpen]=useState(''),a=useAction(),managers=people.filter(p=>p.roles.includes('manager')),name=(id:string)=>people.find(p=>p.actor===id)?.name??'somebody who left';
+  const editor=(group?:Group)=><Editor key={(group?.id??'new')+'/'+group?.revision} group={group} people={managers} busy={a.busy} close={()=>setOpen('')} save={input=>void a.act(async()=>{const r=await api<{id:string;rerouted:number}>(base+'organization/approval-group',input);await reload();changed();setOpen('');return r.rerouted?r.rerouted+(r.rerouted===1?' decision goes':' decisions go')+' to another manager now.':'Saved.';})}/>;
+  return <Sheet title="Groups that decide" id="approval-groups" lead="For a step where more than one manager can say yes or no."><Rows>{groups.map(g=>{const short=g.workflows.filter(w=>w.required>g.members.length);return <RowItem key={g.id} title={g.name} detail={listOf(g.members.map(name))+(g.workflows.length?'. For '+listOf(g.workflows.map(w=>'“'+w.definition+'”')):'')} open={()=>setOpen(open===g.id?'':g.id)} label={'Change the group '+g.name} below={open===g.id&&editor(g)}>
+      {g.pending>0&&<span>{g.pending} {g.pending===1?'waits':'wait'}</span>}{short.length>0&&<Tag tone="error">Too few people</Tag>}{g.retired&&<Tag>Not for new workflows</Tag>}</RowItem>;})}</Rows>
+    {open==='new'?editor():<Button variant="link" color="primary" className="self-start p-0" onClick={()=>setOpen('new')}><Plus size={18}/>Make a group</Button>}{a.notice}{a.error&&<Button variant="outline" className="self-start" onClick={()=>void reload()}>Load it again</Button>}</Sheet>;
 }
-
-function Editor({group,people,busy,save}:{group?:Group;people:Person[];busy:boolean;save:(input:ApprovalGroup)=>void}){
-  const [id]=useState(()=>group?.id??crypto.randomUUID()),[name,rename]=useState(group?.name??'');
-  const [members,set]=useState(group?.members??[]),[term,search]=useState('');
-  const shown=people.filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase()));
-  const [retired,retire]=useState(group?.retired??false);
-  const changed=!group||retired!==group.retired||group.name!==name.trim()||members.length!==group.members.length||members.some(m=>!group.members.includes(m));
-  return <form className="intake-form" onSubmit={e=>{e.preventDefault();save({id,name:name.trim(),members,retired,revision:group?.revision??0});}}>
-    <label>Group name<Input required disabled={busy} maxLength={100} value={name} onChange={e=>rename(e.target.value)}/></label>
-    <Fieldset><FieldsetLegend>Eligible managers ({members.length} selected)</FieldsetLegend>
-      {people.length>6&&<label>Find manager<SearchInput value={term} onValueChange={search}/></label>}
-      {shown.map(p=><label key={p.actor}><Checkbox checked={members.includes(p.actor)}
-        disabled={busy||members.length>=100&&!members.includes(p.actor)}
-        onChange={e=>set(e.target.checked?[...members,p.actor]:members.filter(a=>a!==p.actor))}/>{p.name}
-        {people.some(other=>other.actor!==p.actor&&other.name===p.name)&&<small>{p.actor}</small>}</label>)}
-      {!shown.length&&<p>No matching managers.</p>}
-    </Fieldset>
-    {group&&<>
-      <h4>Latest published workflows</h4>
-      {group.workflows.length?<ul>{group.workflows.map(w=><li key={w.definition}>
-        {w.definition} / Managers required {w.required}
-        {w.required>members.length&&<strong> / Short by {w.required-members.length}</strong>}
-      </li>)}</ul>:<p>No current publications use this group.</p>}
-      <label><Checkbox checked={retired} disabled={busy} onChange={e=>retire(e.target.checked)}/>Retire from new publications</label>
-      <small>Existing publications and open decisions continue using this group. Clear the option to allow new publications.</small>
-    </>}
-    {group&&<p>Pending decisions / {group.pending}. Saving membership changes immediately routes unassigned decisions and replaces ineligible reviewers. Recorded votes remain.</p>}
-    <Button type="submit" color="primary" disabled={busy||!changed||!members.length||!name.trim()}>Save approval group</Button>
-  </form>;
+function Editor({group,people,busy,save,close}:{group?:Group;people:Person[];busy:boolean;save:(input:ApprovalGroup)=>void;close:()=>void}){
+  const [id]=useState(()=>group?.id??crypto.randomUUID()),[name,setName]=useState(group?.name??''),[members,setMembers]=useState(group?.members??[]),[term,setTerm]=useState(''),[retired,setRetired]=useState(group?.retired??false);
+  const shown=people.filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase())),dirty=!group||retired!==group.retired||group.name!==name.trim()||members.length!==group.members.length||members.some(m=>!group.members.includes(m));
+  return <form className="m-0 flex flex-col gap-4 rounded-2xl bg-shell p-4" onSubmit={e=>{e.preventDefault();save({id,name:name.trim(),members,retired,revision:group?.revision??0});}}><label className={field}>Name<Input autoFocus required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <Fieldset className="m-0 flex flex-col gap-2.5"><FieldsetLegend>Managers in it</FieldsetLegend>{people.length>8&&<SearchInput aria-label="Find a manager" placeholder="Find a manager" value={term} onValueChange={setTerm}/>}<div className="grid gap-2.5 sm:grid-cols-2">{shown.map(p=><label key={p.actor} className={tick}><Checkbox color="primary" checked={members.includes(p.actor)} disabled={busy||members.length>=100&&!members.includes(p.actor)} onChange={e=>setMembers(e.target.checked?[...members,p.actor]:members.filter(m=>m!==p.actor))}/>{p.name}</label>)}</div>{!shown.length&&<p className="m-0 text-muted">No manager has this name.</p>}</Fieldset>
+    {group&&<><label className={tick}><Checkbox color="primary" checked={retired} disabled={busy} onChange={e=>setRetired(e.target.checked)}/>Do not use it for new workflows</label><p className="m-0 text-sm text-muted">When you take somebody out, their open decisions go to another manager. A yes or no from before stays.</p></>}
+    <div className="flex gap-2"><Button type="submit" color="primary" disabled={busy||!dirty||!members.length||!name.trim()}>{group?'Save it':'Make the group'}</Button><Button variant="ghost" onClick={close}>Cancel</Button></div></form>;
 }

@@ -1,6 +1,7 @@
 import {Button,NativeSelect,Input,SearchInput,Collapse,CollapseTitle,CollapseContent} from '@wizeworks/silicaui-react';
 import {Heading,numberWords,Pic,RowItem,Rows,Sheet,sinceDay,Tag,when} from './parts.tsx';
 import type {TermAction} from '../equipment.ts';
+import {Turns} from './setting-page.tsx';
 import {useState} from 'react';
 import {api,Feedback,time,useAction,useResource} from './common.tsx';
 
@@ -31,14 +32,10 @@ export function RequestReturn({base,loan,open,openRequest}:{base:string;loan:str
     const result=await api<{run:string}>(base+'equipment/return-request',{loan,id});openRequest(result.run);
   })}>Give it back now</Button>{action.notice}</>;
 }
+// Each loan of one thing, also the very old ones. NounIQ writes down who looks.
 export function EquipmentHistory({base,asset}:{base:string;asset:string}){
-  const [page,setPage]=useState(0),list=useResource<Loan[]>(base+'equipment/history?asset='+asset+'&page='+page,true);
-  return <section aria-label="Equipment loan history"><h3>Equipment loan history</h3>
-    <Feedback error={list.error}/>{list.data?.length===0&&<p>No equipment loans on this page.</p>}
-    {list.data?.map(r=><div key={r.loan}><p><strong>{r.title}</strong> · {r.borrower??'Workspace member'}<br/>
-      {r.reference}. Given {when(r.issued_at)}{r.returned_at?'. Given back '+when(r.returned_at):''}</p><p>{r.due?(!r.returned_at&&r.due<r.today?'Late since ':'Back by ')+when(r.due+'T12:00:00'):'No date to give it back'}</p></div>)}
-    {(page>0||list.data?.length===50)&&<nav aria-label="Equipment history pages"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>
-      <Button disabled={list.data?.length!==50} onClick={()=>setPage(page+1)}>Next</Button></nav>}</section>;
+  const [page,setPage]=useState(0),{data,error}=useResource<Loan[]>(base+'equipment/history?asset='+asset+'&page='+page);
+  return <><Feedback error={error}/>{data?.length===0&&<p className="m-0 text-muted">There are no more loans.</p>}<Rows>{data?.map(r=><RowItem key={r.loan} title={r.borrower??'Somebody who left'} detail={'Got it '+when(r.issued_at,true)+(r.returned_at?'. Gave it back '+when(r.returned_at,true):r.due?'. Must bring it back by '+sinceDay(r.due+'T12:00:00'):'')+'.'}/>)}</Rows><Turns page={page} more={data?.length===50} turn={setPage} label="More loans"/></>;
 }
 
 export type Loan={loan:string;asset?:string;initial_due?:string|null;issue_run?:string;open_return?:string|null;reference:string;title:string;borrower:string|null;issued_at:string;
@@ -87,8 +84,8 @@ export function LoanReview({base}:{base:string}){
     <Sheet title="On loan now" id="equipment-loans"><div className="flex flex-wrap items-center gap-2.5"><SearchInput className="min-w-0 flex-[1_1_14rem] sm:max-w-md" aria-label="Find a thing or a person" placeholder="Find a thing or a person" maxLength={100} value={term} onValueChange={v=>{search(v.slice(0,100));go(0);}}/>
       <NativeSelect className="w-auto" aria-label="Show" value={filter} onChange={e=>{choose(e.target.value);go(0);}}>{loanFilters.map(([v,name])=><option key={v} value={v}>{name}</option>)}</NativeSelect></div>
       {!list.data?!list.error&&<p role="status" className="m-0">One moment…</p>:!list.data.rows.length?<p role="status" className="m-0 text-muted">{term||filter!=='all'||page?'Nothing matches.':'Nobody has a thing on loan.'}</p>:<Rows>{list.data.rows.map(r=>{
-        const late=!!r.due&&r.due<r.today;return <RowItem key={r.loan+r.revision} shape={<Pic text={r.title} kind="asset"/>} title={r.title} detail={(r.borrower??'Somebody')+' has it since '+sinceDay(r.issued_at)+'. Number '+r.reference+'.'+(r.requested?' They want it until '+when(r.requested+'T12:00:00')+'.':'')}>
-          <Tag tone={late?'error':r.requested?'warning':'neutral'}>{r.returning?'On the way back':!r.due?'No date':(late?'Late since ':'Back by ')+when(r.due+'T12:00:00')}</Tag>
+        const late=!!r.due&&r.due<r.today;return <RowItem key={r.loan+r.revision} shape={<Pic text={r.title} kind="asset"/>} title={r.title} detail={(r.borrower??'Somebody')+' has it since '+sinceDay(r.issued_at)+'. Number '+r.reference+'.'+(r.requested?' They want it until '+sinceDay(r.requested+'T12:00:00')+'.':'')}>
+          <Tag tone={late?'error':r.requested?'warning':'neutral'}>{r.returning?'On the way back':!r.due?'No date':(late?'Late since ':'Back by ')+sinceDay(r.due+'T12:00:00')}</Tag>
           <LoanActions row={r} base={base} notify={notify} manager reload={async()=>{await Promise.all([list.reload(),summary.reload()]);}}/></RowItem>;})}</Rows>}
       {(page>0||list.data?.more)&&<nav aria-label="More things on loan" className="flex gap-2"><Button variant="outline" disabled={!page} onClick={()=>go(page-1)}>Back</Button><Button variant="outline" disabled={!list.data?.more} onClick={()=>go(page+1)}>More</Button></nav>}</Sheet></div>;
 }

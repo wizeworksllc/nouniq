@@ -1,25 +1,17 @@
-import { Badge, SearchInput, Button, Card, CardBody, CardActions, Checkbox, Input, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
+import { Badge, SearchInput, Button, Card, CardBody, CardActions, Input, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
 import {Guidance,type Feed} from './advisories.tsx';
 import {findServices,type CatalogEntry} from '../catalog.ts';
-import {priorityNames} from '../priority.ts';
-import {DeadlineEditor,RegionalCalendars} from './deadline.tsx';
-import type {Targets} from '../service-targets.ts';
 import {Collection} from './collection.tsx';
 import {Heading,Sheet} from './parts.tsx';
 import {MapPin,Package,Layers3,FileText,MessagesSquare} from 'lucide-react';
-import {EquipmentHistory} from './equipment.tsx';
-import {NounDetails,NounAdmin} from './noun-records.tsx';
+import {NounDetails} from './noun-records.tsx';
 import {SimilarRequests} from './similar-requests.tsx';
-import {BulkCatalog} from './bulk-catalog.tsx';
-import {DirectoryImport} from './directory-import.tsx';
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiError, Feedback, useAction, useResource, type Person } from './common.tsx';
+import { api, Feedback, useAction, useResource } from './common.tsx';
 import type { DirectoryRecord } from '../intake.ts';
-import type { Organization } from './organization.tsx';
 import { FilePicker, encodeFile, type PickedFile } from './files.tsx';
 
 type Kind='asset'|'place';
-type Policy={targets:Targets|null;version:number|null;owner:string|null;issues:string[];id:string;definition:string;retired:boolean;child_only:boolean;audience:string|null;hours:string;review_on:string|null;revision:number};
 export function RecordList({base,kind,request}:{base:string;kind:Kind;request:(id:string)=>void}){
   const {data,error}=useResource<DirectoryRecord[]>(base+'records/initiator',true);
   const records=data?.filter(r=>r.kind===kind);
@@ -126,154 +118,4 @@ export function RequestEntry({base,initial,startService,serviceNotice,loading,su
       <div className="buttons"><Button type="button" variant="outline" disabled={action.busy||!dirty||!category} onClick={()=>save()}>Save for later</Button>
       <Button type="submit" color="primary"  disabled={action.busy || !subject.trim() || !details.trim() || (mode==='record'||category==='custom') && !selected}>Send request</Button></div>
     </form>}</>}</div>}</Sheet></>;
-}
-
-export function DirectoryAdmin({base,people,area,openService}:{openService?:(query:string)=>void;base:string;people:Person[];area:string}){
-  const registry=useResource<DirectoryRecord[]>(base+'records/designer'), policies=useResource<Policy[]>(base+'catalog-settings');
-  const org=useResource<Organization>(base+'organization'),[selected,setSelected]=useState(''),[policyId,setPolicy]=useState('');
-  const record=registry.data?.find(r=>r.id===selected),policy=policies.data?.find(s=>s.id===policyId);
-  return <><div hidden={area!=="Services"}><section className="data-panel"><h2>Service availability</h2><Feedback error={policies.error||org.error}/>
-    {policies.data&&<section aria-label="Service readiness"><h3>Service readiness</h3>
-      {policies.data.some(s=>s.version&&!s.retired&&!s.child_only&&s.issues.length>0)&&
-        <CatalogDefaults base={base} refresh={policies.reload}/>}
-      {policies.data.filter(s=>s.version&&!s.retired&&!s.child_only&&s.issues.length).length===0?<p>No outstanding catalog checks.</p>:
-        policies.data.filter(s=>s.version&&!s.retired&&!s.child_only&&s.issues.length).map(s=><div key={s.id}>
-          <Button variant="link" color="primary" onClick={()=>setPolicy(s.id)}>{s.definition}</Button> {s.issues.join(' / ')}
-        </div>)}</section>}
-    {policy&&<div className="bar"><p>Accountable owner - {policy.owner??'Unassigned'}</p>
-      {openService&&!!policy.version&&!policy.child_only&&!policy.retired&&<Button variant="link" onClick={()=>openService(policy.definition)}>Find in Services</Button>}</div>}
-    <label>Service to configure<NativeSelect aria-label="Service to configure" value={policyId} onChange={e=>setPolicy(e.target.value)}>
-      <option value="">Choose a service</option>{policies.data?.map(s=><option key={s.id} value={s.id}>{s.definition}{s.retired?' · Retired':''}</option>)}</NativeSelect></label>
-    {policy && <PolicyForm key={policy.id+'/'+policy.revision} base={base} policy={policy} policies={policies.data??[]} teams={org.data?.teams??[]} refresh={policies.reload}/>}</section>
-    {!!policies.data?.length && <BulkCatalog base={base} services={policies.data} teams={org.data?.teams??[]} refresh={policies.reload}/>}
-    </div><div hidden={area!=="Records"}><NounAdmin base={base} people={people} records={registry.data??[]} refresh={registry.reload}/></div><div hidden={area!=="Identities"}><EntraMembers base={base} people={people}/></div><div hidden={area!=="Directory"}><section className="data-panel"><h2>Equipment and locations</h2><Feedback error={registry.error}/>
-    <label>Directory record<NativeSelect aria-label="Directory record" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Create a record</option>
-      {registry.data?.filter(r=>r.kind!=='custom').map(r=><option key={r.id} value={r.id}>{r.reference} · {r.title}{r.archived?' · Archived':''}</option>)}</NativeSelect></label>
-    <RecordForm key={selected+'/'+(record?.revision??0)} base={base} record={record} people={people} saved={async id=>{await registry.reload();setSelected(id);}}/>{record?.kind==='asset'&&<EquipmentHistory key={record.id} base={base} asset={record.id}/>}</section><DirectoryImport base={base} reload={registry.reload} people={people}/></div></>;
-}
-function DirectoryDispatch({base}:{base:string}){
-  const list=useResource<{paused:boolean;revision:number;reason:string|null;queued:number;sending:number;confirmed:number;manual:number}>(base+'entra/dispatch',true);
-  const [reason,setReason]=useState(''),[expected,setExpected]=useState<number>(),action=useAction(),state=list.data;
-  return <section aria-label="Directory dispatch"><h3>Directory dispatch</h3><Feedback error={list.error}/>{state&&<>
-    <p>{state.paused?'Dispatch paused':'Dispatch enabled'} · {state.queued} queued · {state.sending} in flight · {state.confirmed} verified · {state.manual} sent for manual verification</p>
-    {state.reason&&<p>Last change · {state.reason}</p>}
-    {expected===undefined?<Button variant="outline" onClick={()=>{setExpected(state.revision);setReason('');}}>{state.paused?'Resume directory dispatch':'Pause directory dispatch'}</Button>:
-    <form className="intake-form" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
-      await api(base+'entra/dispatch',{paused:!state.paused,revision:expected,reason});setExpected(undefined);await list.reload();
-    });}}><p>{state.paused?'Queued requests will become eligible for verification.':'New attempts will wait. An already dispatched check can finish.'}</p>
-      <label>Reason for dispatch change<Input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-      {expected!==state.revision&&<p>Another administrator changed dispatch. Review the new state.</p>}
-      <div className="buttons"><Button type="submit" disabled={!reason.trim()||expected!==state.revision||action.busy}>Save dispatch change</Button>
-      <Button type="button" variant="outline" onClick={()=>setExpected(undefined)}>Cancel dispatch change</Button></div></form>}{action.notice}</>}</section>;
-}
-function EntraMembers({base,people}:{base:string;people:Person[]}){
-  const [member,setMember]=useState('');
-  return <section className="data-panel"><h2>Microsoft Entra identities</h2><p>Link a requester to the directory account that receives software access.</p>
-    <DirectoryDispatch base={base}/><label>Workspace member<NativeSelect aria-label="Workspace member" value={member} onChange={e=>setMember(e.target.value)}>
-    <option value="">Choose a member</option>{people.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</NativeSelect></label>
-    {member&&<MemberMapping key={member} base={base} member={member}/>}</section>;
-}
-
-function MemberMapping({base,member}:{base:string;member:string}){
-  const mapping=useResource<{actor:string;object_id:string}[]>(base+'entra/members?'+new URLSearchParams({actor:member}));
-  const [draft,setDraft]=useState<string>(),[conflict,setConflict]=useState(false),action=useAction();
-  const current=mapping.data?.[0]?.object_id??null;
-  const value=draft??current??'';
-  return <><Feedback error={mapping.error}/>{mapping.data&&<form className="intake-form" onSubmit={e=>{
-    e.preventDefault();void action.act(async()=>{
-      const next=value.trim()||null;
-      try{await api(base+'entra/members',{actor:member,objectId:next,expected:current});}
-      catch(error){if(error instanceof ApiError&&error.status===409)setConflict(true);throw error;}
-      await mapping.reload();setDraft(undefined);
-      return next?'Identity linked.':'Identity link removed.';
-    });
-  }}><label>Entra user object ID<Input value={value} onChange={e=>setDraft(e.target.value)} placeholder="Directory object ID"/></label>
-    <Button type="submit" disabled={action.busy||conflict||(value.trim().toLowerCase()||null)===current}>{value.trim()?'Save identity link':'Remove identity link'}</Button>
-    {conflict&&<Button type="button" variant="outline" onClick={()=>void action.act(async()=>{
-      await mapping.reload();setDraft(undefined);setConflict(false);return 'Current mapping reloaded.';
-    })}>Reload current mapping</Button>}{action.notice}</form>}</>;
-}
-function PolicyForm({base,policy,teams,refresh,policies}:{base:string;policies:Policy[];policy:Policy;teams:{id:string;name:string}[];refresh:()=>Promise<void>}){
-  const [audience,setAudience]=useState(policy.audience??''),[retired,setRetired]=useState(policy.retired),[childOnly,setChildOnly]=useState(policy.child_only);
-  const [targets,setTargets]=useState<Targets|null>(policy.targets);
-  const reusable=policies.filter(s=>s.id!==policy.id&&s.targets);
-  const [hours,setHours]=useState(policy.hours),[review,setReview]=useState(policy.review_on??'');const a=useAction();
-  return <form className="intake-form" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
-    await api(base+'catalog-settings',{id:policy.id,revision:policy.revision,retired,childOnly,audience:audience||null,hours,review:review||null,targets});await refresh();
-  });}}><label>Available to<NativeSelect aria-label="Available to" value={audience} onChange={e=>setAudience(e.target.value)}><option value="">All requesters</option>
-    {teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</NativeSelect></label><label>Service hours<Input maxLength={240} value={hours} onChange={e=>setHours(e.target.value)}/></label>
-    <label>Review date<Input type="date" value={review} onChange={e=>setReview(e.target.value)}/></label>
-    {reusable.length>0&&<label>Copy service targets<NativeSelect value="" onChange={e=>{
-      const from=reusable.find(s=>s.id===e.target.value);if(from)setTargets(from.targets);
-    }}><option value="">Choose a service</option>{reusable.map(s=><option key={s.id} value={s.id}>{s.definition}</option>)}</NativeSelect></label>}
-    <DeadlineEditor service provider policy={targets?.clock} change={clock=>setTargets(clock?{...targets,clock,response:targets?.response??Math.min(clock.minutes,30)}:null)}/>
-    {targets&&<RegionalCalendars label="Resolution" policy={targets.clock} change={clock=>setTargets({...targets,clock})}/>}
-    {targets&&<label>First response target (minutes)<Input type="number" min={1} max={targets.clock.minutes} required value={targets.response||''}
-      onChange={e=>setTargets({...targets,response:Number(e.target.value)})}/></label>}
-    {targets&&<DeadlineEditor service provider response policy={targets.responseClock} change={responseClock=>setTargets({...targets,responseClock})}/>}
-    {targets&&<RegionalCalendars label="Response" policy={targets.responseClock} change={responseClock=>setTargets({...targets,responseClock})}/>}
-    {targets&&<div><h3>Priority targets</h3>
-      <p>Unchecked priorities use the base targets. A priority change keeps the original start time and preserves the target for a response already sent.</p>
-      {[0,2,3].map(level=>{
-        const name=priorityNames[level],value=targets.byPriority?.[level];
-        function update(next?:{response:number;resolution:number;alwaysOn?:boolean}){
-          if(!targets)return;
-          const byPriority={...targets.byPriority};
-          if(next)byPriority[level]=next;else delete byPriority[level];
-          setTargets({...targets,byPriority});
-        }
-        return <div key={level}><label><Checkbox color="primary" checked={!!value} onChange={e=>update(e.target.checked?
-          {response:targets.response,resolution:targets.clock.minutes}:undefined)}/>Customize {name.toLowerCase()} priority</label>
-          {value&&<div className="intake-form">
-            <label><Checkbox color="primary" checked={!!value.alwaysOn} onChange={e=>update({...value,alwaysOn:e.target.checked})}/>Use 24-hour coverage for {name.toLowerCase()} priority</label>
-            <small>Counts every day for both targets, including holidays. Reply pauses still apply.</small>
-            <label>{name} response (minutes)<Input type="number" required min={1} max={value.resolution} value={value.response||''}
-              onChange={e=>update({...value,response:Number(e.target.value)})}/></label>
-            <label>{name} resolution (minutes)<Input type="number" required min={1} max={43200} value={value.resolution||''}
-              onChange={e=>update({...value,resolution:Number(e.target.value)})}/></label>
-          </div>}</div>;
-      })}</div>}
-    <label><Checkbox color="primary" checked={childOnly} onChange={e=>setChildOnly(e.target.checked)}/>Only start from a parent workflow</label>
-    <label><Checkbox color="primary" checked={retired} onChange={e=>setRetired(e.target.checked)}/>Retire service from intake</label>
-    <Card><CardBody>
-      <h3>Impact on new requests</h3>
-      <p>{policy.definition} · {retired?'Retired from intake':childOnly?'Only available through a parent workflow':!policy.version?'Requires publication before intake':audience?'Available to '+(teams.find(t=>t.id===audience)?.name??'the selected team'):'Available to all requesters'}</p>
-      <p>{targets?'Base targets in minutes · First response '+targets.response+' · Resolution '+targets.clock.minutes:'No service time targets'}</p>
-    </CardBody></Card>
-    <Button type="submit" disabled={a.busy}>Save service settings</Button>{a.notice}</form>;
-}
-function RecordForm({base,record,people,saved}:{base:string;record?:DirectoryRecord;people:Person[];saved:(id:string)=>Promise<void>}){
-  const [id]=useState(()=>record?.id??crypto.randomUUID()),[kind,setKind]=useState<Kind>(record?.kind==='place'?'place':'asset');
-  const [reference,setReference]=useState(record?.reference??''),[title,setTitle]=useState(record?.title??'');
-  const [custodian,setCustodian]=useState(record?.custodian??''),[archived,setArchived]=useState(record?.archived??false);const a=useAction();
-  return <form className="intake-form" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
-    await api(base+'records/save',{id,revision:record?.revision??0,kind,reference,title,custodian:custodian||null,archived});await saved(id);
-  });}}><label>Record type<NativeSelect aria-label="Record type" disabled={!!record} value={kind} onChange={e=>setKind(e.target.value as Kind)}><option value="asset">Equipment</option><option value="place">Location</option></NativeSelect></label>
-    <label>Reference<Input required maxLength={100} disabled={!!record} value={reference} onChange={e=>setReference(e.target.value)}/></label>
-    <label>Record name<Input required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)}/></label>
-    <label>Requester visibility<NativeSelect aria-label="Requester visibility" value={custodian} onChange={e=>setCustodian(e.target.value)}><option value="">All workspace requesters</option>
-    {people.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</NativeSelect></label>
-    {record && <label><Checkbox color="primary" checked={archived} onChange={e=>setArchived(e.target.checked)}/>Archive record</label>}
-    <Button type="submit" disabled={a.busy || !reference.trim() || !title.trim()}>{record?'Save record':'Create record'}</Button>{a.notice}</form>;
-}
-
-type DefaultPlan={token:string;changes:{name:string;version:number;owner:boolean;hours:string|null;review:string|null}[]};
-function CatalogDefaults({base,refresh}:{base:string;refresh:()=>Promise<void>}){
-  const [plan,setPlan]=useState<DefaultPlan>(),a=useAction();
-  return <div>
-    {!plan?<Button variant="outline" disabled={a.busy} onClick={()=>void a.act(async()=>{
-      const result=await api<DefaultPlan>(base+'catalog/defaults-preview',{});
-      if(!result.changes.length)return 'No missing settings can be filled automatically. Review the checks below.';
-      setPlan(result);
-    })}>Preview missing defaults</Button>:<>
-      <p>Only the missing settings shown below will change. The original publisher must still be an administrator. Team assignments and existing requests stay unchanged.</p>
-      <ul>{plan.changes.map(c=><li key={c.name}><strong>{c.name} v{c.version}</strong>
-        {c.owner&&' / Owner: original publisher'}{c.hours&&' / '+c.hours}{c.review&&' / Review by '+c.review}</li>)}</ul>
-      <div className="buttons"><Button color="primary" disabled={a.busy} onClick={()=>void a.act(async()=>{
-        try{await api(base+'catalog/defaults-apply',{token:plan.token});}
-        finally{setPlan(undefined);await refresh();}
-      })}>Apply missing defaults</Button>
-      <Button variant="ghost" disabled={a.busy} onClick={()=>setPlan(undefined)}>Cancel</Button></div>
-    </>}{a.notice}
-  </div>;
 }

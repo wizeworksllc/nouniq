@@ -95,6 +95,8 @@ test('a waiting pre-intake task resumes with its original publication after upgr
     await apply('082-request-experience.sql');
     await apply('083-draft-activity.sql');
     await apply('084-private-draft-counts.sql');
+    await apply('085-admin-pages.sql');
+    await apply('086-portal-topics.sql');
     const baselines=(await owner.query('SELECT definition,root,graph FROM kernel.package_baselines WHERE tenant=$1',[tenant])).rows;
     assert.equal(baselines.find(row=>row.definition===child)?.root,parent);
     assert.deepEqual(baselines.find(row=>row.definition===parent)?.graph,JSON.parse(bundleGraph));

@@ -7,7 +7,7 @@ import {requestUpdates} from './request-updates.ts';
 
 import {collectAnswers,parseQuestions,type Question} from './intake.ts';
 import {parseFiles} from './attachments.ts';
-export type SupportForm={topic:string;prompt:string;provider:string;team?:string;service?:string;includeService?:boolean;serviceCount?:number;questions?:Question[]};
+export type SupportForm={topic:string;prompt:string;provider:string;team?:string;service?:string;includeService?:boolean;serviceCount?:number;questions?:Question[];off?:boolean};
 export type Article={id:string;title:string;category:string;body:string;published:boolean};
 export type BrandImage={name:string;id:string;data:string};
 export type PortalContent={draftDays?:number|null;articles?:Article[];identityLabel?:string;footer?:string;logo?:BrandImage|null;
@@ -89,23 +89,26 @@ export async function configurePortal(cmd:Command,input?:SupportInput){
        !Array.isArray(input.forms)||input.forms.length<1||input.forms.length>8)
       throw new InvalidPublication('Check the portal address, theme and support forms.');
     const forms:SupportForm[]=input.forms.map(f=>({topic:field(f?.topic,48),prompt:field(f?.prompt,160),
-      ...questions(f?.questions),...(f?.team?{team:id(f.team)}:{}),...(f?.service?{service:field(f.service,65),includeService:f.includeService===true}:{}),provider:f?.provider===''?'':field(f?.provider,128)}));
+      ...questions(f?.questions),...(f?.team?{team:id(f.team)}:{}),...(f?.service?{service:field(f.service,65),includeService:f.includeService===true}:{}),provider:f?.provider===''?'':field(f?.provider,128),...(f?.off===true?{off:true}:{})}));
+    if(enabled&&forms.every(f=>f.off))throw new InvalidPublication('Keep at least one topic on.');
     if(new Set(forms.map(f=>f.topic.toLowerCase())).size!==forms.length)
       throw new InvalidPublication('Give each form a unique topic.');
+    // A topic that is off stays in the settings. Customers cannot see it or use it.
+    const live=(f:SupportForm)=>enabled&&!f.off;
     for(const f of forms){
       if([f.provider,f.team,f.service].filter(Boolean).length>1)throw new InvalidPublication('Choose one route per topic.');
-      if(enabled&&f.team&&!await staffed(cmd,f.team))throw new InvalidPublication('Choose a team with an active provider.');
+      if(live(f)&&f.team&&!await staffed(cmd,f.team))throw new InvalidPublication('Choose a team with an active provider.');
       if(f.service){
         const service=(await portalServices(cmd)).find(s=>s.key===f.service);
-        if(enabled&&!service)throw new InvalidPublication('Choose a current human service with two initial text questions.');
-        if(enabled&&service?.extra.length&&!f.includeService)throw new InvalidPublication('Review and approve the extra public questions for '+f.topic+'.');
+        if(live(f)&&!service)throw new InvalidPublication('Choose a current human service with two initial text questions.');
+        if(live(f)&&service?.extra.length&&!f.includeService)throw new InvalidPublication('Review and approve the extra public questions for '+f.topic+'.');
         if(service?.extra.length&&f.includeService){
           f.serviceCount=service.extra.length;
           f.questions=questions([...(f.questions??[]),...service.extra]).questions;
         }
       }
     }
-    for(const f of forms)if(enabled&&f.provider&&!(await db.query(
+    for(const f of forms)if(live(f)&&f.provider&&!(await db.query(
       "SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='provider'",[tenant,f.provider])).rowCount)
       throw new InvalidPublication('Select an active provider or manager triage.');
     const extra=content(input,slug);
@@ -152,6 +155,7 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   const {db,who:{tenant,actor}}=cmd;
   const config=(await db.query<PortalSettings>('SELECT revision,forms,draft_days AS "draftDays" FROM kernel.support_portals WHERE tenant=$1 AND enabled FOR SHARE',[tenant])).rows[0];
   if(!config||!actor.startsWith('portal:'))throw Error('Access denied');
+  config.forms=config.forms.filter(f=>!f.off);
   if(action==='drafts')return (await db.query(`SELECT id,topic,subject,details,responses,revision,form_revision,updated_at,expires_at
     FROM kernel.support_drafts WHERE tenant=$1 AND actor=$2 AND (expires_at IS NULL OR expires_at>statement_timestamp()) ORDER BY updated_at DESC,id`,[tenant,actor])).rows;
   if(action==='save-draft'||action==='discard-draft'){

@@ -1,5 +1,6 @@
 import {workOrders,workStates} from './work-filter.ts';
 import {thingFilters} from './lookups.ts';
+import {isAuditKind} from './admin-page.ts';
 import {resolveTxt} from 'node:dns/promises';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {dispositions,type Disposition,type FollowupAssignment,type FollowupReport} from './reconciliation.ts';
@@ -124,6 +125,19 @@ export async function workspaceRequest(
     return k.openRequest(who,run);
   }
   if(action==='look-alike'&&req.method==='GET')return k.lookAlike(who);
+  if(action==='workflow-list'&&req.method==='GET')return k.workflowList(who);
+  if(action==='settings'&&req.method==='GET')return k.settingsPage(who);
+  if(action==='admin-names'&&req.method==='GET')return k.adminNames(who);
+  if(action==='access-page'&&req.method==='GET'){
+    const params=new URL(req.url!,'http://localhost').searchParams,term=(params.get('term')??'').trim(),page=Number(params.get('page')??0);
+    if(term.length>100||!Number.isSafeInteger(page)||page<0||page>1000000)throw new InputError('Check the search and the page.');
+    return k.accessPage(who,term,page);
+  }
+  if(action==='service-owner'&&post){
+    const id=word(data,'id');
+    if(!runId.test(id))throw new InputError('Choose a service.');
+    return k.ownService(who,id,integer(data,'revision',1));
+  }
   if(action==='team-load'&&req.method==='GET')return k.teamLoad(who);
   if(action.startsWith('inbox-count/')&&req.method==='GET'){
     const role=action.slice('inbox-count/'.length);
@@ -479,7 +493,10 @@ export async function workspaceRequest(
       const {search,before,exportPage}=data;
       if(typeof search!=='string' || search.length>180 || search.includes('\0') || typeof exportPage!=='boolean' ||
         before!==null && (typeof before!=='string'|| !/^[1-9][0-9]{0,17}$/.test(before))) throw new InputError('Check the audit search fields');
-      return k.auditPage(who,search.trim(),before,exportPage);
+      const {kind,person,days}=data;
+      if(kind!==undefined&&!isAuditKind(kind)||person!==undefined&&(typeof person!=='string'||person.length>256)||days!==undefined&&![1,7,30,90].includes(days as number))
+        throw new InputError('Check the audit filters.');
+      return k.auditPage(who,search.trim(),before,exportPage,{kind,person,days:days as number|undefined});
     }
     case 'look-alike/dismiss': {
       const runs=data.runs;

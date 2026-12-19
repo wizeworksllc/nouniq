@@ -50,6 +50,6 @@ export function NewsPage({base,role,go}:{base:string;role:Role;go:Go}){
         open={()=>void action.act(async()=>{if(!m.read)await seen([m.id]);go({role:m.role,view:notificationView(m.event),query:m.run});})}>
         <span className="text-sm max-md:hidden md:min-w-22"><When value={m.created_at}/></span><span className="size-2.5 rounded-full data-new:bg-warning" data-new={m.read?undefined:''}>{!m.read&&<span className="sr-only">New</span>}</span></RowItem>;})}</Rows></Sheet>;})}
     {box.data?.length===50&&<p className="m-0 text-sm text-muted">These are the newest 50{unread?' you have not seen':''}.</p>}
-    {role!=='initiator'&&!!reviews.data?.length&&<Sheet><ServiceReviews base={base} role={role} list={reviews}/></Sheet>}
+    {role!=='initiator'&&<ServiceReviews base={base} role={role} list={reviews}/>}
     <p className="m-0 text-sm text-muted">Too many messages? <Button variant="link" onClick={()=>go({role,view:'You'})}>Choose what we send you</Button></p></div>;
 }

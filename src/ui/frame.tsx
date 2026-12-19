@@ -28,8 +28,8 @@ export const entries:Entry[]=[
   {label:'Where time goes',role:'manager',view:'Reports',icon:Hourglass,group:'Look back'},
   {label:'What people say',role:'manager',view:'Ratings',icon:MessageCircleHeart,group:'Look back'},
   {label:'Cover my decisions',role:'manager',view:'Cover',icon:CalendarOff,group:'Your own'},
-  {label:'Workflows',role:'designer',view:'Workflows',icon:Route,count:'workflows'},
-  {label:'Settings',role:'designer',view:'Administration',icon:Settings,also:['Overview','Email','Deliveries']},
+  {label:'Workflows',role:'designer',view:'Workflows',icon:Route,count:'workflows',also:['Build','Changes','New','Import']},
+  {label:'Settings',role:'designer',view:'Administration',icon:Settings,also:['Overview','Email','Deliveries','Access','Requests']},
   {label:'Who changed what',role:'designer',view:'History',icon:History},
   {label:'People',role:'designer',view:'People',icon:UserRound,count:'people',group:'Look after'},
   {label:'Places',role:'designer',view:'Places',icon:MapPin,count:'places',group:'Look after'},
@@ -138,7 +138,7 @@ const kinds:Record<string,{group:string;noun?:Noun}>={
 export function destinationOf(hit:Hit):Destination{
   const {kind,role,target}=hit;
   if(role==='initiator')return {role,view:kind==='Service'?'Services':kind==='My request'?'':'New Request',query:target};
-  const view=kind==='Person'?'People':kind==='Equipment'?'Things':kind==='Location'?'Places':kind==='Workflow'?'Workflows':kind==='Team task'?'Team queue':kind==='Member'?'People':kind==='Execution'?'History':'';
+  const view=kind==='Person'?'People':kind==='Equipment'?'Things':kind==='Location'?'Places':kind==='Workflow'?'Build':kind==='Team task'?'Team queue':kind==='Member'?'People':kind==='Execution'?'Requests':'';
   return {role,view,query:target};
 }
 export function Finder({f,open,change}:{f:Frame;open:boolean;change:(open:boolean)=>void}){

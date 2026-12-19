@@ -120,3 +120,17 @@ test('reviewed service questions, conditional answers and private drafts stay ve
   await k.support(tenant,customer,'discard-draft',{id:pending.id,draftRevision:1});
   assert.deepEqual(await k.support(tenant,customer,'drafts',{}),[]);
 });
+
+test('a topic that is off stays in the settings but customers cannot see it or use it',async t=>{
+  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1});
+  t.after(()=>pool.end());
+  const k=new Kernel(pool),actor=randomUUID(),customer=randomUUID(),admin={actor,...await k.createWorkspace(actor,'Operator','Topics')};
+  const config={slug:randomUUID(),enabled:true,title:'Help',intro:'Questions',accent:'plum',revision:0,
+    forms:[{topic:'Orders',prompt:'What is wrong?',provider:''},{topic:'Invoices',prompt:'Which one?',provider:randomUUID(),off:true}]};
+  await assert.rejects(k.portalSettings(admin,{...config,forms:config.forms.map(f=>({...f,provider:'',off:true}))}),/at least one topic/);
+  const saved=await k.portalSettings(admin,config);
+  assert.deepEqual(saved!.forms.map(f=>[f.topic,f.off??false]),[['Orders',false],['Invoices',true]]);
+  assert.deepEqual((await k.findPortal(config.slug)).forms.map((f:{topic:string})=>f.topic),['Orders']);
+  await assert.rejects(k.support(admin.tenant,customer,'submit',{id:randomUUID(),topic:'Invoices',subject:'Wrong',details:'A wrong amount',revision:1}),/form has changed/);
+  assert.equal((await k.settingsPage(admin)).facts.topics,1);
+});

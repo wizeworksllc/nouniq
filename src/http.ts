@@ -26,7 +26,7 @@ const bundle = readFileSync(new URL('../dist/workspace.js', import.meta.url));
 const design = readFileSync(new URL('./workspace.css', import.meta.url));
 const dashboardStyle = readFileSync(new URL('./dashboard.css', import.meta.url));
 const branding = new Map<string,{type:string;content:Buffer}>();
-for(const name of ['nouniq-horizontal-full.svg','nouniq-horizontal-ivory.svg','favicon.ico','favicon-32x32.png',
+for(const name of ['nouniq-mark-full.svg','nouniq-horizontal-full.svg','nouniq-horizontal-ivory.svg','favicon.ico','favicon-32x32.png',
   'apple-touch-icon.png','site.webmanifest','android-chrome-192x192.png','android-chrome-512x512.png']){
   const svg=name.endsWith('.svg');
   const type=svg?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.webmanifest')?'application/manifest+json':'image/png';

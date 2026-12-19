@@ -1,36 +1,34 @@
 import { Checkbox,Fieldset, FieldsetLegend, Button, Input, NativeSelect, CardBody, SelectableCard, Textarea } from '@wizeworks/silicaui-react';
-import {Shape,nounIcons,type Noun} from './parts.tsx';
-import {prefillNames,prefillOptions,type Prefill} from '../intake.ts';
+import {field,Shape,nounIcons,tick,type Noun} from './parts.tsx';
+import {prefillOptions,type Prefill} from '../intake.ts';
 import type { Answer, DirectoryRecord, Question } from '../intake.ts';
 
-export function Questions({ questions, change, external=false }: { external?:boolean; questions: Question[]; change: (next: Question[]) => void }) {
-  const update = (id: string, patch: Partial<Question>) => change(questions.map(q => q.id === id ? { ...q, ...patch } : q));
-  const choices=['text','choice','date','asset','place','custom'] as const;
-  return <section><h4>Requester questions</h4>
-    {questions.map((q, i) => <Fieldset className="question" key={q.id}><FieldsetLegend>Question {i + 1}</FieldsetLegend>
-      <label>Question text<Input maxLength={120} value={q.label} onChange={e => update(q.id, { label: e.target.value })}/></label>
-      <label>Answer type<NativeSelect aria-label={'Answer type for question '+(i+1)} value={q.kind??'text'} onChange={e=>{
-        const kind=e.target.value as Question['kind'];update(q.id,{kind,prefill:undefined,options:kind==='choice'?[]:undefined});
-      }}>{choices.filter(t=>(!external&&!q.providerOnly)||['text','date','choice'].includes(t)).map(t=><option key={t} value={t}>{({text:'Text',choice:'Multiple choice',date:'Date',asset:'Available equipment',place:'Available location',custom:'Workspace record'})[t]}</option>)}</NativeSelect></label>
-      {['text','choice','date'].includes(q.kind??'text')&&<label><Checkbox color="primary" checked={!!q.providerOnly}
-        aria-label={'Restrict answer for question '+(i+1)} onChange={e=>update(q.id,{providerOnly:e.target.checked||undefined,prefill:undefined})}/>
-        Limit this answer to the requester and assigned providers</label>}
-      {q.providerOnly&&<small>Hidden during triage and approval. This answer cannot control routing or other questions.</small>}
-      {!q.providerOnly&&!external&&!!prefillOptions(q.kind).length && <label>Starting value<NativeSelect aria-label={'Starting value for question '+(i+1)} value={q.prefill??''}
-        onChange={e=>update(q.id,{prefill:e.target.value?e.target.value as Prefill:undefined})}><option value="">Blank</option>
-        {prefillOptions(q.kind).map(key=><option key={key} value={key}>{prefillNames[key]}</option>)}</NativeSelect></label>}
-      {q.kind==='choice' && <label>Choices, one per line<Textarea value={q.options?.join('\n')??''} onChange={e=>update(q.id,{options:e.target.value.split('\n')})}/></label>}
-      {i>0 && <label>Show question when<NativeSelect aria-label={'Show question '+(i+1)+' when'} value={q.when?.question??''} onChange={e=>update(q.id,{when:e.target.value?{question:e.target.value,equals:''}:undefined})}>
-        <option value="">Always</option>{questions.slice(0,i).filter(q=>!q.providerOnly).map((prior,j)=><option key={prior.id} value={prior.id}>{prior.label||'Question '+(j+1)}</option>)}</NativeSelect></label>}
-      {q.when && <label>Matching answer<Input value={q.when.equals} maxLength={256} onChange={e=>update(q.id,{when:{question:q.when!.question,equals:e.target.value}})}/></label>}
-      <label>Answer requirement<NativeSelect value={q.required ? 'required' : 'optional'}
-        onChange={e => update(q.id, { required: e.target.value === 'required' })}>
-        <option value="required">Required</option><option value="optional">Optional</option></NativeSelect></label>
-      <Button type="button" variant="link" color="primary" onClick={() => change(questions.filter(field => field.id !== q.id).map(field=>field.when?.question===q.id?{...field,when:undefined}:field))}>Remove question {i + 1}</Button>
-    </Fieldset>)}
-    <Button type="button" variant="outline" color="primary" disabled={questions.length >= 12}
-      onClick={() => change([...questions, { id: crypto.randomUUID(), label: '', required: true }])}>Add question</Button>
-  </section>;
+const answerKinds:Record<string,string>={text:'Words',choice:'A list to pick from',date:'A date',asset:'A thing that is free',place:'A place',custom:'A record'};
+const startWords:Record<Prefill,string>={requester:'The name of the person who asks',manager:'The name of their manager',assigned:'Their own thing or place, if they have only one'};
+// The questions of one form: in a workflow, or on the support page for customers.
+export function Questions({questions,change,external=false}:{external?:boolean;questions:Question[];change:(next:Question[])=>void}){
+  const update=(id:string,patch:Partial<Question>)=>change(questions.map(q=>q.id===id?{...q,...patch}:q));
+  const remove=(id:string)=>change(questions.filter(q=>q.id!==id).map(q=>q.when?.question===id?{...q,when:undefined}:q));
+  return <div className="flex flex-col gap-4"><p className="m-0 font-semibold">What we ask</p>
+    {questions.map((q,i)=>{
+      const kind=q.kind??'text',open=questions.slice(0,i).filter(x=>!x.providerOnly),prior=open.find(x=>x.id===q.when?.question),starts=!q.providerOnly&&!external?prefillOptions(q.kind):[],n=i+1;
+      return <Fieldset key={q.id} className="m-0 flex flex-col gap-3 rounded-2xl border border-base-300 p-4"><FieldsetLegend className="sr-only">Question {n}</FieldsetLegend>
+        <div className="flex flex-wrap items-end gap-3"><label className={field+' min-w-0 flex-[3_1_14rem]'}>Question {n}<Input maxLength={120} value={q.label} placeholder="Which one do you need?" onChange={e=>update(q.id,{label:e.target.value})}/></label>
+          <label className={field+' flex-[1_1_10rem]'}>Answer<NativeSelect aria-label={'Kind of answer for question '+n} value={kind} onChange={e=>{const kind=e.target.value as Question['kind'];update(q.id,{kind,prefill:undefined,options:kind==='choice'?[]:undefined});}}>
+            {Object.keys(answerKinds).filter(t=>!external&&!q.providerOnly||['text','date','choice'].includes(t)).map(t=><option key={t} value={t}>{answerKinds[t]}</option>)}</NativeSelect></label></div>
+        {kind==='choice'&&<label className={field}>The list<Textarea className="w-full" rows={3} aria-label={'The list for question '+n} value={q.options?.join('\n')??''} onChange={e=>update(q.id,{options:e.target.value.split('\n')})}/><small>One on each line.</small></label>}
+        {(i>0||starts.length>0)&&<div className="flex flex-wrap items-end gap-3">
+          {i>0&&<label className={field+' flex-[1_1_12rem]'}>Ask it<NativeSelect aria-label={'When we ask question '+n} value={q.when?.question??''} onChange={e=>update(q.id,{when:e.target.value?{question:e.target.value,equals:''}:undefined})}><option value="">Always</option>
+            {open.map(x=><option key={x.id} value={x.id}>After one answer to: {x.label||'question '+(questions.indexOf(x)+1)}</option>)}</NativeSelect></label>}
+          {q.when&&<label className={field+' flex-[1_1_10rem]'}>When the answer is{prior?.kind==='choice'?<NativeSelect value={q.when.equals} onChange={e=>update(q.id,{when:{question:q.when!.question,equals:e.target.value}})}><option value="">Pick one</option>{prior.options?.map(o=><option key={o}>{o}</option>)}</NativeSelect>:
+            <Input maxLength={256} value={q.when.equals} onChange={e=>update(q.id,{when:{question:q.when!.question,equals:e.target.value}})}/>}</label>}
+          {starts.length>0&&<label className={field+' flex-[1_1_12rem]'}>Fill it in with<NativeSelect aria-label={'What fills in question '+n} value={q.prefill??''} onChange={e=>update(q.id,{prefill:e.target.value?e.target.value as Prefill:undefined})}><option value="">Nothing</option>
+            {starts.map(key=><option key={key} value={key}>{startWords[key]}</option>)}</NativeSelect></label>}</div>}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2"><label className={tick}><Checkbox color="primary" checked={q.required} aria-label={'Question '+n+' needs an answer'} onChange={e=>update(q.id,{required:e.target.checked})}/>Needs an answer</label>
+          {['text','choice','date'].includes(kind)&&<label className={tick}><Checkbox color="primary" checked={!!q.providerOnly} aria-label={'Keep the answer to question '+n+' private'} onChange={e=>update(q.id,{providerOnly:e.target.checked||undefined,prefill:undefined})}/>Private</label>}
+          <Button type="button" variant="ghost" size="sm" color="error" className="ml-auto" aria-label={'Take out question '+n} onClick={()=>remove(q.id)}>Take it out</Button></div>
+        {q.providerOnly&&<p className="m-0 text-sm text-muted">Only the person who asked and the people who do the work see this answer. It cannot change the way.</p>}</Fieldset>;})}
+    <Button type="button" variant="outline" className="self-start" disabled={questions.length>=12} onClick={()=>change([...questions,{id:crypto.randomUUID(),label:'',required:true}])}>Add a question</Button></div>;
 }
 
 export function AnswerInput({q,value,change,disabled,focus,records=[]}:{q:Question;value:string;change:(s:string)=>void;disabled?:boolean;focus?:boolean;records?:DirectoryRecord[]}){

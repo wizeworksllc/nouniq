@@ -84,6 +84,8 @@ export function Sheet({title,actions,children,className='',id,label,lead}:{title
     {title?<Section title={title} id={id} actions={actions}/>:actions}
     {lead&&<p className="m-0 text-muted">{lead}</p>}{children}</CardBody></Card>;
 }
+// One field of a form: the name is above the box, and a hint can be under it.
+export const field='m-0 flex flex-col gap-1.5 font-semibold [&>small]:font-normal [&>small]:text-muted',tick='m-0 flex items-start gap-3 font-normal';
 const words=(title:ReactNode,detail:ReactNode,big=false)=><><span className={'block font-semibold '+(big?'md:text-lg':'')}>{title}</span>{detail&&<span className={'block text-muted '+(big?'text-sm md:text-base':'text-sm')}>{detail}</span>}</>;
 // The words beside the colors of a chart. A color is never the only sign.
 export function Legend({items}:{items:[paint:string,label:string][]}){

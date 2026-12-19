@@ -1,43 +1,43 @@
-import { Button, Collapse, CollapseContent, CollapseTitle, Input, NativeSelect } from '@wizeworks/silicaui-react';
+import {Button,Input,NativeSelect} from '@wizeworks/silicaui-react';
+import {AlarmClock} from 'lucide-react';
 import {useRef,useState} from 'react';
-import {api,Feedback,time,useAction,useResource,type Run} from './common.tsx';
-import {AnswerInput} from './intake.tsx';
-import {visibleQuestions,type Question,type DirectoryRecord} from '../intake.ts';
+import {visibleQuestions,type DirectoryRecord,type Question} from '../intake.ts';
+import {timeWords} from '../workflow-path.ts';
+import {api,Feedback,useAction,useResource,type Run} from './common.tsx';
+import type {Go} from './frame.tsx';
+import {changed} from './give.tsx';
+import {AskField} from './intake.tsx';
+import {field,Pic,RowItem,Rows,Sheet,Strip,Tag,when} from './parts.tsx';
+import {Pick,Wait} from './sentence-fields.tsx';
+import {row,SettingPage} from './setting-page.tsx';
 
 type Schedule={id:string;definition:string;version:number;state:string;requester:string;next_at:string;minutes:number|null;revision:number;problem:string|null;last_run:string|null};
-export function Schedules({base}:{base:string}){
-  const list=useResource<Schedule[]>(base+'schedules',true),catalog=useResource<{services:{definition:string;version:number;questions:Question[]}[]}>(base+'request-catalog');
-  const records=useResource<DirectoryRecord[]>(base+'records/initiator');
-  const [title,setTitle]=useState(''),[minutes,setMinutes]=useState('1440'),[first,setFirst]=useState(''),[answers,setAnswers]=useState<Record<string,string>>({});
-  const [frequency,setFrequency]=useState('repeat');
-  const action=useAction(),id=useRef(crypto.randomUUID()),service=catalog.data?.services.find(s=>s.definition===title);
-  return <section className="data-panel"><h2>Scheduled requests</h2><Feedback error={list.error||catalog.error||records.error}/>
-    <form className="intake-form" onSubmit={e=>{e.preventDefault();if(!service)return;void action.act(async()=>{
-      await api(base+'schedules/create',{id:id.current,definition:title,version:service.version,first:new Date(first).toISOString(),minutes:frequency==='once'?null:Number(minutes),answers});
-      id.current=crypto.randomUUID();setTitle('');setAnswers({});await list.reload();return 'Schedule created.';
-    });}}><label>Service to schedule<NativeSelect aria-label="Service to schedule" value={title} onChange={e=>{setTitle(e.target.value);setAnswers({});}}>
-      <option value="">Choose a published service</option>{catalog.data?.services.map(s=><option key={s.definition}>{s.definition}</option>)}</NativeSelect></label>
-      {service && <><p>Each occurrence starts version {service.version} with you as the requester.</p>
-      {visibleQuestions(service.questions,answers).map(q=><AnswerInput key={q.id} q={q} value={answers[q.id]??''}
-        change={v=>setAnswers({...answers,[q.id]:v})} records={records.data}/>)}
-      <label>First start in your time zone<Input aria-label="First start in your time zone" type="datetime-local" required value={first} onChange={e=>setFirst(e.target.value)}/></label>
-      <label>Frequency<NativeSelect aria-label="Frequency" value={frequency} onChange={e=>setFrequency(e.target.value)}><option value="repeat">Repeat on an interval</option><option value="once">Run once</option></NativeSelect></label>
-      {frequency==='repeat' && <label>Repeat every (minutes)<Input aria-label="Repeat every (minutes)" type="number" min={15} max={525600} required value={minutes} onChange={e=>setMinutes(e.target.value)}/></label>}
-      <Button type="submit" disabled={action.busy}>Create schedule</Button></>}</form>{action.notice}
-      {list.data?.map(s=><article className="row" key={s.id}><div><h3>{s.definition}</h3><p>{s.state} · {s.minutes===null?'One-time start':'Every '+s.minutes+' minutes'} · {s.requester}</p>
-        {s.state==='active' && <p>Next start · {time(s.next_at)}</p>}{s.problem && <p>{s.problem}</p>}{s.last_run && <small>Last request · {s.last_run}</small>}</div>
-        {s.state!=='finished' && <div>{(s.state==='active'||s.state==='paused') && <ChangeStart key={s.revision} schedule={s} base={base} refresh={list.reload}/>}
-        <Button disabled={action.busy} onClick={()=>void action.act(async()=>{await api(base+'schedules/change',{id:s.id,revision:s.revision,active:s.state!=='active'});await list.reload();})}>
-          {s.state==='active'?'Pause schedule':'Resume schedule'}</Button></div>}</article>)}</section>;
+const states:Record<string,[string,'primary'|'neutral'|'error']>={active:['On','primary'],paused:['Off','neutral'],blocked:['Stopped','error'],finished:['Done','neutral']};
+export function Schedules({base,go}:{base:string;go:Go}){
+  const list=useResource<Schedule[]>(base+'schedules',10000),catalog=useResource<{services:{definition:string;version:number;questions:Question[]}[]}>(base+'request-catalog'),records=useResource<DirectoryRecord[]>(base+'records/initiator');
+  const [title,setTitle]=useState(''),[minutes,setMinutes]=useState(1440),[first,setFirst]=useState(''),[again,setAgain]=useState('repeat'),[answers,setAnswers]=useState<Record<string,string>>({});
+  const a=useAction(),id=useRef(crypto.randomUUID()),service=catalog.data?.services.find(s=>s.definition===title),short=again==='repeat'&&minutes<15;
+  const create=()=>void a.act(async()=>{
+    if(!service)return;
+    await api(base+'schedules/create',{id:id.current,definition:title,version:service.version,first:new Date(first).toISOString(),minutes:again==='once'?null:minutes,answers});
+    id.current=crypto.randomUUID();setTitle('');setAnswers({});setFirst('');await list.reload();changed();return 'The plan is on.';
+  });
+  return <SettingPage go={go} title="Requests that start by themselves" lead="For work that comes back: a check each month, a cleanup each week."><Feedback error={list.error||catalog.error||records.error}/>
+    <Sheet label="Make a plan"><form className="m-0 flex flex-col gap-5" onSubmit={e=>{e.preventDefault();create();}}><div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-ask sm:text-band">Ask for <Pick label="What we ask for" value={title} change={v=>{setTitle(v);setAnswers({});}}><option value="">pick one</option>{catalog.data?.services.map(s=><option key={s.definition}>{s.definition}</option>)}</Pick>{' '}
+        <Pick label="One time or again and again" value={again} change={setAgain}><option value="repeat">every</option><option value="once">one time</option></Pick>{again==='repeat'&&<Wait label="Time between two requests" minutes={minutes} change={setMinutes}/>}</div>
+      {service&&<>{visibleQuestions(service.questions,answers).map(q=><AskField key={q.id} q={q} value={answers[q.id]??''} change={v=>setAnswers({...answers,[q.id]:v})} records={records.data}/>)}
+        <div className={row}><label className={field}>The first time<Input type="datetime-local" required value={first} onChange={e=>setFirst(e.target.value)}/></label><Button type="submit" color="primary" disabled={a.busy||short||!first}>Make the plan</Button></div>
+        <p className="m-0 text-sm text-muted">{short?'The shortest time between two requests is 15 minutes.':'You are the person who asks. It always uses version '+service.version+', also when there is a new one.'}</p></>}</form>{a.notice}</Sheet>
+    {list.data&&<Sheet title="Plans" id="plans">{!list.data.length&&<p className="m-0 text-muted">There are no plans yet.</p>}<Rows>{list.data.map(s=><Plan key={s.id+s.revision} base={base} s={s} reload={list.reload} go={go}/>)}</Rows></Sheet>}</SettingPage>;
 }
-
-function ChangeStart({base,schedule,refresh}:{base:string;schedule:Schedule;refresh:()=>Promise<void>}){
-  const [next,setNext]=useState('');const action=useAction();
-  return <Collapse ghost><CollapseTitle>Change next start</CollapseTitle><CollapseContent><form onSubmit={e=>{e.preventDefault();void action.act(async()=>{
-    await api(base+'schedules/reschedule',{id:schedule.id,revision:schedule.revision,next:new Date(next).toISOString()});
-    await refresh();
-  });}}><label>New start in your time zone<Input required type="datetime-local" value={next} onChange={e=>setNext(e.target.value)}/></label>
-    <Button type="submit" variant="outline" disabled={action.busy||!next}>Save next start</Button>{action.notice}</form></CollapseContent></Collapse>;
+function Plan({base,s,reload,go}:{base:string;s:Schedule;reload:()=>Promise<void>;go:Go}){
+  const [next,setNext]=useState<string>(),a=useAction(),on=s.state==='active',[label,tone]=states[s.state]??[s.state,'neutral'];
+  return <RowItem shape={<Pic text={s.definition}/>} title={s.definition} detail={[s.minutes===null?'One time':'Every '+timeWords(s.minutes).replace(/^1 /,''),'asked by '+s.requester,on&&'the next one '+when(s.next_at,true).replace('Today','today').replace('Tomorrow','tomorrow')].filter(Boolean).join(', ')+'.'}
+    below={(s.problem||next!==undefined||a.error)&&<div className="flex flex-col gap-3">{s.problem&&<Strip icon={AlarmClock} tone="error">{s.problem}</Strip>}{next!==undefined&&<form className={'m-0 '+row} onSubmit={e=>{e.preventDefault();void a.act(async()=>{await api(base+'schedules/reschedule',{id:s.id,revision:s.revision,next:new Date(next).toISOString()});await reload();});}}>
+      <label className={field}>The next one<Input autoFocus required type="datetime-local" value={next} onChange={e=>setNext(e.target.value)}/></label><Button type="submit" color="primary" disabled={a.busy||!next}>Save it</Button><Button variant="ghost" onClick={()=>setNext(undefined)}>Cancel</Button></form>}{a.notice}</div>}>
+    <Tag tone={tone}>{label}</Tag>{s.last_run&&<Button variant="ghost" size="sm" aria-label={'See the last request of '+s.definition} onClick={()=>go({role:'designer',view:'Requests',query:s.last_run!})}>The last one</Button>}
+    {(on||s.state==='paused')&&next===undefined&&<Button variant="ghost" size="sm" aria-label={'Change the next time of '+s.definition} onClick={()=>setNext('')}>Change the time</Button>}
+    {s.state!=='finished'&&<Button variant="outline" size="sm" disabled={a.busy} aria-label={(on?'Turn off ':'Turn on ')+s.definition} onClick={()=>void a.act(async()=>{await api(base+'schedules/change',{id:s.id,revision:s.revision,active:!on});await reload();changed();})}>{on?'Turn it off':'Turn it on'}</Button>}</RowItem>;
 }
 
 export function RescheduleTimer({base,run,reload}:{base:string;run:Run;reload:()=>Promise<void>}){

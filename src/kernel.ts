@@ -26,6 +26,7 @@ import {finishedWork,oneRequest,workPage,type WorkQuery} from './open-work.ts';
 import {dismissAlike,findAlike} from './look-alike.ts';
 import {timeReport} from './time-report.ts';
 import {teamLoad} from './team-load.ts';
+import {accessPage,adminNames,auditRows,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
 import {requestStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
@@ -180,7 +181,7 @@ export class Kernel {
           WHEN i.expires_at<=now() THEN 'Expired' ELSE 'Pending' END AS status
         FROM kernel.invites i LEFT JOIN kernel.people issuer ON (i.tenant,i.issued_by)=(issuer.tenant,issuer.actor)
         LEFT JOIN kernel.people recipient ON (i.tenant,i.redeemed_by)=(recipient.tenant,recipient.actor)
-        WHERE i.tenant=$1 ORDER BY i.expires_at DESC,i.id LIMIT 11 OFFSET $2`,[who.tenant,page*10]);
+        WHERE i.tenant=$1 ORDER BY (i.revoked_at IS NULL AND i.redeemed_at IS NULL AND i.expires_at>now()) DESC,i.expires_at DESC,i.id LIMIT 11 OFFSET $2`,[who.tenant,page*10]);
       return {rows:rows.slice(0,10),more:rows.length>10};
     });
   }
@@ -890,7 +891,11 @@ export class Kernel {
 
   async versions(who: Identity, definition: string) {
     return this.command(who, 'designer', async ({db}) => (await db.query(
-      'SELECT version,graph FROM kernel.versions WHERE tenant=$1 AND definition=$2 ORDER BY version DESC',
+      `SELECT v.version,v.graph,e.occurred_at AS published_at,p.name AS publisher,
+        (SELECT count(*)::int FROM kernel.runs r WHERE (r.tenant,r.definition,r.version)=(v.tenant,v.definition,v.version) AND r.state IN ('ready','waiting')) AS open
+      FROM kernel.versions v LEFT JOIN LATERAL (SELECT occurred_at,actor FROM kernel.events WHERE tenant=v.tenant AND definition=v.definition AND revision=v.version AND event='version.published'
+        ORDER BY seq LIMIT 1) e ON true LEFT JOIN kernel.people p ON p.tenant=v.tenant AND p.actor=e.actor
+      WHERE v.tenant=$1 AND v.definition=$2 ORDER BY v.version DESC`,
       [who.tenant,definition])).rows);
   }
 
@@ -2771,6 +2776,26 @@ export class Kernel {
   timeReport(who:Identity,days:number){
     return this.command(who,'manager',cmd=>timeReport(cmd,days));
   }
+  workflowList(who:Identity){
+    return this.command(who,'designer',workflowList);
+  }
+  ownService(who:Identity,id:string,revision:number){
+    return this.command(who,'designer',cmd=>ownService(cmd,id,revision));
+  }
+  settingsPage(who:Identity){
+    return this.command(who,'designer',settingsPage);
+  }
+  adminNames(who:Identity){
+    return this.command(who,'designer',adminNames);
+  }
+  accessPage(who:Identity,term:string,page:number){
+    return this.command(who,'designer',async cmd=>{
+      const found=await accessPage(cmd,term,page);
+      // The time of the last action changes when somebody looks, so it is not a part of the fingerprint.
+      await recordPrivateRead(cmd,{definition:'Workspace access',revision:1,node:'table'},'audit.member_access_viewed',found.rows.map(({last,...row})=>row),found.page);
+      return found;
+    });
+  }
   teamLoad(who:Identity){
     return this.command(who,'manager',teamLoad);
   }
@@ -3273,17 +3298,12 @@ export class Kernel {
     });
   }
 
-  async auditPage(who:Identity,search:string,before:string|null,exportPage=false){
+  async auditPage(who:Identity,search:string,before:string|null,exportPage=false,filter:AuditFilter={}){
     return this.command(who,'designer',async cmd=>{
-      const results=await cmd.db.query(`SELECT e.seq,e.occurred_at,e.event,e.actor,p.name,e.authority,e.definition,e.revision,e.run,e.node,e.cause
-        FROM kernel.events e LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(e.tenant,e.actor)
-        WHERE e.tenant=$1 AND ($3::bigint IS NULL OR e.seq<$3) AND ($2='' OR
-          strpos(lower(concat_ws(' ',e.event,e.actor,p.name,e.definition,e.run::text,e.node)),lower($2))>0)
-        ORDER BY e.seq DESC LIMIT 51`,[who.tenant,search,before]);
-      const rows=results.rows.slice(0,50);
+      const found=await auditRows(cmd,search,before,filter),rows=found.slice(0,50);
       await record(cmd,{definition:'Audit history',revision:1},exportPage?'audit.exported':'audit.page_viewed',
         JSON.stringify({count:rows.length,first:rows[0]?.seq,last:rows.at(-1)?.seq}));
-      return {rows,next:results.rows.length>50?rows.at(-1).seq:null};
+      return {rows,next:found.length>50?rows[49].seq:null};
     });
   }
 

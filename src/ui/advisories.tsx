@@ -41,9 +41,3 @@ function Reader({post:p,feed}:{post:Notice;feed:Feed}){
       </div>{a.notice}
     </CollapseContent></Collapse>;
 }
-export function Following({feed}:{feed:Feed}){
-  const rows=feed.rows.filter(p=>p.following||p.kind!=='guide');
-  if(!rows.length)return null;
-  return <section className="data-panel" aria-label="Service alerts"><h2>Service alerts</h2>
-    {rows.map(p=><div key={p.id}><strong>{p.definition}{p.following?' / Following':''}</strong><Reader post={p} feed={feed}/></div>)}</section>;
-}
