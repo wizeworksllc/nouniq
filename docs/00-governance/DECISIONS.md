@@ -48,3 +48,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-019 Decided 2026-12-19.** A merge to `main` releases NounIQ through GitHub. See [ADR-028](ADR-028-AUTOMATED-RELEASE.md).
 
 **D-020 Decided 2026-12-20.** The website shows real screens, says what is missing, and follows a list of words that we do not use. See [ADR-029](ADR-029-WEBSITE.md).
+
+**D-021 Decided 2026-12-20.** Each support page has its own host, `<name>.nouniq.support`. The old path sends people there. See [ADR-030](ADR-030-SUPPORT-ZONE.md).

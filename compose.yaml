@@ -49,6 +49,8 @@ services:
       DATABASE_URL: *app-db
       AUTH_DATABASE_URL: *auth-db
       LOCAL_ORIGIN: http://localhost:${NOUNIQ_PORT:-4310}
+      # Set to support.localhost to open each support page at http://<name>.support.localhost:4310/.
+      NOUNIQ_SUPPORT_DOMAIN: ${NOUNIQ_SUPPORT_DOMAIN:-}
     command: ["node", "src/server.ts"]
   dev:
     build: .
@@ -80,6 +82,7 @@ services:
       LOCAL_ORIGIN: http://localhost:${NOUNIQ_PORT:-4310}
       WORKER_ACTOR: local-worker
       WORKER_TENANT: ${WORKER_TENANT:-}
+      NOUNIQ_SUPPORT_DOMAIN: ${NOUNIQ_SUPPORT_DOMAIN:-}
     command: ["node", "src/worker.ts"]
     restart: unless-stopped
   mailpit:

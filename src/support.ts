@@ -1,4 +1,5 @@
 import {record,InvalidPublication,type Command} from './kernel.ts';
+import {reservedSlugs} from './portal-address.ts';
 import {countDraft} from './draft-activity.ts';
 import {rateRequest} from './experience.ts';
 import {staffed} from './service-routing.ts';
@@ -88,6 +89,8 @@ export async function configurePortal(cmd:Command,input?:SupportInput){
        typeof accent!=='string'||!['teal','plum','slate'].includes(accent)||
        !Array.isArray(input.forms)||input.forms.length<1||input.forms.length>8)
       throw new InvalidPublication('Check the portal address, theme and support forms.');
+    // A new page cannot take a name that the support zone uses for itself.
+    if(revision===0&&reservedSlugs.includes(slug))throw new InvalidPublication('This name is not free. Choose another name.');
     const forms:SupportForm[]=input.forms.map(f=>({topic:field(f?.topic,48),prompt:field(f?.prompt,160),
       ...questions(f?.questions),...(f?.team?{team:id(f.team)}:{}),...(f?.service?{service:field(f.service,65),includeService:f.includeService===true}:{}),provider:f?.provider===''?'':field(f?.provider,128),...(f?.off===true?{off:true}:{})}));
     if(enabled&&forms.every(f=>f.off))throw new InvalidPublication('Keep at least one topic on.');
