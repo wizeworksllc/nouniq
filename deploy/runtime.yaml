@@ -49,6 +49,15 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 4
 ---
+# Keep one API pod when the cluster replaces a computer.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: nouniq-api, namespace: nouniq }
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: nouniq-api }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: nouniq-worker, namespace: nouniq }

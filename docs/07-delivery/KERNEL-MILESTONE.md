@@ -549,3 +549,17 @@ Every page now follows the 58 approved [boards](../03-experience/designs). [ADR-
 **What the checks found.** The browser checks were translated to the new screens, and no check was removed. They found lost features, which are back: skills in the trial of a workflow, file links in a saved draft, the history of a loan, and the reason of a declined request. The editor asked to leave with unsaved changes right after a save. That is repaired. Connected systems got the new words for people in their timeline. They have their earlier words again.
 
 **Limits and next work.** This build is only on this computer. It was not pushed or deployed. Nobody outside the project has tried it. Physical phones, a real screen reader, live connectors and real mail are not tested. Before customers use it, a lawyer must read the rule pages, the company needs a working mailbox, and a person must answer requests to copy or delete data.
+
+## 2026-12-19 · Legal pages and the automated release
+
+[ADR-027](../00-governance/ADR-027-LEGAL-PAGES.md) covers the legal pages, the yes to the terms at signup, and the tools to copy and delete personal data. [ADR-028](../00-governance/ADR-028-AUTOMATED-RELEASE.md) covers the release from GitHub.
+
+**Verification.** The complete `npm run test:acceptance` command passed on the merged code with Chrome. All 200 tests passed. The Azure plan for the release identity adds 6 resources, changes 0 and removes 0. The cluster accepts the runtime file in a server dry run. The release workflow has not run yet.
+
+**Limits and next work.** nouniq.com still runs r084-01. The contact form has no mail in production. The list before the public pages go live is open in the [release guide](../../deploy/README.md).
+
+**What GitHub found.** The first run on Linux stopped at a phone page that was too wide. The app asked for the Inter font and did not send it, so only computers with Inter saw the approved design. The app now serves Inter from `src/fonts`, with its license. The button that was too long now says "Give it back".
+
+The full command then passed on GitHub. A later run stopped at the pages of a list: two fast clicks on "Older" moved one page, because the second click counted from the old page. Seven lists had this fault. They now count from the page that the person asked for, and the check slows down page 2 so that it finds the fault each time.
+
+The next run on GitHub found a second fault of this kind. In the workflow builder, a timer moved the cursor into a new step. When a person opened the next "Add a step" menu at that moment, the menu closed. The timer is gone: the menu now gives the cursor to the new step when it closes, and leaves it alone when the person is already in the next menu. With the move held until the next menu was open, the old code closed that menu 16 of 16 times and the new code 0 of 16 times.

@@ -1,6 +1,6 @@
 # ADR-027: The legal pages and what stands behind them
 
-**Status:** Accepted to publish. The four business choices below are Proposed until the owner confirms them.  
+**Status:** Accepted. The owner confirmed the four business choices on 2026-12-20.  
 **Date:** 2026-12-19  
 **Owner:** Brandon Korous
 
@@ -23,7 +23,7 @@ The public release r084-01 takes accounts and has no privacy page and no terms. 
 
 Four business choices, each with the usual answer for a small software company:
 
-1. The most that we pay is what the customer paid in 12 months, or 100 US dollars. With a free product, a limit of zero can look unfair to a court.
+1. The most that we pay is what the customer paid to use NounIQ in 12 months, or 100 US dollars. The larger one counts. With a free product, a limit of zero can look unfair to a court. Money for other work of WizeWorks, like setup or custom software, does not count. The terms do not limit claims about that work, so each agreement for such work needs its own limit.
 2. Disputes go to the courts in Tulare County or the Eastern District of California. There is no arbitration clause. Arbitration has a fee for the company in each case.
 3. The product is for companies in the United States.
 4. A company customer pays our cost when its own data or actions cause a claim against us.

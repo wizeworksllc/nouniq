@@ -9,10 +9,27 @@ product. Delivery lab accounts and sample data stay in development.
 
 ## Release procedure
 
+A merge to `main` releases NounIQ. See [release.yml](../.github/workflows/release.yml)
+and [ADR-028](../docs/00-governance/ADR-028-AUTOMATED-RELEASE.md). It runs the
+database tests, builds both images, migrates, rolls out and runs the four
+checks below. If a check inside the cluster fails, it puts back the version
+that ran before. Changes to `docs/` and to Markdown files in the root do not
+release.
+
+- **Release again, or go back one version:** open Actions, Release, Run
+  workflow. Pick `release` or `rollback`. A second `rollback` goes forward again.
+- **The first time:** release `terraform/bootstrap-azure/nouniq.tf` in
+  wize-infrastructure. Then run the commands in its output `nouniq_github_setup`.
+- **A release stops with AADSTS700213:** the name that GitHub sends is different
+  from `nouniq_github_subject_prefix`. Read it again from GitHub.
+
+## Release by hand
+
+Use this only when GitHub cannot release. Never do both at the same time.
+
 The [infrastructure change](https://github.com/wizeworksllc/wize-infrastructure/commit/f6fc7c820e7c2629ab2f05ad05f48b3da8be4cd0)
-adds the routes and a separate Terraform root at `terraform/envs/nouniq`.
-The shared pipeline manages Caddy. The NounIQ Azure state is operated
-independently. Check the active Azure subscription, the AKS context
+added the routes. The shared pipeline manages Caddy and the NounIQ Azure
+resources. Check the active Azure subscription, the AKS context
 `aks-sparx-prod-cus` and access to the registry, Key Vault and namespace.
 Keep the deployment workstation and Terraform state restricted to operators.
 
@@ -82,11 +99,10 @@ Docker recovery rehearsals do not exercise Azure point-in-time restore.
 ## Before the public pages go live
 
 The privacy, terms, cookie, safety and data agreement pages make promises.
-Finish this list before a release shows them on nouniq.com:
+A merge to `main` is a release. Finish this list before the merge that shows
+them on nouniq.com:
 
-- The owner confirms the four business choices in
-  [ADR-027](../docs/00-governance/ADR-027-LEGAL-PAGES.md).
-- Fill in `street` and `email` in `src/company.ts`. The legal pages show them.
+- A person reads legal@wize.works. The legal pages show it.
 - Register a copyright agent at the United States Copyright Office and put the
   name, address, phone and email on `/terms#copyright`. Without it, the law
   does not protect us when a customer uploads the work of somebody else.
@@ -115,5 +131,6 @@ Finish this list before a release shows them on nouniq.com:
 - The optional ClamAV socket is absent. File download scanning is inactive.
 - No replicated PostgreSQL standby, automated Azure restore exercise, or
   on-call alert routing has been configured by this release.
-- Application releases currently run from this checkout. The public shared
-  repository only contains infrastructure definitions.
+- The database, vault, registry and DNS records are in wize-infrastructure, in
+  `terraform/envs/azure/nouniq.tf` and `terraform/modules/dns`. Its release
+  applies them. Nobody applies them by hand.

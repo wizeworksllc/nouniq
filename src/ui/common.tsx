@@ -141,6 +141,8 @@ export function useResource<T>(path: string|null, poll:boolean|number = false, r
   }, [reload,poll,path,retainWithin]);
   return {data,error,reload,updating:!error&&loadedPath!==path};
 }
+// Where the page buttons count from. The old page stays on screen while the next one loads, so a second fast click must count from the page that the person asked for.
+export const pageFrom=(shown:number|undefined,asked:number,updating:boolean)=>updating?asked:shown??asked;
 export function useAction() {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),

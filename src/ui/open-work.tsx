@@ -5,7 +5,7 @@ import type {findAlike} from '../look-alike.ts';
 import type {DoneRow,WorkPage} from '../open-work.ts';
 import type {OpenRow} from '../stuck.ts';
 import type {WorkOrder,WorkState} from '../work-filter.ts';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 import type {Frame} from './frame.tsx';
 import {canGive,each,firstTarget,gaveWords,give,GiveMenu,suggest,useLoad,type Target} from './give.tsx';
 import {Face,firstName,Heading,isLate,listOf,numberWords,onDay,Pic,Sheet,Strip,tableLook,Tag,when} from './parts.tsx';
@@ -37,7 +37,7 @@ export function OpenWork({base,me,go,start}:{base:string;me:string;go:Frame['go'
   const list=useResource<WorkPage>(path,10000,base+(done?'done':'open')),load=useLoad(base),alike=useResource<Alike>(base+'look-alike',60000);
   const d=done?undefined:list.data,ended=done?list.data as unknown as {rows:DoneRow[];more:boolean;page:number}|undefined:undefined,rows=d?.rows??[],chosen=rows.filter(r=>picked.includes(r.run));
   const change=(patch:Partial<Filters>)=>{set({...f,...patch});setPage(0);pick([]);},look=(run:string)=>go({role:'manager',view:'',query:run}),narrowed=!!f.owner||!!f.service||f.state in more;
-  const turn=(to:number)=>{setPage(to);pick([]);document.getElementById('open-work')?.focus();};
+  const at=pageFrom(list.data?.page,page,list.updating),turn=(to:number)=>{setPage(to);pick([]);document.getElementById('open-work')?.focus();};
   const run=(work:()=>Promise<string>)=>void a.act(async()=>{try{return await work();}finally{await list.reload();pick([]);}});
   const jobs=chosen.filter(canGive),best=suggest(load.data,jobs),many=(n:number)=>n===1?'One request':numberWords(n)+' requests',group=alike.data?.[0];
   const handOut=(to:Target)=>run(()=>each(jobs,j=>give(base,j,to),n=>n===1&&jobs.length===1?gaveWords(to):firstTarget(to)+' has '+many(n).toLowerCase()+' more now.'));
@@ -69,10 +69,10 @@ export function OpenWork({base,me,go,start}:{base:string;me:string;go:Frame['go'
           <td data-label="For">{r.requester??'Nobody'}</td>
           <td data-label="Who has it">{name?<span className="inline-flex items-center gap-2.5"><Face name={name} size="xs"/>{r.assignee_name===me?'You':r.assignee_name?firstName(name):name}</span>:r.kind?<strong className="font-semibold text-note-content">Nobody</strong>:<span className="text-muted">It waits by itself</span>}</td>
           <td data-label="Due or waiting">{r.wake_at&&!r.kind?'Goes on '+onDay(r.wake_at):r.due_at&&(!r.reason||isLate(r.due_at))?when(r.due_at,true):'Since '+when(r.since).replace('Yesterday','yesterday')}</td><td className="@2xl:text-right"><StateTag r={r}/></td></tr>;})}</tbody></Table>}
-      {d.matched>rows.length&&<nav aria-label="More requests" className="flex flex-wrap items-center gap-2 pt-1"><Button variant="outline" disabled={!d.page} onClick={()=>turn(d.page-1)}>Back</Button><Button variant="outline" disabled={(d.page+1)*20>=d.matched} onClick={()=>turn(d.page+1)}>More</Button><span className="text-sm text-muted">{d.page*20+1} to {d.page*20+rows.length} of {d.matched}</span></nav>}</Sheet>}
+      {d.matched>rows.length&&<nav aria-label="More requests" className="flex flex-wrap items-center gap-2 pt-1"><Button variant="outline" disabled={!at} onClick={()=>turn(at-1)}>Back</Button><Button variant="outline" disabled={(at+1)*20>=d.matched} onClick={()=>turn(at+1)}>More</Button><span className="text-sm text-muted">{d.page*20+1} to {d.page*20+rows.length} of {d.matched}</span></nav>}</Sheet>}
     {ended&&<Sheet label="Finished requests">{!ended.rows.length?<p className="m-0 text-muted">No finished request matches.</p>:<Table stack="2xl" className={tableLook}><thead><tr><th scope="col">Request</th><th scope="col">For</th><th scope="col">Finished</th><th scope="col"><span className="sr-only">How it ended</span></th></tr></thead>
         <tbody>{ended.rows.map(r=><tr key={r.run}><th scope="row"><span className="flex items-center gap-3.5 text-left"><Pic text={r.title} kind={r.request_type} size="sm"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>look(r.run)}>{r.title}</To></span></span></th><td data-label="For">{r.requester??'Nobody'}</td><td data-label="Finished">{when(r.finished,true)||'Not known'}</td>
           <td className="@2xl:text-right"><Tag tone={r.state==='completed'?'primary':'neutral'}>{closedWords(r)}</Tag></td></tr>)}</tbody></Table>}
-      {(ended.page>0||ended.more)&&<nav aria-label="More requests" className="flex gap-2 pt-1"><Button variant="outline" disabled={!ended.page} onClick={()=>turn(ended.page-1)}>Back</Button><Button variant="outline" disabled={!ended.more} onClick={()=>turn(ended.page+1)}>More</Button></nav>}</Sheet>}
+      {(ended.page>0||ended.more)&&<nav aria-label="More requests" className="flex gap-2 pt-1"><Button variant="outline" disabled={!at} onClick={()=>turn(at-1)}>Back</Button><Button variant="outline" disabled={!ended.more} onClick={()=>turn(at+1)}>More</Button></nav>}</Sheet>}
     {done&&<FollowupHistory base={base}/>}</div>;
 }

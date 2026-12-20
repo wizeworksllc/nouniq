@@ -44,6 +44,8 @@ for(const file of ['svg/color/nouniq-symbol-color.svg','svg/color/nouniq-horizon
   const content=name==='site.webmanifest'?Buffer.from(read.toString('utf8').replaceAll('"/android','"/icons/android')):read;
   branding.set((file.startsWith('svg/')?'/branding/':'/icons/')+name,{type,content});
 }
+// Inter, version 5.3.2 of @fontsource-variable/inter. Few visitors have it installed. The license is beside the files.
+const fonts=new Map(['inter-latin','inter-latin-ext'].map(name=>['/fonts/'+name+'.woff2',readFileSync(new URL('./fonts/'+name+'.woff2',import.meta.url))]));
 const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
 const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + tenantId + ')/files/([1-9][0-9]{0,9})/(' + tenantId + ')$', 'i');
 const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
@@ -106,7 +108,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
           return res.end(site.toString().replace('<head>','<head><meta name="portal" content="'+slug+'"><meta name="platform" content="'+platform.origin+'">'));
         }
         if(!path.startsWith('/api/support/'+slug+'/')&&
-          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-color.svg','/icons/favicon.ico','/icons/favicon.svg','/favicon.ico'].includes(path)))
+          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-color.svg','/icons/favicon.ico','/icons/favicon.svg','/favicon.ico',...fonts.keys()].includes(path)))
           return reply(404,{error:'Unknown portal page.'});
       }
       if(req.method==='GET'&&path==='/api/status')return reply(200,await status());
@@ -122,6 +124,11 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       }
       if (req.method === 'GET' && path === '/appearance.js') {
         res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(appearance);
+      }
+      const font=req.method==='GET'?fonts.get(path):undefined;
+      if(font){
+        // A font never changes under the same name, so the browser keeps it.
+        res.writeHead(200,{'Content-Type':'font/woff2','Cache-Control':'public, max-age=31536000, immutable'});return res.end(font);
       }
       const brand=branding.get(path==='/favicon.ico'?'/icons/favicon.ico':path);
       if(req.method==='GET' && brand){

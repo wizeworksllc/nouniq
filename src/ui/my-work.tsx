@@ -2,7 +2,7 @@ import {Button,NativeSelect,SearchInput} from '@wizeworks/silicaui-react';
 import {CheckCheck,SlidersHorizontal} from 'lucide-react';
 import {useEffect,useRef,useState} from 'react';
 import {pendingQuestion} from './clarifications.tsx';
-import {Feedback,useResource,type Task} from './common.tsx';
+import {Feedback,pageFrom,useResource,type Task} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {dueWords,isLate,Pic,Shape,useTwoSides,when} from './parts.tsx';
 import {SavedViews} from './saved-views.tsx';
@@ -21,7 +21,7 @@ export function MyWork({base,initial,me,go}:{base:string;initial:string;me:strin
   const [view,setView]=useState(plain),[index,setIndex]=useState(0),[selection,setSelection]=useState(initial),[anchor,setAnchor]=useState(initial);
   const [finished,setFinished]=useState(''),[sorting,setSorting]=useState(false),focus=useRef(initial),active=useRef('');
   const params=new URLSearchParams({...view,selected:anchor,zone:Intl.DateTimeFormat().resolvedOptions().timeZone,page:String(index)});
-  const {data,error,reload}=useResource<Page>(base+'task-page?'+params,true,base),rows=data?.rows??[],page=data?.page??index;
+  const {data,error,reload,updating}=useResource<Page>(base+'task-page?'+params,true,base),rows=data?.rows??[],page=data?.page??index,at=pageFrom(data?.page,index,updating);
   const found=rows.find(t=>t.run===selection),gone=!!selection&&!!data&&!found,t=found??(selection||finished?undefined:rows[0]);
   // A phone shows the list or one job. A wide screen shows both.
   const two=useTwoSides(),reading=!!selection||!!finished,filtered=view.filter!==plain.filter||!!view.term||!!view.service;
@@ -62,8 +62,8 @@ export function MyWork({base,initial,me,go}:{base:string;initial:string;me:strin
       {data&&!rows.length&&<p className="m-0 text-muted lg:px-3">{data.total?'No job matches.':'New jobs show up here by themselves.'}</p>}
       {groups.map(([name,list])=>list.length>0&&<div key={name} className="flex flex-col gap-1">{name&&<h2 className="m-0 text-sm font-semibold text-muted lg:px-3">{name}</h2>}
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{list.map(r=><li key={r.run}><Row t={r} current={r.run===(two?t?.run:selection)} open={()=>r.run===selection?document.getElementById('task-details')?.focus():choose(r.run)}/></li>)}</ul></div>)}
-      {!!data&&data.matched>10&&<nav className="flex flex-wrap items-center gap-2 lg:px-3" aria-label="More of your work"><Button variant="outline" disabled={page===0} onClick={()=>turn(page-1)}>Back</Button>
-        <Button variant="outline" disabled={(page+1)*10>=data.matched} onClick={()=>turn(page+1)}>More</Button><span className="text-sm text-muted">{page*10+1} to {page*10+rows.length} of {data.matched}</span></nav>}
+      {!!data&&data.matched>10&&<nav className="flex flex-wrap items-center gap-2 lg:px-3" aria-label="More of your work"><Button variant="outline" disabled={!at} onClick={()=>turn(at-1)}>Back</Button>
+        <Button variant="outline" disabled={(at+1)*10>=data.matched} onClick={()=>turn(at+1)}>More</Button><span className="text-sm text-muted">{page*10+1} to {page*10+rows.length} of {data.matched}</span></nav>}
     </section>
     <section id="task-details" tabIndex={-1} aria-label="This job" className={'m-0 min-w-0 outline-none max-lg:px-page max-lg:pt-4 max-lg:pb-32 md:max-lg:m-3 md:max-lg:rounded-box md:max-lg:bg-base-100 lg:my-3 lg:mr-3 lg:rounded-box lg:bg-base-100 lg:px-8 lg:py-7 '+(reading?'task-open':'max-lg:hidden')}>
       {t?<TaskSheet key={t.run+t.node} base={base} task={t} me={me} reload={reload} finish={finish} close={()=>{choose('');requestAnimationFrame(toList);}} go={go}/>:

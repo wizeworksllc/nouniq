@@ -9,7 +9,7 @@ import {LinkButton} from './parts.tsx';
 // Each sentence here is a promise. It must be true for the code and the servers.
 // When you add a company that gets data, or a new cookie, change these pages in the same commit, and change rulesDate.
 const ink={slate:'bg-night text-night-content',teal:'bg-primary text-primary-content',plum:'bg-secondary text-white',sand:'bg-sand text-sand-content'};
-const address=<p>{company.name}, {company.street&&company.street+', '}{company.place}, United States. {company.email&&<><a href={'mailto:'+company.email}>{company.email}</a> or </>}<a href="/contact?topic=privacy">{company.email?'write to us here':'Write to us here'}</a>.</p>;
+const address=<p>{company.name}, {company.street}, {company.place} {company.zip}, United States. <a href={'mailto:'+company.email}>{company.email}</a> or <a href="/contact?topic=privacy">write to us here</a>.</p>;
 
 const Privacy=()=><Paper title="Your data is yours." lead="This page says what we keep, who sees it, and how you take it away."
   short={[
@@ -120,7 +120,8 @@ const Terms=()=><Paper title="What we expect from each other." lead="These terms
     <p>If we ever close NounIQ, we tell you at least 60 days before.</p>
     <p>Some parts stay true after the end: what belongs to whom, the warranty, the damage, the claims, and the law and the court.</p></>},
   {id:'liability',title:'If there is damage',body:<><p><strong>As far as the law allows, neither you nor we pay the other for indirect, incidental, special, consequential or punitive damages, or for lost profit, lost business or lost data.</strong></p>
-    <p><strong>As far as the law allows, everything that we pay for all claims about NounIQ together is at most the larger of these two: what you paid us in the 12 months before the problem, or 100 US dollars.</strong></p>
+    <p><strong>As far as the law allows, everything that we pay for all claims about NounIQ together is at most the larger of these two: what you paid us to use NounIQ in the 12 months before the problem, or 100 US dollars.</strong></p>
+    <p><strong>Only the price to use NounIQ counts.</strong> Money that you paid {company.name} for other work or products does not count. Examples are setup, moving your data, training, advice and custom software. These terms are not about that work. It has its own agreement.</p>
     <p>This is true for each kind of claim, like contract or negligence, and also if somebody knew that the damage could happen. You get NounIQ at this price because of these limits.</p>
     <p>We do not limit what the law does not let us limit. Examples are fraud, harm that somebody does on purpose, gross negligence, and death or injury because we were careless. The limits for you do not touch the next part.</p></>},
   {id:'claims',title:'If somebody goes after us because of you',body:<><p>This part is for companies. Somebody else can make a claim against us because of the data that you put in NounIQ, or because you broke these terms or a law. Then you defend us, and you pay what it costs us, with the fees of the lawyers. Lawyers call this “to indemnify”.</p>
@@ -250,7 +251,7 @@ const AboutUs=()=><Paper dated={false} title="Work should be easy to ask for." l
   {id:'believe',title:'What we believe',body:<Points>{[
     'You should not need a course to ask for help.','You should always see who has your request now.','A worker needs one next step, not forty fields.',
     'A rule should read like a sentence. Then the people who know the work can change it.','We say what does not work yet.']}</Points>},
-  {id:'reach',title:'How to reach us',body:<><p>{company.name}<br/>{company.place}<br/>United States</p><div><LinkButton href="/contact" color="primary">Talk to us</LinkButton></div></>}]}/>;
+  {id:'reach',title:'How to reach us',body:<><p>{company.name}<br/>{company.street}<br/>{company.place} {company.zip}<br/>United States<br/><a href={'mailto:'+company.email}>{company.email}</a></p><div><LinkButton href="/contact" color="primary">Talk to us</LinkButton></div></>}]}/>;
 
 const clock=(at:string)=>new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'});
 function Works(){

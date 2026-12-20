@@ -31,7 +31,7 @@ export function TaskSheet({base,task:t,me,reload,finish,close,go}:Props){
   const release=()=>void a.act(async()=>{
     await api(base+'team-queue/release',{run:t.run,node:t.node,revision:t.assignment_revision});finish(t.run,'It is back in the team queue.');await reload();
   });
-  const back=t.team&&<Button variant="ghost" color="primary" disabled={a.busy} onClick={release}>Give it back{t.team_name?' to '+t.team_name:''}</Button>;
+  const back=t.team&&<Button variant="ghost" color="primary" aria-label={'Give it back'+(t.team_name?' to '+t.team_name:'')} disabled={a.busy} onClick={release}>Give it back</Button>;
   const special=!!t.manual_access||!!t.reconciliation,simple=!special&&!waiting;
   const linked=(t.answers??[]).filter(x=>x.kind&&x.display);
   const due=t.due_at&&<span className={'font-semibold '+(late?'text-error':'text-muted')}>{dueWords(t.due_at)}</span>;

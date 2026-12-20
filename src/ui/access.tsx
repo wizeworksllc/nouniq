@@ -2,7 +2,7 @@ import {Button,Checkbox,DropdownMenu,DropdownMenuContent,DropdownMenuItem,Dropdo
 import {Ellipsis,TriangleAlert} from 'lucide-react';
 import {Fragment,useState} from 'react';
 import type {AccessPage,AccessRow} from '../admin-page.ts';
-import {api,Feedback,useAction,useResource,type Person,type Role} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource,type Person,type Role} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
 import {BackLink,Face,field,firstName,Heading,Pic,RowItem,Rows,Sheet,sinceDay,Strip,tableLook,Tag,when} from './parts.tsx';
@@ -25,7 +25,7 @@ function result({row,roles}:Edit){
 }
 
 export function Access({base,start,go}:{base:string;start:string;go:Go}){
-  const [term,write]=useState(start),[index,turn]=useState(0),page=useResource<AccessPage>(base+'access-page?'+new URLSearchParams({term:term.trim(),page:String(index)}),false,base),data=page.data;
+  const [term,write]=useState(start),[index,turn]=useState(0),page=useResource<AccessPage>(base+'access-page?'+new URLSearchParams({term:term.trim(),page:String(index)}),false,base),data=page.data,at=pageFrom(data?.page,index,page.updating);
   const [edit,setEdit]=useState<Edit>(),[why,setWhy]=useState(''),a=useAction();
   const pick=(next?:Edit)=>{setEdit(next);setWhy('');};
   function tick(row:AccessRow,role:string,on:boolean){
@@ -52,7 +52,7 @@ export function Access({base,start,go}:{base:string;start:string;go:Go}){
             {!row.protected&&<DropdownMenuItem onClick={()=>pick({row,roles:null})}>{row.suspended?'Give the access back':'Take all access away'}</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu></td></tr>
         {open&&<tr><td colSpan={7}><form className="m-0 flex flex-wrap items-end gap-3 rounded-2xl bg-note p-4 text-left" onSubmit={e=>{e.preventDefault();save();}}><label className={field+' min-w-0 flex-[1_1_18rem]'}>{question(open)}<Input required autoFocus maxLength={500} placeholder="Why?" aria-label={question(open)+' Why?'} value={why} onChange={e=>setWhy(e.target.value)}/><small>{result(open)} Other people can read the reason in “Who changed what”.</small></label>
           <div className="flex gap-2 sm:mb-7"><Button type="submit" color={open.roles||row.suspended?'primary':'error'} disabled={a.busy||!why.trim()||open.roles?.length===0}>{open.roles||row.suspended?'Save it':'Take it away'}</Button><Button variant="ghost" onClick={()=>pick()}>Cancel</Button></div></form></td></tr>}</Fragment>;})}</tbody></Table>}
-      {data.matched>data.size&&<nav aria-label="More people" className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={!data.page} onClick={()=>{turn(data.page-1);pick();}}>Back</Button><Button variant="outline" disabled={(data.page+1)*data.size>=data.matched} onClick={()=>{turn(data.page+1);pick();}}>More</Button><span className="text-sm text-muted">{data.page*data.size+1} to {data.page*data.size+data.rows.length} of {data.matched}</span></nav>}
+      {data.matched>data.size&&<nav aria-label="More people" className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={!at} onClick={()=>{turn(at-1);pick();}}>Back</Button><Button variant="outline" disabled={(at+1)*data.size>=data.matched} onClick={()=>{turn(at+1);pick();}}>More</Button><span className="text-sm text-muted">{data.page*data.size+1} to {data.page*data.size+data.rows.length} of {data.matched}</span></nav>}
       <p className="m-0 text-sm text-muted">Nobody can change the boxes of an administrator here. This protects you from a mistake.</p></Sheet>}
     <Invites base={base}/></div>;
 }

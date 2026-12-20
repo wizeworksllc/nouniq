@@ -98,11 +98,12 @@ try{
   const source={tenant,actor,definition,version:1,timeline:true,signals:['Resolved'],holdEarlySignals:true,relatedEvents:true,diagnosticOrigins:['https://monitor.example.test'],
     keys:[{id:'rotation-b',secret:secret.toString('hex'),from:new Date(stamp-60000).toISOString(),until:new Date(stamp+3600000).toISOString()}]};
   const gateway={kind:'mail',tenant,mailbox:'desk@example.test',deliveryActor:actor,reviewActor:actor,senders:{'sender@example.test':actor},keys:source.keys};
-  await writeFile(configFile,JSON.stringify({monitor:source,budget:{...source,requestsPerMinute:1},gateway}),{mode:0o600});fileCreated=true;
+  // The API runs as another user, so on Linux it must be able to read these two files. Only we can open the folder.
+  await writeFile(configFile,JSON.stringify({monitor:source,budget:{...source,requestsPerMinute:1},gateway}),{mode:0o644});fileCreated=true;
   const releaseKeys=generateKeyPairSync('ed25519'),keyId='acceptance';
   const signer={id:keyId,privateKey:releaseKeys.privateKey.export({type:'pkcs8',format:'pem'}).toString()};
   const trusted=[{issuer:tenant,id:keyId,publicKey:releaseKeys.publicKey.export({type:'spki',format:'pem'}).toString()}];
-  await writeFile(trustFile,JSON.stringify({[tenant]:{signer,trusted,requireSigned:true}}),{mode:0o600});trustCreated=true;
+  await writeFile(trustFile,JSON.stringify({[tenant]:{signer,trusted,requireSigned:true}}),{mode:0o644});trustCreated=true;
   configured=true;configure(true);await ready();
   const at=(role,view,extra)=>page.goto(pageUrl(origin,tenant,role,view,extra));
   await at('designer','Changes',{q:definition});

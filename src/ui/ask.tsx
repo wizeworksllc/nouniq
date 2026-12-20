@@ -7,7 +7,7 @@ import type {Question} from '../intake.ts';
 import type {PathStep} from '../request-path.ts';
 import {Guidance,NewsStrip,type Feed} from './advisories.tsx';
 import {ReplyForm} from './clarifications.tsx';
-import {api,Feedback,Status,useAction,useResource,type Run} from './common.tsx';
+import {api,Feedback,Status,pageFrom,useAction,useResource,type Run} from './common.tsx';
 import {RecordList,RequestEntry} from './directory.tsx';
 import {Back,Band,dueWords,firstName,Heading,MiniPath,nounIcons,Page,Path,Pic,pictureFor,RowItem,Rows,Section,Shape,Sheet,sides,stepNow,stepWords,Strip,Tag,tail,when,type Noun} from './parts.tsx';
 import {RequestDetail} from './request-detail.tsx';
@@ -163,7 +163,7 @@ const savedNames:Record<string,string>={open:'Open requests',reply:'Waiting for 
 function YourRequests({base,notice,drafts,services,open,openDraft}:{base:string;notice:string;drafts:Draft[];services?:Service[];open:(run:string)=>void;openDraft:(id:string)=>void}){
   const asked=new URLSearchParams(location.search).get('q')==='finished';
   const [tab,setTab]=useState<'open'|'finished'|'drafts'>(asked?'finished':'open'),[status,setStatus]=useState(asked?'closed':'open'),[term,setTerm]=useState(''),[finding,setFinding]=useState(false),[page,setPage]=useState(0);
-  const list=useResource<RequestPage>(base+'request-page?'+new URLSearchParams({page:String(page),term,status,anchor:''}),true,base+'request-page'),d=list.data;
+  const list=useResource<RequestPage>(base+'request-page?'+new URLSearchParams({page:String(page),term,status,anchor:''}),true,base+'request-page'),d=list.data,at=pageFrom(d?.page,page,list.updating);
   function show(next:string){setStatus(next);setPage(0);setTab(next==='open'||next==='reply'||next==='all'?'open':'finished');}
   const [draftKind,pickDrafts]=useState(''),unsent=drafts.map(x=>{const now=services?.find(s=>s.definition===x.definition);return {...x,name:x.subject||x.definition,old:x.inactive,gone:!x.request_type&&!!services&&!now,changed:!!now&&now.version!==x.version};});
   const found=unsent.filter(x=>(x.name+' '+x.definition).toLowerCase().includes(term.trim().toLowerCase())&&(!draftKind||x[draftKind as 'old'|'gone'|'changed']));
@@ -186,8 +186,8 @@ function YourRequests({base,notice,drafts,services,open,openDraft}:{base:string;
         {!drafts.length&&<p className="m-0 text-muted">You have no unsent requests.</p>}</Sheet>:
       <Sheet><Rows label={tab==='open'?'Open requests':'Finished requests'}>{needFirst(d?.runs)?.map(r=><AskRow key={r.run} r={r} open={open}/>)}</Rows>
           {d?.runs.length===0&&<p className="m-0 text-muted">{term?'No request matches those words.':tab==='open'?'Nothing is open.':'Nothing here yet.'}</p>}
-          {d&&(d.page>0||d.matched>(d.page+1)*10)&&<nav aria-label="More requests" className="flex flex-wrap items-center gap-3"><Button variant="outline" disabled={!d.page} onClick={()=>setPage(d.page-1)}>Newer</Button>
-            <span>Page {d.page+1} of {Math.ceil(d.matched/10)}</span><Button variant="outline" disabled={d.matched<=(d.page+1)*10} onClick={()=>setPage(d.page+1)}>Older</Button></nav>}</Sheet>}
+          {d&&(d.page>0||d.matched>(d.page+1)*10)&&<nav aria-label="More requests" className="flex flex-wrap items-center gap-3"><Button variant="outline" disabled={!at} onClick={()=>setPage(at-1)}>Newer</Button>
+            <span>Page {d.page+1} of {Math.ceil(d.matched/10)}</span><Button variant="outline" disabled={d.matched<=(at+1)*10} onClick={()=>setPage(at+1)}>Older</Button></nav>}</Sheet>}
     {tab!=='drafts'&&<SavedViews base={base} role="initiator" filters={{term,status:savedNames[status]}} apply={v=>{setTerm(v.term);show(Object.keys(savedNames).find(k=>savedNames[k]===v.status)??'open');}}/>}</div></>;
 }
 
