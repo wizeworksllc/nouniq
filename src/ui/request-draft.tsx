@@ -43,7 +43,7 @@ function Editor({base,draft,services,onDirty,close,reopen,feed}:Props & {draft:D
   const currentVersion=draft.request_type?draft.version:services?.find(s=>s.definition===draft.definition)?.version;
   const [answers,setAnswers]=useState(draft.answers), [files,setFiles]=useState(draft.files);
   const [phase,setPhase]=useState<'saved'|'saving'|'failed'|'conflict'>('saved');
-  const [error,setError]=useState(''), [picker,setPicker]=useState(0);
+  const [error,setError]=useState(''), [picker,setPicker]=useState(0), [revision,setRevision]=useState(draft.revision);
   const state=useRef({revision:draft.revision, edits:{answers:draft.answers} as Edits, generation:0, saved:0});
   // Keep an unacknowledged change intact so a retry after a lost response uses the same ID.
   const pending=useRef<{change:string;generation:number;edits:Edits}|undefined>(undefined);
@@ -65,7 +65,7 @@ function Editor({base,draft,services,onDirty,close,reopen,feed}:Props & {draft:D
         const uploads=frame.edits.files && await Promise.all(frame.edits.files.map(encodeFile));
         const result=await api<{revision:number}>(base+'intake/save',{id:draft.id,revision:s.revision,change:frame.change,
           answers:frame.edits.answers,files:uploads});
-        s.revision=result.revision;
+        s.revision=result.revision;setRevision(result.revision);
         s.saved=frame.generation;
         if (s.edits.files===frame.edits.files) s.edits={answers:s.edits.answers};
         pending.current=undefined;
@@ -128,7 +128,7 @@ function Editor({base,draft,services,onDirty,close,reopen,feed}:Props & {draft:D
     <SimilarRequests base={base} subject={draft.request_type?answers.subject:''} context={draft.request_type?answers.context:''} service={draft.request_type?'':draft.definition}/>
     <Collapse ghost open={files.length>0||undefined}><CollapseTitle><span className="inline-flex items-center gap-2 text-primary"><Paperclip size={18}/>Add a file</span></CollapseTitle><CollapseContent>
       <FilePicker key={picker} multiple keepOnInvalid disabled={locked} change={choose}/>
-      {files.length>0 && <><ul aria-label="Files you added">{files.map(f=><li key={f.id}>{f.name} · {Math.ceil(f.size/1024)} KiB</li>)}</ul>
+      {files.length>0 && <><ul aria-label="Files you added">{files.map(f=><li key={f.id}>{phase==='saved'?<a href={base+'intake/'+draft.id+'/files/'+revision+'/'+f.id} download>{f.name}</a>:f.name} · {Math.ceil(f.size/1024)} KiB</li>)}</ul>
         <small>If you pick again, the new files replace these.</small>
         <Button variant="link" disabled={locked} onClick={()=>{choose([]);setPicker(n=>n+1);}}>Remove the files</Button></>}</CollapseContent></Collapse>
     <Feedback error={error}/>{action.notice}

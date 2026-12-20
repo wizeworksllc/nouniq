@@ -6,7 +6,7 @@ import {maxWorkflowSteps,type Definition,type Step} from '../definition.ts';
 import type {Question} from '../intake.ts';
 import {compareSteps,orderedSteps,sameSteps,type Publication} from '../version-comparison.ts';
 import {decidingQuestions,pathOf,pathTime,sampleAnswers} from '../workflow-path.ts';
-import {checkDraft} from './builder-validation.ts';
+import {checkDraft,plainIssue} from './builder-validation.ts';
 import {api,ApiError,Feedback,useAction,useResource,type Person} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
@@ -44,7 +44,7 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
   const [dirty,setDirty]=useState(false),[saving,setSaving]=useState(false),[saved,setSaved]=useState(false),[problem,setProblem]=useState(''),[conflict,setConflict]=useState(false);
   const [selected,setSelected]=useState(''),[pane,setPane]=useState('steps'),[testing,setTesting]=useState(false);
   const a=useAction(),count=useRef(0),live=versions[0],fresh=!live||!sameSteps(orderedSteps(live.graph),steps);
-  const issues=checkDraft(title,graphOf(steps),people,groups),stepIssues=new Map(issues.flatMap(i=>i.target==='step'?[[i.stepId,i.message] as const]:[]));
+  const issues=checkDraft(title,graphOf(steps),people,groups),stepIssues=new Map(issues.flatMap(i=>i.target==='step'?[[i.stepId,plainIssue(i.message)] as const]:[]));
   const general=issues.find(i=>i.target==='graph')?.message,next=dirty?revision+1:revision,full=steps.length>=maxWorkflowSteps;
   useEffect(()=>{onDirty(dirty);return ()=>onDirty(false);},[dirty,onDirty]);
   useEffect(()=>{

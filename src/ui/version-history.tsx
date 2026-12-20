@@ -21,5 +21,5 @@ export function Differences({changes,names,before,after}:{changes:Change[];names
   if(!changes.length)return <p role="status" className="m-0 text-muted">There is no difference.</p>;
   return <ul className="m-0 flex list-none flex-col gap-4 p-0" aria-label="What is different">{changes.map(c=><li key={c.id} className="flex flex-col gap-1.5 rounded-2xl border border-base-300 p-4 wrap-anywhere">
     <span className="flex flex-wrap items-center gap-3 font-semibold">Step {c.position}<Tag tone={c.status==='Added'?'primary':c.status==='Removed'?'error':'warning'}>{stateWords[c.status]}</Tag></span>
-    {c.fields.filter(f=>f.label!=='Step type').map(f=><span key={f.key} className="block"><span className="text-muted">{labelOfField(f)}. </span>{c.status==='Changed'&&<>{before}: {valueOfField(f,f.before,names)}. {after}: </>}{valueOfField(f,c.status==='Removed'?f.before:f.after,names)}</span>)}</li>)}</ul>;
+    {c.fields.filter(f=>f.label!=='Step type').map(f=><span key={f.key} className="block"><span className="text-muted">{labelOfField(f)}. </span>{c.status==='Changed'&&<>{before}: {valueOfField(f,f.before,names).replace(/\.$/,'')}. {after}: </>}{valueOfField(f,c.status==='Removed'?f.before:f.after,names)}</span>)}</li>)}</ul>;
 }

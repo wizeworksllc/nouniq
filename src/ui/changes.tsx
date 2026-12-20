@@ -5,7 +5,7 @@ import type {PublicationImpact} from '../kernel.ts';
 import {compareSteps,orderedSteps,sameSteps} from '../version-comparison.ts';
 import {checkDraft} from './builder-validation.ts';
 import {graphOf,useWorkflow,type Loaded} from './builder.tsx';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,ApiError,Feedback,useAction,useResource} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
 import {BackLink,Heading,numberWords,RowItem,Rows,Sheet,sides,sinceDay,Tag} from './parts.tsx';
@@ -17,21 +17,23 @@ export function Changes({base,name,go}:{base:string;name:string;go:Go}){
   const all=useWorkflow(base,name);
   return all.loaded?<Review key={all.loaded.draft.revision} base={base} name={name} all={all.loaded} reload={all.reload} go={go}/>:<div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Workflows</BackLink><Feedback error={all.error}/>{!all.error&&<p role="status" className="m-0">{all.missing?'This workflow is not here anymore.':'One moment…'}</p>}</div>;
 }
+const moved='Somebody else changed this workflow. Load it again and look at it first.';
 function Review({base,name,all,reload,go}:{base:string;name:string;all:Loaded;reload:()=>Promise<void>;go:Go}){
   const {draft,versions,people,organization}=all,names:Names={people,teams:organization.teams,groups:organization.approvalGroups??[]},a=useAction();
   const steps=orderedSteps(draft.graph,true),live=versions[0],liveSteps=live&&orderedSteps(live.graph),fresh=!live||!sameSteps(liveSteps,steps);
   const [left,setLeft]=useState<number>(),[right,setRight]=useState('now'),old=versions.find(v=>v.version===left),other=versions.find(v=>String(v.version)===right);
   const before=old?orderedSteps(old.graph):fresh?liveSteps:undefined,after=other?orderedSteps(other.graph):steps,changes=before?compareSteps(before,after):[];
   const issues=checkDraft(name,graphOf(steps),people,organization.approvalGroups??[]),impact=useResource<PublicationImpact>(fresh&&!issues.length?base+'publication-impact?'+new URLSearchParams({definition:name,revision:String(draft.revision)}):null);
-  const save=async(list:Step[])=>{await api(base+'drafts',{definition:name,revision:draft.revision,graph:graphOf(list)});changed();await reload();};
-  const publish=()=>void a.act(async()=>{await api(base+'publish',{definition:name,revision:draft.revision});changed();await reload();});
+  const send=async(path:string,body:object)=>{try{await api(base+path,{definition:name,revision:draft.revision,...body});}catch(e){throw e instanceof ApiError&&e.status===409?Error(moved):e;}changed();await reload();};
+  const save=(list:Step[])=>send('drafts',{graph:graphOf(list)});
+  const publish=()=>void a.act(()=>send('publish',{}));
   const title=old?'Version '+old.version+(other?' and version '+other.version:' and now')+'.':!live?'“'+name+'” is not live yet.':!fresh?'Version '+live.version+' of “'+name+'” is live.':numberWords(changes.length)+(changes.length===1?' change':' changes')+' to “'+name+'”.';
   const lead=old?(changes.length?numberWords(changes.length)+(changes.length===1?' step is different.':' steps are different.'):'There is no difference.'):!live?'Nobody can ask for it. Make it live when it is ready.':fresh?'Version '+draft.revision+' is not live yet. Version '+live.version+' is what people use now.':'There are no new changes.';
   return <div className="flex flex-col gap-stack"><BackLink onClick={()=>old?setLeft(undefined):go({role:'designer',view:'Build',query:name})}>{old?'Back to the changes':name}</BackLink>
     <Heading title={title} lead={lead}>{old?<label className="m-0 flex items-center gap-2 font-semibold">Next to<NativeSelect className="w-auto" value={right} onChange={e=>setRight(e.target.value)}><option value="now">{fresh?'The new version':'What is live now'}</option>{versions.filter(v=>v!==old).map(v=><option key={v.version} value={v.version}>Version {v.version}</option>)}</NativeSelect></label>:
       !fresh?<Button variant="outline" onClick={()=>go({role:'designer',view:'Build',query:name})}>Change it</Button>:<>{live&&<Button variant="outline" disabled={a.busy} onClick={()=>void a.act(()=>save(liveSteps))}>Throw it away</Button>}
         {issues.length?<Button color="primary" onClick={()=>go({role:'designer',view:'Build',query:name})}>Finish it first</Button>:<Button color="primary" disabled={a.busy} onClick={publish}>Make version {draft.revision} live</Button>}</>}</Heading>
-    {a.notice}{/service review/i.test(a.error)&&<Button variant="outline" className="self-start" onClick={()=>go({role:'designer',view:'Administration',query:'Services'})}>Look at the service</Button>}
+    {a.notice}{a.error===moved&&<Button variant="outline" className="self-start" onClick={()=>void reload()}>Load it again</Button>}{/service review/i.test(a.error)&&<Button variant="outline" className="self-start" onClick={()=>go({role:'designer',view:'Administration',query:'Services'})}>Look at the service</Button>}
     <div className={sides}><ol className="m-0 flex list-none flex-col gap-3.5 p-0" aria-label="Steps">{merge(before,after).map(({step,n})=>{const c=changes.find(x=>x.id===step.id);return <li key={step.id}><StepCard n={n} change={c} step={step} before={before?.find(s=>s.id===step.id)} lists={[before??[],after]} names={names}/></li>;})}</ol>
       <div className="flex flex-col gap-4">{fresh&&!old&&<Sheet title="When you make it live" id="when-live"><Rows><RowItem title={'New requests use version '+draft.revision} detail="From the moment you tap."/>
             {live?.open?<RowItem title={(live.open===1?'One open request keeps':live.open+' open requests keep')+' version '+live.version} detail={live.open===1?'It finishes the way it started.':'They finish the way they started.'}/>:null}

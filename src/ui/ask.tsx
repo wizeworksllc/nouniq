@@ -27,7 +27,8 @@ const isClosed=(r:Run)=>['completed','rejected','cancelled'].includes(r.state);
 function nowWords(r:Ask){
   if(r.outcome)return r.outcome;
   if(r.needs_reply)return r.question?.confirmation?'Tell us if it works.':(r.question?firstName(r.question.by):'A related team')+' has a question for you.';
-  if(r.directory_waiting||r.verifying_access)return 'We check your access.';
+  if(r.directory_waiting)return 'The connection to Microsoft is off now. We go on when it is on again.';
+  if(r.verifying_access)return 'We check your access.';
   if(r.waiting_children)return 'We wait for related work.';
   if(r.wake_at)return 'It starts again '+when(r.wake_at,true)+'.';
   if(r.waiting_signal)return 'We wait for '+r.waiting_signal+'.';
@@ -112,7 +113,7 @@ export function Requests({base,tenant,actor,onDirty,initialSearch,section,naviga
     <RecordList base={base} kind="place" request={id=>navigate('New Request',id)}/></Page>;
   if(section==='Help')return <Page><Back to="You" onClick={()=>navigate('You')}/><Help feed={feed} error={updates.error} ask={()=>navigate('New Request','general')} places={()=>navigate('Places')} all={()=>navigate('Services')}/></Page>;
   return <AskPage base={base} services={services} searchable={searchable} feed={feed} busy={a.busy} begin={begin} open={openRun} initial={initialSearch} all={section==='Services'}
-    error={catalog.error||updates.error} notice={a.notice} finished={()=>navigate('My requests','finished')} send={sendWords}/>;
+    error={catalog.error||updates.error} notice={<>{notice&&<Feedback message={notice}/>}{a.notice}</>} finished={()=>navigate('My requests','finished')} send={sendWords}/>;
 }
 
 const nounOrder:Noun[]=['person','place','thing','process'];

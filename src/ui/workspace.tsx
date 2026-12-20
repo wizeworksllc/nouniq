@@ -1,7 +1,7 @@
 import {DisplayProvider} from './display.tsx';
 import {Button} from '@wizeworks/silicaui-react';
 import {currentRoute,queryOf,viewOf,writeRoute} from './workspace-route.ts';
-import {useEffect,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Feedback,
@@ -52,12 +52,13 @@ function Shell({ user }: { user: { id: string; name: string } }) {
   },[list.reload]);
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('workspace') || localStorage.getItem('nouniq.workspace.' + user.id) || '');
   const [setup, setSetup] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // Not state: a page that just saved can leave at once, before the next draw.
+  const dirty = useRef(false), setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   const params=new URLSearchParams(location.search);
   const [view,setView]=useState(()=>viewOf(params));
   const [query,setQuery]=useState(()=>queryOf(params));
   const [revision,setRevision]=useState(0);
-  const canLeave = () => !dirty || window.confirm('Leave with unsaved changes?');
+  const canLeave = () => !dirty.current || window.confirm('Leave with unsaved changes?');
   const [choice, setChoice] = useState<Role | undefined>(() => {
     const value=new URLSearchParams(location.search).get('role');
     return value && Object.hasOwn(labels,value) ? value as Role : undefined;
@@ -84,7 +85,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     const restore=()=>{
       const route=location.pathname+location.search;
       if(route===currentRoute.path)return;
-      if(dirty && !window.confirm('Leave with unsaved changes?')){writeRoute(currentRoute.path);return;}
+      if(dirty.current && !window.confirm('Leave with unsaved changes?')){writeRoute(currentRoute.path);return;}
       const args=new URLSearchParams(location.search),r=args.get('role');
       currentRoute.path=route;setSelected(args.get('workspace')||'');
       setChoice(r && Object.hasOwn(labels,r)?r as Role:undefined);

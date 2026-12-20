@@ -43,6 +43,7 @@ export function TestRun({steps,close,base,names,title}:{base:string;names:Names;
         {result.outcome?<><p className="m-0 text-section font-semibold">{result.status==='declined'?'It stops here.':'Done.'}</p><p className="m-0">{result.outcome}</p></>:
           <div className="flex items-start gap-4"><StepShape step={step} title={title} size="fit"/><div className="min-w-0 wrap-anywhere"><p className="m-0 text-section font-semibold">{headline(step,own,names)}</p>
             {'instructions' in step&&<p className="m-0 text-muted">{step.instructions}</p>}
+            {step.type==='humanTask'&&!!step.requiredSkills?.length&&<p className="m-0 text-muted">Only people with these skills can take it: {step.requiredSkills.join(', ')}.</p>}
             {step.type==='approval'&&step.voting&&<p className="m-0 text-muted">This is answer {(own?.votes?.length??0)+1} of {votingRules[step.voting].size}.</p>}
             {late&&<p className="m-0 text-muted">There is time: {allowedWords(late)}.</p>}</div></div>}
         <div className="flex flex-wrap gap-2">{result.status==='blocked'?yes('Try again',()=>choose({action:'retry'})):result.status==='waiting'&&<>

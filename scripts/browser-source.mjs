@@ -111,7 +111,7 @@ try{
   const original=Buffer.concat(parts),envelope=JSON.parse(original);assert.equal(envelope.keyId,keyId);
   assert.equal(envelope.issuer,tenant);assert.ok(!original.toString().includes('PRIVATE KEY'));
   async function selectPackage(bytes,target='Signed incident copy'){
-    await page.locator('input[type=file]').setInputFiles({name:'workflow.json',mimeType:'application/json',buffer:bytes});
+    await page.locator('input[type=file]:enabled').setInputFiles({name:'workflow.json',mimeType:'application/json',buffer:bytes});
     await page.getByLabel('Its name here').fill(target);
     await page.getByLabel(/^Person who does the work for /).selectOption(actor);
   }

@@ -3,7 +3,7 @@ import {Heading,numberWords,Pic,RowItem,Rows,Sheet,sinceDay,Tag,when} from './pa
 import type {TermAction} from '../equipment.ts';
 import {Turns} from './setting-page.tsx';
 import {useState} from 'react';
-import {api,Feedback,time,useAction,useResource} from './common.tsx';
+import {api,Feedback,useAction,useResource} from './common.tsx';
 
 type Option={id:string;title:string;reference:string;loan:string|null};
 export function EquipmentWork({base,run,node,reloadTask,who}:{who:string;base:string;run:string;node:string;reloadTask:()=>Promise<void>}){
@@ -101,20 +101,20 @@ export function receipt(row:Loan){
   const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}));
   link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-const descriptions={schedule:'Date set',extend:'Extension requested',approve:'Extension approved',decline:'Extension declined',withdraw:'Extension withdrawn'};
+const descriptions={schedule:'A manager set the day',extend:'You asked for more time',approve:'A manager said yes',decline:'A manager said no',withdraw:'You did not need more time'};
 type Term={revision:number;action:TermAction;due:string;requested:string|null;recorded_at:string};
 export function ExtensionHistory({row,base}:{row:Loan;base:string}){
   const [page,go]=useState(0),[open,toggle]=useState(false);
   const list=useResource<{rows:Term[];more:boolean}>(open?base+'equipment/timeline?loan='+row.loan+'&page='+page:null);
-  return <Collapse ghost onToggle={e=>toggle(e.currentTarget.open)}><CollapseTitle>Return date history</CollapseTitle>
+  return <Collapse ghost onToggle={e=>toggle(e.currentTarget.open)}><CollapseTitle>How the day changed</CollapseTitle>
     <CollapseContent>
-      <p>Original date / {row.initial_due??'No due date'}</p><Feedback error={list.error}/>
+      <p>At the start: {row.initial_due?when(row.initial_due+'T12:00:00'):'no date'}</p><Feedback error={list.error}/>
       <ol>{list.data?.rows.map(change=><li key={change.revision}>
-        {descriptions[change.action]} / {change.requested??change.due} <small>({time(change.recorded_at)})</small>
+        {descriptions[change.action]}: {when((change.requested??change.due)+'T12:00:00')}. <small>{when(change.recorded_at,true)}</small>
       </li>)}</ol>
       {(page>0||list.data?.more)&&<div className="buttons">
-        <Button disabled={!page} onClick={()=>go(page-1)}>Newer decisions</Button>
-        <Button disabled={!list.data?.more} onClick={()=>go(page+1)}>Older decisions</Button>
+        <Button disabled={!page} onClick={()=>go(page-1)}>Newer</Button>
+        <Button disabled={!list.data?.more} onClick={()=>go(page+1)}>Older</Button>
       </div>}
     </CollapseContent>
   </Collapse>;

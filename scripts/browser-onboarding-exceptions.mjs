@@ -69,7 +69,7 @@ export async function onboardingExceptions({requester,provider,manager,workspace
   await requester.setViewportSize({width:1536,height:900});
   await requester.emulateMedia({forcedColors:null,reducedMotion:null});
   await cancel(hire,'Employee start postponed indefinitely.');
-  await provider.reload();await provider.getByRole('heading',{name:/no open jobs/}).first().waitFor();
+  await provider.reload();await provider.getByRole('heading',{name:/no open jobs|You do not have this job now/}).first().waitFor();
   const response=await api(manager,base+'operations-page');
   assert.equal(response.status,200);
   const {queues}=response.data;
