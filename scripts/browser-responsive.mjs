@@ -22,7 +22,7 @@ for(const width of [1440,390]){
  await page.setViewportSize({width,height:910});
  for(const path of ['/','/product','/solutions','/pricing','/docs','/contact','/support','/support/delivery-lab','/login','/signup','/about','/status','/security','/accessibility','/privacy','/cookies','/terms','/data-agreement','/subprocessors']){
  const res=await page.goto(origin+path);assert.equal(res.status(),200);
- if(path==='/support/delivery-lab')await page.getByRole('heading',{name:'How can we help?'}).waitFor();
+ if(path==='/support/delivery-lab')await page.getByRole('heading',{name:'Ask us'}).waitFor();
  await page.locator('h1').first().waitFor();await page.evaluate(()=>document.fonts.ready);
  const title=await page.locator('h1').first().innerText();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' overflow');
