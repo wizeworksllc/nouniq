@@ -1,6 +1,6 @@
 import {Button,ChatBubble,Tabs,TabsList,TabsPanel,TabsTab,Textarea} from '@wizeworks/silicaui-react';
 import {Lock} from 'lucide-react';
-import {useState,type ReactNode} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import {api,Feedback,useAction,useResource,type Task} from './common.tsx';
 import {exact,Face} from './parts.tsx';
 import {Moved,Pages,useMessages} from './request-updates.tsx';
@@ -77,7 +77,9 @@ function useDraft(current:number){
 }
 // The manager reads the same notes and can add one. A request without an open job has no new notes.
 export function TeamNotes({base,run,node,revision}:{base:string;run:string;node?:string;revision?:number}){
-  const journal=useResource<Entry[]>(base+'handoff/manager/'+run,15000),note=useDraft(revision??0),lines=[...(journal.data??[])].reverse().map(handed);
+  const journal=useResource<Entry[]>(base+'handoff/manager/'+run,15000),note=useDraft(revision??0),lines=[...(journal.data??[])].reverse().map(handed),reload=journal.reload;
+  // When the job moves, its newest note shows at once.
+  useEffect(()=>{if(revision)void reload();},[revision,reload]);
   const send=()=>void note.action.act(async()=>{
     await api(base+'handoff/note',{role:'manager',run,node,revision:note.revision,id:note.id,body:note.body});note.clear();await journal.reload();return 'Saved for the team.';});
   return <>{node&&revision!==undefined&&<div className="rounded-2xl border border-line bg-base-100 p-2 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">

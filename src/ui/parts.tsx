@@ -133,7 +133,7 @@ const far=(value:string)=>days(new Date(value));
 // The day alone, for a fact or a table: Today, Yesterday, January 4.
 export const theDay=(value:string)=>far(value)===0?'Today':when(value);
 // Inside a sentence: at 3:00 PM, yesterday, on Tuesday.
-export const onDay=(value:string)=>far(value)===0?'at '+when(value):far(value)===-1?'yesterday':'on '+when(value);
+export const onDay=(value:string)=>far(value)===0?'at '+when(value):far(value)===-1?'yesterday':far(value)===1?'tomorrow':'on '+when(value);
 export const sinceDay=(value:string)=>far(value)===0?'today':far(value)===-1?'yesterday':when(value);
 export const exact=(value:string)=>when(value,far(value)!==0).replace('Yesterday','yesterday');
 export function dueWords(value:string|null|undefined){

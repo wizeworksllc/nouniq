@@ -83,7 +83,7 @@ try{
  if(dir)await stop.screenshot({path:dir+'review.png'});
  await btn(stop,'Yes, close it').click();await stop.waitFor({state:'hidden'});
  await a.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'initiator',view:'My requests',request:run}));
- await a.getByText('Closed without a reply').first().waitFor();
+ await a.getByText('Closed, because no answer came').first().waitFor();
  assert.equal((await api(a,base+'history/'+run)).state,'cancelled');
  await go('initiator','My requests');await a.getByRole('button',{name:/^Finished, 1/}).click();
  await a.getByLabel('How it ended').selectOption('Closed with no answer');

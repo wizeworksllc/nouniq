@@ -10,7 +10,7 @@ import {Fold} from './service-report.tsx';
 import {Turns} from './setting-page.tsx';
 
 const jobs=[['initiator','Can ask'],['provider','Does the work'],['manager','Decides']] as const;
-const joins:Record<string,string>={initiator:'ask for things',provider:'ask, and do the work',manager:'ask, and decide'};
+const joins:Record<string,string>={initiator:'ask for things',provider:'do the work',manager:'decide'};
 type Edit={row:AccessRow;roles:string[]|null};
 const list=(words:string[])=>words.length>1?words.slice(0,-1).join(', ')+' and '+words.at(-1):words[0];
 function question({row,roles}:Edit){
@@ -39,7 +39,7 @@ export function Access({base,start,go}:{base:string;start:string;go:Go}){
     else await api(base+'organization/access',{actor:row.actor,revision:row.revision,suspended:!row.suspended,reason:why});
     pick();await page.reload();changed();return roles?'Saved. It works for '+name+' now.':row.suspended?name+' can come in again.':name+' cannot come in anymore.';
   });
-  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Administration'})}>Settings</BackLink><Heading title="Who can do what" lead="Everybody can ask. Tick the box to let somebody do more.">
+  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Administration'})}>Settings</BackLink><Heading title="Who can do what" lead="Tick a box to let somebody do more. One person can have all of them.">
       <SearchInput className="w-full sm:w-72" maxLength={100} aria-label="Find a person" placeholder={data?'Find one of '+data.total+(data.total===1?' person':' people'):'Find a person'} value={term} onValueChange={v=>{write(v);turn(0);pick();}}/></Heading>
     <Feedback error={page.error}/>{a.notice}<Undecided base={base}/>
     {data&&<Sheet label="People">{!data.rows.length?<p className="m-0 text-muted">Nobody has this name.</p>:<Table stack="2xl" className={tableLook+' @2xl:[&_:is(th,td):nth-child(n+2):nth-child(-n+5)]:text-center'}><thead><tr><th scope="col">Person</th>{jobs.map(([,label])=><th key={label} scope="col">{label}</th>)}<th scope="col">Changes settings</th><th scope="col">Last here</th><th scope="col"><span className="sr-only">More</span></th></tr></thead><tbody>

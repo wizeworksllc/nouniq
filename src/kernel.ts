@@ -1516,7 +1516,7 @@ export class Kernel {
       }
       await cmd.db.query('UPDATE kernel.withdrawals SET state=$3,resolved_by=$4,resolution=$5,resolved_at=now() WHERE tenant=$1 AND id=$2',[who.tenant,id,state,who.actor,note]);
       if(review){
-        await stopOpenWork(cmd.db,who.tenant,review,row.unanswered?'Closed without a reply after a reminder.':row.recovery?'Fulfillment failed. Manager review complete.':row.false_alarm?'Closed as a false alarm':'Request withdrawn',
+        await stopOpenWork(cmd.db,who.tenant,review,row.unanswered?'Closed, because no answer came after a reminder.':row.recovery?'It could not be done. A manager looked at it.':row.false_alarm?'Closed as a false alarm':'Cancelled',
           row.run,row.recovery?'failed':row.unanswered?'no_reply':row.false_alarm?'false_alarm':'withdrawn');
         if(row.recovery)await record(cmd,subject,'recovery.closed',id);
         if(row.false_alarm)await record(cmd,subject,'source.false_alarm_confirmed',id);

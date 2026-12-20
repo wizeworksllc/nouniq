@@ -1,6 +1,7 @@
 import {submitSignup} from './browser-signup.mjs';
 // Run against a dedicated local Compose project. Browser accounts use unique synthetic emails.
 import {launchBrowser} from './browser-launch.mjs';
+import {builderUrl,createWorkspace,find,menu,openStep,pageUrl,publish,row,saved,step,takeJob,unfold,yourAccount} from './browser-parts.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -75,6 +76,11 @@ async function waitForRecord(page,path,ready,description){
     await sleep(150);
   }while(Date.now()<deadline);
   assert.fail('Timed out waiting for '+description);
+}
+async function waitForCount(list,count){
+  const deadline=Date.now()+12000;
+  while(await list.count()!==count&&Date.now()<deadline)await sleep(100);
+  assert.equal(await list.count(),count);
 }
 async function api(page, path, body) {
   return page.evaluate(
@@ -230,154 +236,156 @@ async function verifyDirectoryWorkflow(admin,requester,provider,manager,workspac
   await button(admin,'Import as draft').click();
   await admin.getByRole('table',{name:'Workflow definitions'}).getByRole('row').filter({hasText:'Imported directory workflow'}).getByText(/Awaiting publication/).waitFor();
 }
-async function workspaceDestination(page,label){
-  const menu=button(page,'Navigation menu');
-  await page.getByRole('main').waitFor();
-  if(await menu.isVisible() && await menu.getAttribute('aria-expanded')==='false')await menu.click();
-  const destination=button(page.getByRole('navigation',{name:'Workspace views'}),label);
-  await destination.waitFor();
-  return destination;
-}
 async function verifyOnboarding(admin,requester,provider,manager,workspace,base){
   const service='New colleague onboarding',employee='Sam Morgan';
-  await button(admin,'Workflows').click();await admin.getByText('Set up employee onboarding',{exact:true}).click();
-  await admin.getByLabel('Onboarding service name').fill(service);
-  for(const label of ['People operations owner','IT owner','Facilities owner'])await admin.getByLabel(label,{exact:true}).selectOption({label:'Sky'});
-  await admin.getByLabel('Readiness approver',{exact:true}).selectOption({label:'Robin'});
-  await button(admin,'Publish onboarding workflows').click();
-  await admin.getByText('Published '+service+' and its three related workflows.',{exact:true}).waitFor();
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','New'));
+  await admin.getByRole('radiogroup',{name:'Start with'}).getByText('A new person starts, with three teams').click();
+  const teams=admin.getByRole('region',{name:'Who does each part?'});
+  await teams.getByLabel('The name that people see').fill(service);
+  for(const team of ['People operations','IT','Facilities'])await teams.getByRole('combobox',{name:'Who does the part of '+team,exact:true}).selectOption({label:'Sky'});
+  await teams.getByLabel('Who says that all is ready').selectOption({label:'Robin'});
+  await button(teams,'Make them and publish').click();
+  const workflows=admin.getByRole('region',{name:'Workflows'});
+  for(const name of [service,...['People operations','IT','Facilities'].map(t=>service+' · '+t)])await button(workflows,'Open '+name).waitFor();
   if(process.argv.includes('--onboarding-exceptions')){
     const {onboardingExceptions}=await import('./browser-onboarding-exceptions.mjs');
-    return onboardingExceptions({admin,requester,provider,manager,workspace,base,service,employee,api,button,origin,accessibility});
+    return onboardingExceptions({admin,requester,provider,manager,workspace,base,service,employee,api,button,origin,accessibility,askToCancel,unfold,pageUrl,row});
   }
-  await button(admin.getByRole('table',{name:'Workflow definitions'}).getByRole('row').filter({has:admin.getByRole('heading',{name:service,exact:true})}),'Edit').click();
-  await admin.locator('[data-step-id="departments"]').click();
-  const mapping=admin.getByRole('group',{name:service+' · IT inputs',exact:true});
-  assert.equal(await mapping.getByLabel('Parent answer for Employee name').inputValue(),'newHire');
-  await button(admin,'Test run').click();
-  const simulation=admin.getByRole('region',{name:'Test run',exact:true});
-  await simulation.getByLabel(/Employee name/).fill('Test employee');
+  await button(workflows,'Open '+service).click();
+  const parts=await openStep(admin,2);
+  const mapping=parts.getByRole('group',{name:'Answers for “'+service+' · IT”'});
+  assert.equal(await mapping.getByRole('combobox',{name:'Where the answer comes from: Employee name'}).inputValue(),'newHire');
+  await button(admin,'Try each step yourself').click();
+  const simulation=admin.getByRole('region',{name:'Try each step yourself'});
+  await simulation.getByRole('textbox',{name:/Employee name/}).fill('Test employee');
   await simulation.getByLabel(/Start date/).fill('2027-02-01');
-  await simulation.getByText('Test external and related work outcomes').click();
-  await simulation.getByRole('combobox',{name:/Related workflows test outcome/}).selectOption({label:service+' · IT declines'});
-  await button(simulation,'Start simulation').click();
-  await button(simulation,'Simulate resumption').click();
-  await simulation.getByText('Declined in '+service+' · IT',{exact:true}).waitFor();
-  await button(simulation,'Close test').click();
-  await (await workspaceDestination(requester,'Services')).click();
-  await requester.getByRole('searchbox',{name:'Find a service'}).fill(service);
-  await button(requester,'Request '+service).click();
-  await requester.getByLabel('Employee name').fill(employee);
+  await simulation.getByRole('combobox',{name:/^What happens at step 2/}).selectOption({label:'“'+service+' · IT” stops'});
+  await button(simulation,'Start the test').click();
+  await button(simulation,'Go on').click();
+  await simulation.getByText('It stops here.',{exact:true}).waitFor();
+  await simulation.getByText(new RegExp(service+' · IT')).first().waitFor();
+  await button(simulation,'Stop the test').click();
+  await requester.goto(pageUrl(origin,workspace.tenant,'initiator','Services'));
+  await requester.getByRole('textbox',{name:'What do you need?'}).fill(service);
+  await button(requester,'Ask for '+service).click();
+  await requester.getByRole('textbox',{name:'Employee name'}).fill(employee);
   await requester.getByLabel('Start date').fill('2027-02-01');
-  await button(requester,'Review request').click();
-  await button(requester.getByRole('region',{name:'Review your request'}),'Submit request').click();
+  await button(requester,'Send request').click();
   await requester.getByText('0 of 3 finished',{exact:true}).waitFor();
   const run=new URL(requester.url()).searchParams.get('request');
   assert.ok(run);
   const children=(await api(requester,base+'request-detail/'+run)).data.children;
   for(const child of children){
-    await provider.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'provider',q:child.run}));
-    const detail=provider.getByRole('region',{name:'Task details'});
-    await detail.getByRole('heading',{name:child.definition,exact:true}).waitFor();
-    await detail.getByText(employee,{exact:true}).waitFor();
-    await button(detail,'Complete task').click();
+    await provider.goto(pageUrl(origin,workspace.tenant,'provider','',{q:child.run}));
+    const detail=provider.getByRole('region',{name:'This job'});
+    await detail.getByRole('heading',{level:2,name:child.definition,exact:true}).waitFor();
+    await detail.getByText(employee,{exact:true}).first().waitFor();
+    await button(detail,'Mark it done').click();
+    await provider.getByText('Done. Good work.').first().waitFor();
   }
-  await manager.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'manager'}));
-  await button(manager.locator('article.card.task').filter({hasText:service}),'Approve').click();
-  await requester.getByText('Employee ready to start',{exact:true}).waitFor();
-  await admin.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'designer',view:'Workflows'}));
-  await admin.getByText('Import or export a workflow',{exact:true}).click();
-  await admin.getByLabel('Published workflow',{exact:true}).selectOption(service);
-  const download=admin.waitForEvent('download');await button(admin,'Export workflow').click();
+  await manager.goto(pageUrl(origin,workspace.tenant,'manager','Stuck'));
+  await button(manager.getByRole('article',{name:service+' for Riley'}),'Yes, go ahead').click();
+  await requester.getByText(/^Employee ready to start/).first().waitFor();
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Changes',{q:service}));
+  const download=admin.waitForEvent('download');await button(admin,'Save a copy as a file').click();
   const stream=await (await download).createReadStream(),chunks=[];for await(const part of stream)chunks.push(part);
   const bytes=Buffer.concat(chunks);assert.equal(JSON.parse(bytes).dependencies.length,3);
-  await admin.getByLabel('Workflow package').setInputFiles({name:'onboarding.json',mimeType:'application/json',buffer:bytes});
-  await admin.getByLabel('Imported workflow name').fill('Transferred onboarding');
-  assert.ok(await button(admin,'Import as draft').isDisabled());
-  await admin.getByLabel(/^Destination provider for /).selectOption({label:'Sky'});
-  await admin.getByLabel(/^Destination manager for /).selectOption({label:'Robin'});
-  await button(admin,'Import as draft').click();
-  await admin.getByRole('heading',{name:'Review and publish in this order'}).waitFor();
-  const copy=admin.getByRole('table',{name:'Workflow definitions'}).getByRole('row').filter({has:admin.getByRole('heading',{name:'Transferred onboarding',exact:true})});
-  await button(copy,'Edit').waitFor();
-  await button(admin,'Administration').click();await admin.getByRole('button',{name:'Service policies',exact:true}).click();await admin.getByText('Update multiple services',{exact:true}).click();
-  const selected=admin.getByRole('group',{name:'Services to update'});
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Import'));
+  await admin.locator('input[type=file]').setInputFiles({name:'onboarding.json',mimeType:'application/json',buffer:bytes});
+  await admin.getByLabel('Its name here').fill('Transferred onboarding');
+  // The same people are here, so they are picked already. Without a person, nothing comes in.
+  const worker=admin.getByRole('combobox',{name:/^Person who does the work for /}).first(),boss=admin.getByRole('combobox',{name:/^Manager for /});
+  assert.equal(await worker.locator('option:checked').innerText(),'Sky');assert.equal(await boss.locator('option:checked').innerText(),'Robin');
+  await worker.selectOption('');assert.ok(await button(admin,'Bring it in').isDisabled());
+  await worker.selectOption({label:'Sky'});
+  await button(admin,'Bring it in').click();
+  await admin.getByText('Look at them and publish them, in this order:').waitFor();
+  await admin.getByRole('button',{name:/Transferred onboarding$/}).waitFor();
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Administration',{q:'Services'}));
+  const many=await unfold(admin.getByRole('main'),'Change many at the same time');
   const review=(await api(admin,base+'catalog-settings')).data.find(s=>s.definition===service)?.review_on;
   assert.match(review,/^\d{4}-\d{2}-\d{2}$/);
-  await selected.getByRole('checkbox',{name:service+' \u00b7 Review '+review,exact:true}).check();
-  await selected.getByRole('checkbox',{name:'Transferred onboarding',exact:true}).check();
-  await admin.getByLabel('Policy change',{exact:true}).selectOption('review');
-  await admin.getByLabel('New review date',{exact:true}).fill('2027-04-01');
-  await button(admin,'Preview service changes').click();
-  const preview=admin.getByRole('region',{name:'Service change preview'});
+  const which=many.getByRole('group',{name:'Which ones'});
+  await which.getByRole('checkbox',{name:service,exact:true}).check();
+  await which.getByRole('checkbox',{name:'Transferred onboarding',exact:true}).check();
+  await many.getByRole('combobox',{name:'What changes'}).selectOption('review');
+  await many.getByLabel('Day',{exact:true}).fill('2027-04-01');
+  await button(many,'Show me what changes').click();
+  const preview=many.getByRole('region',{name:'What changes'});
   await preview.getByRole('listitem').first().waitFor();assert.equal(await preview.getByRole('listitem').count(),2);
-  await accessibility(admin,'Bulk service policy review');
-  await preview.getByLabel('Reason for service changes').fill('Quarterly access review');
-  await button(preview,'Apply service changes').click();
-  await admin.getByText('Updated 2 services.',{exact:true}).waitFor();
+  await accessibility(admin,'Change many services at once');
+  await preview.getByLabel('Why?').fill('Quarterly access review');
+  await button(preview,'Change these 2').click();
+  await admin.getByText('We changed 2.',{exact:true}).waitFor();
 }
 async function verifyWorkspaceRecords(admin,requester,workspace,base){
-  await admin.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'designer',view:'Administration'}));
-  await admin.getByRole('button',{name:'Workspace record types',exact:true}).click();
-  await admin.getByText('Manage record types',{exact:true}).click();
-  await admin.getByLabel('Type name',{exact:true}).fill('Research study');
-  await button(admin,'Add record field').click();
-  await admin.getByLabel('Field label',{exact:true}).fill('Research area');
-  await admin.getByLabel('Required field',{exact:true}).check();
-  await button(admin,'Add record field').click();
-  await admin.getByLabel('Field label',{exact:true}).last().fill('Confidential review');
-  await admin.getByLabel('Administrators only',{exact:true}).last().check();
-  await button(admin,'Publish record type').click();
-  await admin.getByText('Manage workspace records',{exact:true}).click();
-  await admin.getByLabel('Workspace record reference',{exact:true}).fill('ST-42');
-  await admin.getByLabel('Workspace record name',{exact:true}).fill('Wetland survey');
-  await admin.getByLabel('Research area',{exact:true}).fill('Estuary');
-  await admin.getByLabel('Confidential review',{exact:true}).fill('CoastlineMarker');
-  await button(admin,'Save workspace record').click();
-  await admin.getByLabel('Workspace record to edit').getByRole('option',{name:'ST-42 · Wetland survey'}).waitFor({state:'attached'});
-  await requester.getByLabel('Search NounIQ').fill('Estuary');
-  await requester.getByRole('button',{name:/Wetland survey.*Workspace record/}).click();
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Administration',{q:'Records'}));
+  await button(admin,'Make a kind').click();
+  const kind=admin.getByRole('region',{name:'A new kind'});
+  await kind.getByLabel('Name',{exact:true}).fill('Research study');
+  await button(kind,'Add a field').click();
+  const first=kind.getByRole('group',{name:'Field 1'}),second=kind.getByRole('group',{name:'Field 2'});
+  await first.getByRole('textbox',{name:'Field 1'}).fill('Research area');
+  await first.getByLabel('Must have an answer').check();
+  await button(kind,'Add a field').click();
+  await second.getByRole('textbox',{name:'Field 2'}).fill('Confidential review');
+  await second.getByLabel('Only administrators see it').check();
+  await button(kind,'Make it').click();
+  const list=admin.getByRole('region',{name:'The list'});
+  await button(list,'Research study').click();
+  await list.getByLabel('Name',{exact:true}).fill('Wetland survey');
+  await list.getByLabel('Number',{exact:true}).fill('ST-42');
+  await list.getByLabel('Research area',{exact:true}).fill('Estuary');
+  await list.getByLabel('Confidential review (only administrators)',{exact:true}).fill('CoastlineMarker');
+  await button(list,'Add it').click();
+  await button(list,'Change Wetland survey').waitFor();
+  await find(requester,'Estuary',/Wetland survey/);
   await requester.getByText('Research study details',{exact:true}).click();
   await requester.getByText('Estuary',{exact:true}).waitFor();
   assert.equal(await requester.getByText(/CoastlineMarker|Confidential review/).count(),0);
-  await requester.getByLabel('Request title').fill('Review field study');
-  await requester.getByLabel('What needs to happen?').fill('Check the survey results for ST-42.');
+  await requester.getByLabel('Say it in a few words').fill('Review field study');
+  await requester.getByRole('textbox',{name:'Tell us more'}).fill('Check the survey results for ST-42.');
   await button(requester,'Save for later').click();
-  await button(requester,'Review request').click();
-  await requester.getByRole('region',{name:'Review your request'}).getByText('ST-42 · Wetland survey',{exact:true}).waitFor();
-  await button(requester,'Submit request').click();
-  await requester.getByText('ST-42 · Wetland survey',{exact:true}).first().waitFor();
+  // The saved request is one form. It names the record, and it goes out from there.
+  await requester.getByText(/^Draft saved/).waitFor();
+  assert.match(await requester.getByRole('combobox',{name:'Related record'}).locator('option:checked').innerText(),/Wetland survey · ST-42/);
+  await button(requester,'Send request').click();
+  await requester.getByRole('complementary',{name:'Details'}).getByText('Wetland survey',{exact:true}).waitFor();
+  await requester.getByRole('complementary',{name:'Details'}).getByText('ST-42',{exact:true}).waitFor();
   await accessibility(requester,'Requester custom-record request');
   const submitted=(await api(requester,base+'requests')).data.runs.find(r=>r.subject==='Review field study');
   assert.ok(submitted);assert.equal((await api(requester,base+'request-detail/'+submitted.run)).data.request_type,'custom');
 }
 
 async function verifyAccess(admin,provider,workspace,base){
-  await admin.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'designer',view:'People'}));
-  await provider.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'provider'}));
-  const people=admin.getByRole('combobox',{name:'Workspace member',exact:true});
-  await people.selectOption({label:'Sky'});
-  const roles=admin.getByRole('group',{name:'Roles for Sky'});
-  const requesterRole=roles.getByRole('checkbox',{name:'Requester',exact:true});
-  await requesterRole.check();await admin.getByLabel('Reason for role changes').fill('Support and request equipment');
-  await button(admin,'Save workspace roles').click();
-  await button(admin,'Save workspace roles').waitFor({state:'hidden'});
-  assert.equal((await api(provider,base+'requests')).status,200);
-  await requesterRole.uncheck();await admin.getByLabel('Reason for role changes').fill('Return to provider duties');
-  await button(admin,'Save workspace roles').click();
-  await button(admin,'Save workspace roles').waitFor({state:'hidden'});
-  assert.equal((await api(provider,base+'requests')).status,403);
-  await admin.getByLabel('Reason for access change').fill('End of coverage');
-  await button(admin,'Suspend workspace access').click();
-  await admin.getByText('Workspace access suspended.',{exact:true}).waitFor();
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Access'));
+  await provider.goto(pageUrl(origin,workspace.tenant,'provider'));
+  const people=admin.getByRole('region',{name:'People',exact:true});
+  const decides=people.getByRole('checkbox',{name:'Sky, decides'}),why=admin.getByRole('textbox',{name:/Why\?$/});
+  const change=async(on,reason,question)=>{
+    await decides.setChecked(on);
+    await admin.getByRole('textbox',{name:question+' Why?'}).fill(reason);await button(admin,'Save it').click();
+    await admin.getByText('Saved. It works for Sky now.').waitFor();await why.waitFor({state:'hidden'});
+  };
+  assert.equal((await api(provider,base+'nav-counts/manager')).status,403);
+  await change(true,'Support and decide','Let Sky decide?');
+  assert.equal((await api(provider,base+'nav-counts/manager')).status,200);
+  await change(false,'Return to provider duties','Sky cannot decide anymore?');
+  assert.equal((await api(provider,base+'nav-counts/manager')).status,403);
+  await button(admin,'More about Sky').click();
+  await admin.getByRole('menuitem',{name:'Take all access away'}).click();
+  await why.fill('End of coverage');await button(admin,'Take it away').click();
+  await admin.getByText('Sky cannot come in anymore.').waitFor();
   assert.equal((await api(provider,base+'team-queue')).status,403);
-  await provider.getByRole('heading',{name:'Workspace access unavailable'}).waitFor({timeout:22000});
+  await provider.getByRole('heading',{level:1,name:'You cannot open this workspace now.'}).waitFor({timeout:22000});
   await accessibility(provider,'Suspended workspace access');
-  await people.selectOption({label:'Sky · Suspended'});await admin.getByLabel('Reason for access change').fill('Coverage restored');
-  await button(admin,'Restore workspace access').click();
-  await admin.getByText('Workspace access restored.',{exact:true}).waitFor();
-  await provider.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'provider'}));
-  await provider.getByRole('heading',{name:'My work',exact:true}).waitFor();
+  await people.getByText('No access now').waitFor();
+  await button(admin,'More about Sky').click();
+  await admin.getByRole('menuitem',{name:'Give the access back'}).click();
+  await why.fill('Coverage restored');await button(admin,'Save it').click();
+  await admin.getByText('Sky can come in again.').waitFor();
+  await provider.goto(pageUrl(origin,workspace.tenant,'provider'));
+  await menu(provider,'My work').waitFor();
   assert.equal((await api(provider,base+'team-queue')).status,200);
 }
 
@@ -387,83 +395,91 @@ async function verifyDuplicates(admin,requester,manager,workspace,base){
     assert.equal(res.status,200);return res.data.run;
   }
   const source=await report(requester,'North door sticks'),primary=await report(admin,'Lobby door jam');
-  await manager.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'manager'}));
-  await manager.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Duplicates'});
-  await button(manager,'Review duplicate requests').click();
-  const panel=manager.getByRole('region',{name:'Duplicate requests',exact:true});
-  async function choose(label,title,id,suffix=''){
-    const search=panel.getByRole('region',{name:label,exact:true});
-    await search.getByRole('searchbox').fill(id);await button(search,'Search requests').click();
-    await button(search,title+' · '+id.slice(0,8)+suffix).click();
+  // The page of one request leads to the page where a manager joins it with another one.
+  await manager.goto(pageUrl(origin,workspace.tenant,'manager','',{q:source}));
+  await unfold(manager.getByRole('region',{name:'About this request'}),'Same as another request?');
+  await button(manager,'Join it with another one').click();
+  const joined=manager.getByRole('region',{name:'Joined requests'}),main=manager.getByRole('main');
+  async function choose(id,title,also){
+    await main.getByRole('searchbox',{name:'Title or number of a request'}).fill(id);await button(main,'Find it').click();
+    const line=row(main.getByRole('list',{name:'Requests that match'}),title);
+    if(also)await main.getByRole('list',{name:'Requests that match'}).getByText(also).waitFor();
+    await line.click();
   }
-  await choose('Find request to review','North door sticks',source);
-  await button(panel,'Mark as duplicate').click();
-  await choose('Find primary request','Lobby door jam',primary);
-  await panel.getByLabel('Review reason').fill('Internal duplicate review note');await button(panel,'Save duplicate review').click();
-  const detail=panel.getByRole('region',{name:'Duplicate review details'});
-  await detail.getByText('Duplicate review saved.',{exact:true}).waitFor();
-  await button(detail,'Lobby door jam · '+primary.slice(0,8)).click();
-  await detail.getByRole('heading',{name:'Requests marked as duplicates'}).waitFor();
-  await button(panel,'Choose another request').click();
+  await choose(primary,'Lobby door jam');
+  await main.getByText('“North door sticks” and “Lobby door jam” become one job.').waitFor();
+  await main.getByLabel('Why?').fill('Internal duplicate review note');await button(main,'Make it one job').click();
+  await main.getByText('Joined. It is one job now.',{exact:true}).waitFor();
+  await main.getByText('Internal duplicate review note').waitFor();
+  await row(joined,'Lobby door jam').waitFor();
   const third=await report(requester,'Door latch seized');
-  await choose('Find request to review','Door latch seized',third);
-  await button(panel,'Mark as duplicate').click();
-  await choose('Find primary request','North door sticks',source,' · Use primary request Lobby door jam');
-  await accessibility(manager,'Duplicate review with a selected primary');
-  await panel.getByLabel('Review reason').fill('Third report of the same door');
-  await button(panel,'Save duplicate review').click();
-  await detail.getByText('Duplicate review saved.').waitFor();
-  await button(detail,'Lobby door jam · '+primary.slice(0,8)).click();
-  await button(detail,'Door latch seized · '+third.slice(0,8)).waitFor();
-  await button(detail,'North door sticks · '+source.slice(0,8)).click();
-  await requester.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'initiator',view:'My requests',request:source}));
-  await requester.getByRole('heading',{name:'North door sticks',exact:true}).waitFor();
+  const same=run=>manager.goto(pageUrl(origin,workspace.tenant,'manager','Same',{q:run}));
+  await same(third);
+  await choose(source,'North door sticks',/Joined with Lobby door jam/);
+  await main.getByText('“Door latch seized” and “Lobby door jam” become one job.').waitFor();
+  await accessibility(manager,'Two requests that become one job');
+  await main.getByLabel('Why?').fill('Third report of the same door');
+  await button(main,'Make it one job').click();
+  await main.getByText('Joined. It is one job now.',{exact:true}).waitFor();
+  await same(primary);
+  await row(joined,'Door latch seized').waitFor();await row(joined,'North door sticks').waitFor();
+  await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests',{request:source}));
+  await requester.getByRole('heading',{level:1,name:'North door sticks',exact:true}).waitFor();
   assert.ok(!(await requester.locator('body').innerText()).includes('Internal duplicate review note'));
   assert.equal((await api(requester,base+'duplicate-review?run='+source)).status,403);
-  await button(detail,'Clear duplicate link').click();await detail.getByLabel('Review reason').fill('Different door identified');
-  await button(detail,'Save duplicate review').click();await detail.getByText('No primary request linked.').waitFor();
+  await button(joined,'Split North door sticks, number '+source.slice(0,8)).click();
+  await main.getByText('They are apart again.',{exact:true}).waitFor();
+  assert.equal(await row(joined,'North door sticks').count(),0);
   assert.deepEqual((await api(manager,base+'duplicate-review?run='+primary)).data.members.map(m=>m.run),[third]);
 }
 async function verifyManagerPages(admin,requester,provider,manager,workspace,base){
   const ids=[];
-  for(let i=1;i<=13;i++){
+  for(let i=1;i<=23;i++){
     const result=await api(requester,base+'general-request',{key:randomUUID(),category:'general',context:'',subject:'Dispatch item '+i,details:'Review the item.',files:[]});
     assert.equal(result.status,200);ids.push(result.data.run);
   }
-  await requester.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'initiator',view:'My requests'}));
-  const submitted=requester.getByRole('navigation',{name:'Submitted request pages'});
-  await submitted.getByText('1–10 of 13',{exact:true}).waitFor();
-  await button(submitted,'Next').click();await submitted.getByText('11–13 of 13',{exact:true}).waitFor();
-  assert.equal(await requester.locator(':focus').getAttribute('id'),'my-requests');
+  await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests'));
+  const submitted=requester.getByRole('navigation',{name:'More requests'}),mine=requester.getByRole('list',{name:'Open requests'});
+  await submitted.getByText('Page 1 of 3',{exact:true}).waitFor();
+  await button(submitted,'Older').click();await button(submitted,'Older').click();await submitted.getByText('Page 3 of 3',{exact:true}).waitFor();
+  await waitForCount(mine.getByRole('listitem'),3);
   await accessibility(requester,'Paged request history');
-  const oldTitle=await requester.locator('.request-history article h3').first().innerText();
-  const oldRow=requester.locator('.request-history article').filter({has:requester.getByRole('heading',{name:oldTitle,exact:true})});
-  await button(oldRow,'View progress').click();await requester.getByRole('heading',{name:'Request progress',exact:true}).waitFor();
-  await requester.reload();await oldRow.getByRole('heading',{name:'Request progress',exact:true}).waitFor();await button(oldRow,'Hide progress').click();
-  await requester.getByRole('searchbox',{name:'Find a submitted request'}).fill(ids[1]);
-  await requester.getByRole('heading',{name:'Dispatch item 2',exact:true}).waitFor();await submitted.waitFor({state:'hidden'});
-  await requester.getByLabel('Request status').selectOption('Closed requests');await requester.getByText('No requests match this search.').waitFor();
+  await row(mine,'Dispatch item 1').last().click();
+  const title=requester.getByRole('heading',{level:1,name:/^Dispatch item \d+$/});
+  await title.waitFor();const old=await title.innerText();
+  await requester.waitForFunction(()=>document.activeElement?.id.startsWith('run-'));
+  await requester.reload();await requester.getByRole('heading',{level:1,name:old,exact:true}).waitFor();
+  await requester.getByRole('navigation',{name:'Main'}).getByRole('button',{name:'Your requests'}).click();
+  await requester.getByRole('searchbox',{name:'Find a request'}).fill(ids[1]);
+  await waitForCount(mine.getByRole('listitem'),1);await row(mine,'Dispatch item 2').waitFor();await submitted.waitFor({state:'hidden'});
+  await requester.getByRole('button',{name:/^Finished, /}).click();await requester.getByText('No request matches those words.').waitFor();
   assert.equal((await api(provider,base+'request-page')).status,403);
   assert.equal((await api(provider,base+'operations-page')).status,403);
+  assert.equal((await api(provider,base+'open-work')).status,403);
   assert.equal((await api(manager,base+'operations-page?assignmentPage=-1')).status,400);
-  await manager.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'manager'}));
-  await manager.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Assignment queue'});
-  const pages=manager.getByRole('navigation',{name:'Assignment pages'});
-  await pages.getByText('1–10 of 13',{exact:true}).waitFor({timeout:45000});
-  await button(pages,'Next').click();await pages.getByText('11–13 of 13',{exact:true}).waitFor();
-  assert.equal(await manager.locator(':focus').getAttribute('id'),'assignment-queue');
-  const find=manager.getByRole('searchbox',{name:'Find assignment'});await find.fill(ids[12]);
-  await manager.getByText('1 of 13 open assignments',{exact:true}).waitFor();
-  const row=manager.locator('article.row').filter({has:manager.getByRole('heading',{name:'Dispatch item 13',exact:true})});
-  await button(row,'Assign provider').click();await row.getByLabel('New provider').selectOption({label:'Sky'});
-  await row.getByLabel('Assignment instructions').fill('Receive the item from the final page');await button(row,'Assign task').click();
-  await row.getByText(/Sky · Receive the item from the final page/).waitFor();
-  await manager.getByLabel('Assignment owner',{exact:true}).selectOption({label:'Sky'});
-  await manager.getByText('1 of 13 open assignments',{exact:true}).waitFor();
-  await find.fill('No matching item');await manager.getByText('No assignments match these filters.').waitFor();
-  await button(manager,'Clear assignment filters').click();await pages.getByText('1–10 of 13',{exact:true}).waitFor();
-  await provider.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'provider',q:ids[12]}));
-  await provider.getByRole('region',{name:'Task details'}).getByRole('heading',{name:'Dispatch item 13',exact:true}).waitFor();
+  await waitForRecord(manager,base+'nav-counts/manager',data=>data.open===23,'all open work');
+  await manager.goto(pageUrl(origin,workspace.tenant,'manager'));
+  const pages=manager.getByRole('navigation',{name:'More requests'}),open=manager.getByRole('region',{name:'Open requests'}),lines=open.getByRole('checkbox');
+  await pages.getByText('1 to 20 of 23',{exact:true}).waitFor({timeout:45000});
+  await button(pages,'More').click();await pages.getByText('21 to 23 of 23',{exact:true}).waitFor();
+  assert.equal(await manager.locator(':focus').getAttribute('id'),'open-work');
+  const look=manager.getByRole('searchbox',{name:'Find a request, person or thing'});await look.fill(ids[12]);
+  await waitForCount(lines,1);await button(open,'Dispatch item 13').click();
+  const about=manager.getByRole('region',{name:'About this request'});
+  await about.getByText('Nobody has it').waitFor();
+  await about.getByLabel('What must they know?').fill('Receive the item from the final page');
+  await button(about,'Give it to').click();await manager.getByRole('menuitem',{name:/^Sky/}).click();
+  await manager.getByText('Sky has it now.').waitFor();
+  await manager.getByRole('list',{name:'Notes of the team'}).getByText('Receive the item from the final page').waitFor();
+  await button(manager,'All open work').click();
+  await button(manager,'More filters').click();
+  const owner=manager.getByRole('combobox',{name:'Who has it'});
+  const sky=await owner.locator('option').filter({hasText:/^Sky, 1$/}).getAttribute('value');
+  await owner.selectOption(sky);await waitForCount(lines,1);await button(open,'Dispatch item 13').waitFor();
+  await look.fill('No matching item');await manager.getByText('No request matches.').waitFor();
+  await button(manager,'Show everything').click();await pages.getByText('1 to 20 of 23',{exact:true}).waitFor();
+  await provider.goto(pageUrl(origin,workspace.tenant,'provider','',{q:ids[12]}));
+  await provider.getByRole('region',{name:'This job'}).getByRole('heading',{name:'Dispatch item 13',exact:true}).waitFor();
   const reviewer=(await api(manager,'/api/auth/get-session')).data.user.id;
   for(const middle of [{id:'step',type:'approval',assignee:reviewer,instructions:'Approve the shipment',onReject:'Declined'},
     {id:'step',type:'delay',minutes:60}]){
@@ -471,16 +487,18 @@ async function verifyManagerPages(admin,requester,provider,manager,workspace,bas
     assert.equal((await api(admin,base+'drafts',{definition,revision:0,graph})).status,200);
     assert.equal((await api(admin,base+'publish',{definition,revision:1})).status,200);
     const result=await api(requester,base+'start',{definition,version:1,key:randomUUID()});assert.equal(result.status,200);
-    await manager.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'manager',q:result.data.run}));
+    await waitForRecord(manager,base+'open-work/'+result.data.run,r=>middle.type==='approval'?r.kind==='approval':!!r.wake_at,'the open step');
+    await manager.goto(pageUrl(origin,workspace.tenant,'manager','',{q:result.data.run}));
     if(middle.type==='approval'){
-      await manager.getByRole('heading',{name:'Approve the shipment'}).waitFor();
-      assert.equal(await manager.getByLabel('Find approval').inputValue(),result.data.run);
-      const decision=manager.locator('article.card.task').filter({hasText:'Approve the shipment'});
-      await button(decision,'Approve').click();await manager.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Recent outcomes'});await manager.getByText('Released',{exact:true}).first().waitFor();
-    }else{
-      assert.equal(await manager.getByLabel('Find system wait').inputValue(),result.data.run);
-      await manager.getByRole('region',{name:'Waiting on systems'}).getByRole('heading',{name:definition,exact:true}).waitFor();
-    }
+      await manager.getByText(/Approve the shipment\./).waitFor();
+      await button(manager,'Yes, go ahead').click();
+      await manager.getByText('You said yes. The work goes on.').waitFor();
+      await manager.getByText(/Released\./).waitFor();
+      // A finished request stays in the list of finished ones.
+      await button(manager,'All open work').click();await button(manager,'More filters').click();
+      await manager.getByRole('combobox',{name:'Show',exact:true}).selectOption({label:'Finished'});
+      await button(manager.getByRole('region',{name:'Finished requests'}),definition).waitFor();
+    }else await manager.getByText(/^It goes on by itself /).waitFor();
   }
 }
 async function verifyAccessUnavailable(admin,requester,provider,manager,workspace,base){
@@ -494,19 +512,22 @@ async function verifyAccessUnavailable(admin,requester,provider,manager,workspac
   const created=await api(requester,base+'start',{definition,version:1,key:randomUUID()});
   assert.equal(created.status,200);
   const run=created.data.run;
-  await provider.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'provider',q:run}));
-  const panel=provider.getByRole('region',{name:'Manual access verification'});
+  await waitForRecord(provider,base+'nav-counts/provider',data=>data.mine===2,'the access check');
   await provider.setViewportSize({width:320,height:740});
-  await panel.getByLabel('Access result').selectOption('license');
-  await panel.getByText(/Message to requester · No license/).waitFor();
+  await provider.goto(pageUrl(origin,workspace.tenant,'provider','',{q:run}));
+  const panel=provider.getByRole('region',{name:'Check the access'});
+  await panel.getByLabel('Does Riley have the access now?').selectOption({label:'No, there is no free license'});
+  await panel.getByText(/^We tell Riley: There is no free license/).waitFor();
   assert.equal((await api(manager,base+'provisioning/unavailable',{run,node:'grant',revision:1,reason:'license'})).status,403);
   await accessibility(provider,'Phone-sized manual access refusal');
-  await button(panel,'Close without granting access').press('Enter');
-  await provider.getByText('Request closed without granting access.',{exact:true}).waitFor();
-  await requester.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'initiator',view:'My requests',request:run}));
-  await requester.getByText(/No license is available/).first().waitFor();
-  await requester.getByText(/The provider could not grant access/).waitFor();
+  await button(panel,'Close it without access').press('Enter');
+  await provider.getByText('Closed. Nobody got access.').first().waitFor();
+  await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests',{request:run}));
+  await requester.getByText(/There is no free license/).first().waitFor();
+  await unfold(requester.getByRole('complementary',{name:'Details'}),'Every step');
+  await requester.getByText('We could not give you the access').waitFor();
   assert.ok(!(await requester.locator('body').innerText()).includes('License activated.'));
+  await provider.setViewportSize({width:1536,height:900});
   console.log('Passed provider license refusal, requester outcome, manager denial and suppression of the success step.');
 }
 async function startApprovalTimeout(admin,requester,manager,workspace,base){
@@ -515,90 +536,92 @@ async function startApprovalTimeout(admin,requester,manager,workspace,base){
     {id:'e',type:'end',outcome:'Travel approved'}];
   const graph={nodes,edges:[{from:'s',to:'review'},{from:'review',to:'e'}]};
   assert.equal((await api(admin,base+'drafts',{definition,revision:0,graph})).status,200);
-  await admin.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'designer',view:'Workflows',q:definition}));
-  await admin.locator('[data-step-id="review"]').click();
-  await admin.getByLabel('Work calendar').selectOption('elapsed');
-  await admin.getByLabel('Time allowed (minutes)').fill('1');
-  await admin.getByLabel('When approval is overdue').selectOption('decline');
+  await admin.goto(builderUrl(origin,workspace.tenant,definition));
+  const yes=await openStep(admin,2);
+  await yes.getByRole('combobox',{name:'Time to answer'}).selectOption('1 hour');
+  await button(yes,'Change the exact time and the working hours').click();
+  await yes.getByRole('spinbutton',{name:'Time limit'}).fill('1');
+  await yes.getByRole('combobox',{name:/^Time limit, /}).selectOption('1');
+  await yes.getByRole('combobox',{name:'What happens then'}).selectOption('stop');
   const outcome='Travel window expired before approval.';
-  await admin.getByLabel('Outcome if approval expires').fill(outcome);
   const release=Promise.withResolvers();
   await admin.route('**'+base+'drafts',async route=>{
     await release.promise;await route.continue();
   },{times:1});
-  const simulation=admin.getByRole('region',{name:'Test run',exact:true});
+  await yes.getByLabel('What the person reads when nobody answers in time').fill(outcome);
+  const simulation=admin.getByRole('region',{name:'Try each step yourself'});
   try{
-    await button(admin,'Save draft').click();
-    await admin.getByText('Saving draft…',{exact:true}).waitFor();
-    await button(admin,'Validate').click();
-    await admin.getByText('Workflow is valid.',{exact:true}).waitFor();
-    await button(admin,'Close validation').click();
-    await button(admin,'Preview path').click();
-    await admin.getByRole('heading',{name:'Path preview',exact:true}).waitFor();
-    await button(admin,'Preview path').click();
-    await button(admin,'Test run').click();
-    await button(simulation,'Start simulation').click();
+    // A slow save does not stop the person from looking at the way and trying it.
+    await admin.getByText(/Saving…/).waitFor();
+    await admin.getByRole('list',{name:'The way it goes'}).getByText('Travel declined').waitFor();
+    assert.equal(await admin.getByRole('button',{name:/to finish$/}).count(),0);
+    await button(admin,'Try each step yourself').click();
+    await button(simulation,'Start the test').click();
   }finally{release.resolve();}
-  await button(simulation,'Simulate missed deadline').click();
-  await simulation.getByRole('heading',{name:'Declined',exact:true}).waitFor();
+  await button(simulation,'Nobody does it in time').click();
+  await simulation.getByText('It stops here.',{exact:true}).waitFor();
   await simulation.getByText(outcome,{exact:true}).first().waitFor();
-  await button(simulation,'Close test').click();
-  await button(admin,'Publish').click();await admin.getByText(/Version .+ published\./).waitFor();
+  await button(simulation,'Stop the test').click();
+  await saved(admin);await publish(admin);
   const version=(await api(requester,base+'request-catalog')).data.services.find(s=>s.definition===definition).version;
   const created=await api(requester,base+'start',{definition,version,key:randomUUID()});
   assert.equal(created.status,200);
   const run=created.data.run;
   return async()=>{
-    await requester.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'initiator',view:'My requests',request:run}));
-    await requester.getByText(outcome,{exact:true}).waitFor({timeout:100000});
-    await requester.getByText(/approval deadline passed and the request was declined automatically/).waitFor();
+    await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests',{request:run}));
+    await requester.getByText(new RegExp('^'+outcome)).first().waitFor({timeout:100000});
+    await unfold(requester.getByRole('complementary',{name:'Details'}),'Every step');
+    await requester.getByText('Nobody answered in time, so the request stopped').waitFor();
     assert.equal((await api(manager,base+'decisions',{run,node:'review',decision:'approved'})).status,404);
     console.log('Passed visual deadline authoring, missed-deadline simulation, automatic decline, requester outcome and denial of late decisions.');
   };
 }
 async function verifyCoverage(admin,requester,provider,manager,workspace,base){
-  const visit=(role,params={})=>origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role,...params});
+  const visit=(role,params={},view='')=>pageUrl(origin,workspace.tenant,role,view,params);
   const create=async()=>{
     const result=await api(requester,base+'start',{definition:'Shipment approval',version:1,key:randomUUID()});
-    assert.equal(result.status,200);return result.data.run;
+    assert.equal(result.status,200);await waitForRecord(manager,base+'open-work/'+result.data.run,r=>r.kind==='approval','the decision');return result.data.run;
   };
   const first=await create();
   await manager.goto(visit('manager',{q:first}));
-  await button(manager,'Approve').waitFor();
+  await button(manager,'Yes, go ahead').waitFor();
   assert.equal((await api(provider,base+'approvals/coverage')).status,403);
-  await button(manager,'Manage approval coverage').click();
-  const panel=manager.getByRole('region',{name:'Approval coverage'});
-  await panel.getByLabel('Covering manager').selectOption({label:'Morgan'});
-  const localTime=delta=>manager.evaluate(offset=>{
-    const now=new Date(Date.now()+offset);
-    return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
-  },delta);
-  await panel.getByLabel('Coverage starts').fill(await localTime(-60000));
-  await panel.getByLabel('Coverage ends').fill(await localTime(-120000));
-  await panel.getByLabel('Reason for coverage').fill('Private leave details');
-  await button(panel,'Save approval coverage').click();
-  await panel.getByText(/Choose another manager, a valid time range/).waitFor();
-  await panel.getByLabel('Coverage ends').fill(await localTime(3600000));
-  await button(panel,'Save approval coverage').click();
-  await panel.getByText('Morgan covers you',{exact:true}).waitFor();
-  await button(manager,'Approve').waitFor({state:'hidden'});
-  await manager.reload();await button(manager,'Manage approval coverage').click();
-  await panel.getByText(/1 pending/).waitFor();
-  await accessibility(manager,'Scheduled approval coverage');
+  await menu(manager,'Cover my decisions').click();
+  const plan=manager.getByRole('region',{name:'Pick who decides for you'}),out=manager.getByRole('region',{name:'Who decides for you',exact:true});
+  await plan.getByLabel('Who decides for you').selectOption({label:'Morgan'});
+  const today=await manager.evaluate(()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);});
+  const before=new Date(Date.parse(today)-864e5).toISOString().slice(0,10);
+  await plan.getByLabel('First day').fill(today);
+  await plan.getByLabel('Last day').fill(before);
+  await plan.getByLabel('Why',{exact:true}).fill('Private leave details');
+  assert.ok(await button(plan,'Save it').isDisabled(),'The last day cannot be before the first day');
+  const morgan=(await api(admin,'/api/auth/get-session')).data.user.id;
+  assert.equal((await api(manager,base+'approvals/coverage',{id:randomUUID(),delegate:morgan,startsAt:new Date(Date.now()-6e4).toISOString(),endsAt:new Date(Date.now()-12e4).toISOString(),reason:'Private leave details'})).status,422);
+  await plan.getByLabel('Last day').fill(today);
+  await button(plan,'Save it').click();
+  await manager.getByText('Morgan decides for you then.',{exact:true}).waitFor();
+  await out.getByText('Morgan',{exact:true}).waitFor();
+  await manager.goto(visit('manager',{q:first}));
+  await manager.getByRole('heading',{level:1}).waitFor();
+  assert.equal(await button(manager,'Yes, go ahead').count(),0);
+  await manager.goto(visit('manager',{},'Cover'));
+  await out.getByText(/1 decision waits\./).waitFor();
+  await accessibility(manager,'Somebody else decides for a while');
   const second=await create();
   await admin.goto(visit('manager',{q:second}));
-  const decision=admin.locator('article.card.task').filter({hasText:'Approve the shipment'});
-  await decision.getByText('Assigned to you for temporary approval coverage.').waitFor();
-  assert.equal(await button(decision,'Delegate approval').count(),0);
+  await admin.getByText(/^You decide this for another manager who is away\./).waitFor();
+  assert.equal(await button(admin,'Not for me').count(),0);
   const explanation='No shipping budget remains this quarter.';
-  await decision.getByLabel('Explanation for the requester (optional)').fill(explanation);
-  await button(decision,'Decline').click();
-  await admin.getByText('Request declined.',{exact:true}).waitFor();
-  await requester.goto(visit('initiator',{view:'My requests',request:second}));
-  await requester.getByText(explanation,{exact:true}).waitFor();
+  await button(admin,'No').click();
+  await admin.getByLabel(/^Why not\?/).fill(explanation);
+  await button(admin,'Say no').click();
+  await admin.getByText('You said no. Riley knows it now.',{exact:true}).waitFor();
+  await requester.goto(visit('initiator',{request:second},'My requests'));
+  await requester.getByRole('list',{name:'What happened'}).getByText(explanation,{exact:true}).waitFor();
   assert.ok(!(await requester.locator('body').innerText()).includes('Private leave details'));
-  await button(panel,'End coverage').click();await panel.getByText('Approval coverage ended.').waitFor();
-  await button(manager,'Approve').click();await manager.getByText('Request approved.',{exact:true}).waitFor();
+  await button(out,'Stop Morgan').click();await manager.getByText('You decide again.').waitFor();
+  await manager.goto(visit('manager',{q:first}));
+  await button(manager,'Yes, go ahead').click();await manager.getByText('You said yes. The work goes on.',{exact:true}).waitFor();
   console.log('Passed coverage validation, reassignment, new approval, private reason, requester explanation and return of pending work.');
 }
 async function verifyTimer(admin,requester,manager,workspace,base){
@@ -606,17 +629,22 @@ async function verifyTimer(admin,requester,manager,workspace,base){
   assert.equal((await api(admin,base+'drafts',{definition,revision:0,graph:{nodes,edges:[{from:'s',to:'wait'},{from:'wait',to:'e'}]}})).status,200);
   assert.equal((await api(admin,base+'publish',{definition,revision:1})).status,200);
   const {run}=(await api(requester,base+'start',{definition,version:1,key:randomUUID()})).data;
-  const url=(role,params={})=>origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role,...params});
   await manager.setViewportSize({width:320,height:740});
-  await manager.goto(url('manager'));
-  await manager.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'System waits'});
-  const wait=manager.getByRole('region',{name:'Waiting on systems'}).locator('article').filter({hasText:definition});
-  await button(wait,'Reschedule workflow timer').click();await wait.getByLabel('New resume time in your time zone').fill('2031-06-16T13:30');
-  await wait.getByLabel('Reason for changing the timer').fill('Review with the shift lead.');
+  // The manager finds it under the work that waits by itself.
+  await manager.goto(pageUrl(origin,workspace.tenant,'manager'));
+  await button(manager,'More filters').click();await manager.getByRole('combobox',{name:'Show',exact:true}).selectOption({label:'Waits by itself'});
+  await button(manager.getByRole('region',{name:'Open requests'}),definition).click();
+  await manager.getByText(/^It goes on by itself /).waitFor();
+  await button(manager,'Change the time').click();
+  await manager.getByLabel('When must it go on?').fill('2031-06-16T13:30');
+  await manager.getByLabel('Why?',{exact:true}).fill('Review with the shift lead.');
   await accessibility(manager,'Phone-sized timer change');
-  await button(wait,'Save resume time').press('Enter');await wait.getByText('Workflow timer rescheduled.',{exact:true}).waitFor();
-  await requester.goto(url('initiator',{view:'My requests',request:run}));
-  await requester.locator('.request-details .timeline li').filter({hasText:'Scheduled continuation time changed'}).waitFor();
+  assert.ok(await manager.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await button(manager,'Save the time').press('Enter');await manager.getByText('We changed the time.',{exact:true}).waitFor();
+  await manager.getByText(/^It goes on by itself on June 16, 2031/).waitFor();
+  await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests',{request:run}));
+  await unfold(requester.getByRole('complementary',{name:'Details'}),'Every step');
+  await requester.getByRole('list',{name:'Every step'}).getByText('The time changed').waitFor();
   assert.ok(!(await requester.locator('body').innerText()).includes('Review with the shift lead.'));
 }
 async function verifyConfirmation(admin,requester,provider,workspace,base){
@@ -624,49 +652,63 @@ async function verifyConfirmation(admin,requester,provider,workspace,base){
   const nodes=[{id:'s',type:'start'},{id:'repair',type:'humanTask',assignee:actor,instructions:'Verify the repaired display.',requireConfirmation:true},{id:'e',type:'end',outcome:'Room ready'}];
   assert.equal((await api(admin,base+'drafts',{definition:title,revision:0,graph:{nodes,edges:nodes.slice(1).map((n,i)=>({from:nodes[i].id,to:n.id}))}})).status,200);
   assert.equal((await api(admin,base+'publish',{definition:title,revision:1})).status,200);
-  await admin.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'designer',view:'Workflows',q:title}));
-  await admin.locator('[data-step-id="repair"]').click();
-  assert.ok(await admin.getByLabel('Require requester confirmation before completion').isChecked());
-  await button(admin,'Test run').click();const simulation=admin.getByRole('region',{name:'Test run',exact:true});
-  await button(simulation,'Start simulation').click();await button(simulation,'Simulate more work requested').click();
-  await simulation.getByText('More work requested',{exact:true}).waitFor();
-  await button(simulation,'Simulate requester confirmation').click();await button(simulation,'Complete test task').click();
-  await simulation.getByText('Room ready',{exact:true}).first().waitFor();await button(simulation,'Close test').click();
+  await admin.goto(builderUrl(origin,workspace.tenant,title));
+  assert.ok(await (await openStep(admin,2)).getByRole('checkbox',{name:/^Ask the person who asked if it works/}).isChecked());
+  await button(admin,'Try each step yourself').click();const simulation=admin.getByRole('region',{name:'Try each step yourself'});
+  await button(simulation,'Start the test').click();await button(simulation,'It does not work').click();
+  await simulation.getByText('It does not work yet',{exact:true}).waitFor();
+  await button(simulation,'It works').click();
+  await simulation.getByText('Room ready',{exact:true}).first().waitFor();await button(simulation,'Stop the test').click();
   const {run}=(await api(requester,base+'start',{definition:title,version:1,key:randomUUID()})).data;
-  const visit=(role,params)=>origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role,...params});
-  await provider.goto(visit('provider',{q:run}));await requester.goto(visit('initiator',{view:'My requests',request:run}));
-  const task=provider.getByRole('region',{name:'Task details'});
+  await provider.goto(pageUrl(origin,workspace.tenant,'provider','',{q:run}));await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests',{request:run}));
+  const task=provider.getByRole('region',{name:'This job'}),story=requester.getByRole('list',{name:'What happened'});
   await task.getByRole('heading',{name:'Verify the repaired display.'}).waitFor();
-  assert.ok(await button(task,'Complete task').isDisabled());
-  await button(task,'Ask requester').click();
-  await task.getByLabel('Question for the requester').fill('What model is on the label?');
-  await button(task,'Send question').click();
-  await requester.getByLabel('Your reply').waitFor();
-  await button(task,'Remind requester').click();await button(task,'Send reminder').click();
-  await requester.getByText('Provider sent a reminder',{exact:false}).waitFor();
-  await provider.reload();await task.getByText(/Reminder requested/).waitFor();
-  assert.equal(await button(task,'Remind requester').count(),0);
-  await button(task,'Review no response').click();
-  await button(task,'Request closure review').click();
-  await task.getByText('Manager review requested. A reply cancels this review.').waitFor();
-  await button(task,'Withdraw question').click();await button(task,'Cancel').click();
-  await button(task,'Withdraw question').click();await button(task,'Confirm withdrawal of question').click();
-  await requester.getByText('Question withdrawn. No reply needed.',{exact:true}).waitFor();
-  assert.equal(await requester.getByLabel('Your reply').count(),0);
-  await task.getByText('Question withdrawn. No reply needed.',{exact:true}).waitFor();
-  assert.ok(await button(task,'Complete task').isDisabled());
+  assert.equal(await button(task,'Mark it done').count(),0);
+  await task.getByText('It closes after Riley says it works.').waitFor();
+  await task.getByRole('tab',{name:'Ask and wait'}).click();
+  await task.getByLabel('What must Riley tell you?').fill('What model is on the label?');
+  await button(task,'Ask').click();
+  await requester.getByLabel('Your answer').waitFor();
+  await button(task,'Remind Riley').click();await button(task,'Send the reminder').click();
+  await unfold(requester.getByRole('complementary',{name:'Details'}),'Every step');
+  await requester.getByRole('list',{name:'Every step'}).getByText('We asked you again').waitFor();
+  await provider.reload();await task.getByText(/^You reminded Riley /).waitFor();
+  assert.equal(await button(task,'Remind Riley').count(),0);
+  await button(task,'No answer? Ask a manager').click();
+  await button(task,'Ask a manager').click();
+  await task.getByText('A manager looks at it now. An answer stops that.').waitFor();
+  await button(task,'I do not need it anymore').click();await button(task,'Not now').click();
+  await button(task,'I do not need it anymore').click();await button(task,'Take the question back').click();
+  await story.getByText(/^does not need that answer now/).waitFor();
+  assert.equal(await requester.getByLabel('Your answer').count(),0);
+  await task.getByText('asked, but do not need the answer now').waitFor();
+  assert.equal(await button(task,'Mark it done').count(),0);
   console.log('Passed reminder, reload, withdrawal cancellation, removal of stale reply and required confirmation after withdrawal.');
   for(const [proposal,accept] of [['Replaced the cable.',false],['Replaced the display.',true]]){
-    await button(task,'Request resolution confirmation').click();await task.getByLabel('Proposed resolution').fill(proposal);
-    await button(task,'Send resolution for confirmation').click();
-    const thread=requester.locator('.conversation').filter({hasText:proposal});await thread.getByText(proposal,{exact:true}).waitFor();
-    assert.equal(await button(task,'Withdraw question').count(),0);
-    if(!accept)await thread.getByLabel('Resolution feedback').fill('The display still flickers.');
-    await button(thread,accept?'Confirm resolution':'Still needs work').click();
-    await task.getByText(accept?'Resolution confirmed':'More work requested',{exact:true}).waitFor();
-    if(!accept)assert.ok(await button(task,'Complete task').isDisabled());
+    await button(task,'Ask Riley if it works').click();await task.getByLabel('What did you do?').fill(proposal);
+    await button(task,'Ask Riley if it works').click();
+    await task.getByRole('heading',{name:'Riley checks if it works'}).waitFor();
+    await requester.getByText(proposal).first().waitFor();
+    assert.equal(await button(task,'I do not need it anymore').count(),0);
+    if(!accept){
+      await button(requester,'No, something is wrong').click();
+      await requester.getByLabel('What is wrong?').fill('The display still flickers.');
+      await button(requester,'Send it back to Sky').click();
+      await task.getByText('Riley says it does not work yet.').waitFor();
+      assert.equal(await button(task,'Mark it done').count(),0);
+    }else{
+      await button(requester,'Yes, it works').click();
+      await task.getByText('said it works').waitFor();
+    }
   }
-  await button(task,'Complete task').click();await requester.getByText('Room ready',{exact:true}).waitFor();
+  await button(task,'Mark it done').click();await requester.getByText(/^Room ready/).first().waitFor();
+}
+// The person who asked wants to stop it. A manager looks first.
+async function askToCancel(page,reason){
+  await unfold(page.getByRole('complementary',{name:'Details'}),'Cancel this request');
+  await page.getByLabel('Why do you want to cancel?').fill(reason);
+  await button(page,'Ask to cancel').click();
+  await page.getByText('A manager looks at your cancel request',{exact:true}).waitFor();
 }
 async function verifyWithdrawalFollowup(admin,requester,provider,manager,workspace,base){
   const title='Returned equipment verification',actor=(await api(provider,'/api/auth/get-session')).data.user.id;
@@ -675,130 +717,137 @@ async function verifyWithdrawalFollowup(admin,requester,provider,manager,workspa
   assert.equal((await api(admin,base+'drafts',{definition:title,revision:0,graph:{nodes:steps,edges:steps.slice(1).map((n,i)=>({from:steps[i].id,to:n.id}))}})).status,200);
   assert.equal((await api(admin,base+'publish',{definition:title,revision:1})).status,200);
   const {run}=(await api(requester,base+'start',{definition:title,version:1,key:randomUUID()})).data;
-  const visit=(role,params={})=>origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role,...params});
-  await provider.goto(visit('provider',{q:run}));const detail=provider.getByRole('region',{name:'Task details'});
-  await button(detail,'Complete task').click();
+  const visit=(role,params={},view='')=>pageUrl(origin,workspace.tenant,role,view,params);
+  await provider.goto(visit('provider',{q:run}));const detail=provider.getByRole('region',{name:'This job'});
+  await button(detail,'Mark it done').click();
   // A completed provider task advances the cursor before the worker commits the signal wait.
   await waitForRecord(admin,base+'history/'+run,state=>state.node==='wait'&&state.state==='waiting'
     &&state.history.some(e=>e.event==='signal.waiting'&&e.node==='wait'),'the committed signal wait before withdrawal');
-  await requester.goto(visit('initiator',{view:'My requests',request:run}));
-  const original=requester.locator('article').filter({has:requester.getByRole('heading',{name:title,exact:true})});
-  await original.getByText('Request withdrawal',{exact:true}).click();
-  await original.getByLabel('Reason for withdrawal').fill('Loan cancelled.');await button(original,'Send withdrawal request').click();
-  await manager.goto(visit('manager'));await manager.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Withdrawals'});const review=manager.getByRole('region',{name:'Withdrawal reviews'}).locator('article').filter({hasText:title});
-  await button(review,'Review withdrawal').click();
-  await review.getByRole('checkbox',{name:/deliver/}).check();
-  await review.getByLabel(/^Provider for /).selectOption(actor);
+  await requester.goto(visit('initiator',{request:run},'My requests'));
+  const original=requester.getByRole('complementary',{name:'Details'});
+  await askToCancel(requester,'Loan cancelled.');
+  await manager.goto(visit('manager',{},'Stuck'));const review=manager.getByRole('region',{name:'Stop these requests?'}).getByRole('listitem').filter({hasText:title}).first();
+  await button(review,'Look at '+title).click();
+  await review.getByRole('checkbox',{name:/^Returned equipment verification, a job, Sky, “deliver”/}).check();
+  await review.getByRole('combobox',{name:/^Who checks /}).selectOption(actor);
   const instructions='Verify return with the equipment desk.';
-  await review.getByLabel(/^Private instructions for /).fill(instructions);
-  await review.getByLabel('Decision shared with requester').fill('The loan has ended.');
+  await review.getByRole('textbox',{name:/^What must they look at for /}).fill(instructions);
+  await review.getByLabel('What do you tell Riley?').fill('The loan has ended.');
   const closing=manager.waitForResponse(r=>r.url().endsWith('/withdrawals/resolve')&&r.request().method()==='POST');
-  await button(review,'Accept withdrawal and close').click();
+  await button(review,'Yes, close it').click();
   const decision=await closing;assert.equal(decision.status(),200,await decision.text());await review.waitFor({state:'detached'});
-  await original.getByText(/Awaiting provider verification/).waitFor();assert.ok(!(await original.innerText()).includes(instructions));
-  await manager.getByText('Withdrawal follow-up history',{exact:true}).click();
-  const record=manager.locator('details').filter({has:manager.getByText('Withdrawal follow-up history',{exact:true})});
-  await record.getByText(/Awaiting verification/).waitFor();
+  await original.getByText('We check what was already done').waitFor();assert.ok(!(await requester.locator('body').innerText()).includes(instructions));
+  await manager.goto(visit('manager'));await button(manager,'More filters').click();
+  await manager.getByRole('combobox',{name:'Show',exact:true}).selectOption({label:'Finished'});
+  const record=manager.getByRole('region',{name:'Checks after a request stopped'});
+  await record.getByText('Sky checks it.').waitFor();
   const result=(await api(manager,base+'withdrawals/followups?page=0')).data.rows.find(r=>r.source===title);
-  await provider.goto(visit('provider',{q:result.run}));await detail.getByText(instructions,{exact:true}).waitFor();
-  await detail.getByRole('region',{name:'Work to verify'}).getByText(title+' · deliver',{exact:true}).waitFor();
-  assert.ok(await button(detail,'Record disposition and complete').isDisabled());
-  await detail.getByLabel('Observed disposition').selectOption('reversed');
+  await provider.goto(visit('provider',{q:result.run}));await detail.getByText(instructions,{exact:true}).first().waitFor();
+  await detail.getByRole('region',{name:'What to check'}).getByText(title+', deliver',{exact:true}).waitFor();
+  assert.ok(await button(detail,'Save and mark it done').isDisabled());
+  await detail.getByRole('combobox',{name:'What did you find?'}).selectOption('reversed');
   const evidence='Equipment desk confirmed return under receipt 118.';
-  await detail.getByLabel('Verification shared with managers').fill(evidence);
-  const saved=provider.waitForResponse(r=>r.url().includes('/tasks/')&&r.url().endsWith('/complete')&&r.request().method()==='POST');
-  await button(detail,'Record disposition and complete').click();assert.equal((await saved).status(),200);
-  await original.getByText(/Effect reversed/).waitFor();assert.ok(!(await original.innerText()).includes(evidence));
-  await record.getByRole('button',{name:'View verification evidence'}).click();
+  await detail.getByRole('textbox',{name:/^How do you know\?/}).fill(evidence);
+  const reported=provider.waitForResponse(r=>r.url().includes('/tasks/')&&r.url().endsWith('/complete')&&r.request().method()==='POST');
+  await button(detail,'Save and mark it done').click();assert.equal((await reported).status(),200);
+  await original.getByText('It is undone').waitFor();assert.ok(!(await requester.locator('body').innerText()).includes(evidence));
+  await record.getByText(/^It is undone\. Sky, /).waitFor({timeout:20000});
+  await button(record,'How do they know?').click();
   await record.getByText(new RegExp(evidence)).waitFor();
 }
 async function verifyWithdrawal(requester,manager,workspace){
   const title='Withdraw equipment reservation';
-  await button(requester,'New Request').click();
-  await button(requester,'General request').click();
-  await requester.getByLabel('Request title').fill(title);
-  await requester.getByLabel('What needs to happen?').fill('Reserve equipment for the workshop.');
-  const saved=requester.waitForResponse(r=>r.url().endsWith('/general-request')&&r.request().method()==='POST');
-  await button(requester,'Submit request').click();
-  const response=await saved;assert.equal(response.status(),200);
+  const write=async words=>{
+    await requester.goto(pageUrl(origin,workspace.tenant,'initiator','New Request'));
+    await row(requester.getByRole('main'),'Anything else').click();
+    await requester.getByLabel('Say it in a few words').fill(words);
+  };
+  await write(title);
+  await requester.getByRole('textbox',{name:'Tell us more'}).fill('Reserve equipment for the workshop.');
+  const sent=requester.waitForResponse(r=>r.url().endsWith('/general-request')&&r.request().method()==='POST');
+  await button(requester,'Send request').click();
+  const response=await sent;assert.equal(response.status(),200);
   const {run}=await response.json();
-  await button(requester,'New Request').click();
-  await requester.getByRole('button',{name:'General request',exact:true}).click();
-  await requester.getByLabel('Request title').fill(title.toUpperCase());
+  await write(title.toUpperCase());
   const similar=requester.getByRole('region',{name:'Similar open requests'});
   const opened=requester.waitForEvent('popup');
   await similar.getByRole('link',{name:title,exact:true}).click();
   const prior=await opened;
-  await prior.getByRole('heading',{name:title,exact:true}).waitFor();await prior.close();
-  assert.equal(await requester.getByLabel('Request title').inputValue(),title.toUpperCase());
-  await requester.getByLabel('Request title').fill('');
-  const link=origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'initiator',view:'My requests',request:run});
+  await prior.getByRole('heading',{level:1,name:title,exact:true}).waitFor();await prior.close();
+  assert.equal(await requester.getByLabel('Say it in a few words').inputValue(),title.toUpperCase());
+  await requester.getByLabel('Say it in a few words').fill('');
+  const link=pageUrl(origin,workspace.tenant,'initiator','My requests',{request:run});
   await requester.goto(link);
-  const row=requester.locator('article').filter({has:requester.getByRole('heading',{name:title,exact:true})});
-  await row.getByText('Request withdrawal',{exact:true}).click();
-  await row.getByLabel('Reason for withdrawal').fill('Workshop has been cancelled.');
-  await button(row,'Send withdrawal request').click();
-  await row.getByText('Withdrawal under review',{exact:true}).waitFor();
-  await manager.goto(origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role:'manager'}));
-  await button(manager,'Notification preferences').click();
-  const withdrawalNotice=manager.locator('.inbox-items li').filter({hasText:'Withdrawal needs review'}).filter({hasText:title});
-  await withdrawalNotice.getByRole('button').first().click();
+  const details=requester.getByRole('complementary',{name:'Details'});
+  await askToCancel(requester,'Workshop has been cancelled.');
+  await manager.goto(pageUrl(origin,workspace.tenant,'manager','Inbox'));
+  const news=manager.getByRole('listitem').filter({hasText:'Should this request stop? You decide'}).filter({hasText:title});
+  await news.getByRole('button').click();
   await manager.waitForURL(url=>url.searchParams.get('view')==='Withdrawal review');
-  const review=manager.getByRole('region',{name:'Withdrawal reviews'}).locator('article').filter({hasText:title});
-  await button(review,'Review withdrawal').click();
+  const review=manager.getByRole('region',{name:'Stop this request?'});
+  await review.getByLabel('What do you tell Riley?').waitFor();
   await accessibility(manager,'Manager withdrawal review');
-  await review.getByLabel('Decision shared with requester').fill('Reservation released.');
   for(let attempt=0;attempt<4;attempt++){
+    await review.getByLabel('What do you tell Riley?').fill('Reservation released.');
     const decision=manager.waitForResponse(r=>r.url().endsWith('/withdrawals/resolve')&&r.request().method()==='POST');
-    await button(review,'Accept withdrawal and close').click();
+    await button(review,'Yes, close it').click();
     if((await decision).ok())break;
     await review.getByText(/Work changed|Work is being updated/).waitFor();
-    await button(review,'Review withdrawal').click();
+    await button(review,'Look at '+title).click();
   }
+  await manager.getByText('“'+title+'” is closed.').waitFor();
   await review.waitFor({state:'hidden'});
   await requester.goto(link);
-  await row.getByText('Request withdrawn',{exact:true}).waitFor();
-  await row.getByText('Withdrawal approved',{exact:true}).waitFor();
-  assert.ok((await row.innerText()).includes('Reservation released.'));
-  assert.equal(await row.getByText('Request withdrawal',{exact:true}).count(),0);
+  await requester.getByText(/^Cancelled Closed /).waitFor();
+  await details.getByText('Cancelled',{exact:true}).waitFor();
+  assert.ok((await details.innerText()).includes('Reservation released.'));
+  assert.equal(await details.getByText('Cancel this request',{exact:true}).count(),0);
 }
 
 async function verifyRelatedWork(admin,requester,manager,workspace,base){
-  await button(admin,'People').click();
-  await button(admin,'Create invitation').click();
-  const invite=admin.getByLabel('Invitation code');
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Access'));
+  await button(admin,'Make a code').click();
+  const invite=admin.getByRole('textbox',{name:'The code'});
   await invite.waitFor();const unused=await invite.inputValue();
-  await button(admin,'Revoke invitation').click();
-  await admin.getByText('Invitation revoked.',{exact:true}).waitFor();
+  await button(admin,'Stop the code that Morgan made').click();
+  await admin.getByText('Nobody waits now.',{exact:true}).waitFor();
   await invite.waitFor({state:'hidden'});
   assert.equal((await api(requester,'/api/workspaces/join',{code:unused})).status,404);
   const related='Prepare onboarding equipment',parent='Coordinate new hire';
-  async function publish(title,middle){
+  async function live(title,middle){
     const nodes=[{id:'start',type:'start'},middle,{id:'done',type:'end',outcome:'Ready'}];
     assert.equal((await api(admin,base+'drafts',{definition:title,revision:0,graph:{nodes,edges:[{from:'start',to:middle.id},{from:middle.id,to:'done'}]}})).status,200);
     assert.equal((await api(admin,base+'publish',{definition:title,revision:1})).status,200);
   }
-  await publish(related,{id:'confirm',type:'signal',name:'Equipment received'});
-  await publish(parent,{id:'launch',type:'children',workflows:[{definition:related,version:1}]});
+  await live(related,{id:'confirm',type:'signal',name:'Equipment received'});
+  await live(parent,{id:'launch',type:'children',workflows:[{definition:related,version:1}]});
   const started=await api(requester,base+'start',{definition:parent,version:1,key:randomUUID(),answers:{}});
   assert.equal(started.status,200);
-  const url=(role,extra)=>origin+'/workspace?'+new URLSearchParams({workspace:workspace.tenant,role,...extra});
-  await requester.goto(url('initiator',{view:'My requests',request:started.data.run}));
-  await requester.getByText('Waiting on related work',{exact:true}).waitFor();
-  await requester.getByText('0 of 1 finished',{exact:true}).waitFor();
-  await button(requester.locator('.request-details'),related).click();
-  await requester.locator('.request-history').getByRole('heading',{name:related,exact:true}).waitFor();
-  await requester.getByText('Waiting for confirmation',{exact:true}).first().waitFor();
+  const url=(role,extra,view='')=>pageUrl(origin,workspace.tenant,role,view,extra);
+  await requester.goto(url('initiator',{request:started.data.run},'My requests'));
+  const work=requester.getByRole('region',{name:'Related work'}).or(requester.getByRole('main'));
+  await requester.getByRole('heading',{name:'Related work'}).waitFor();
+  await work.getByText('0 of 1 finished',{exact:true}).first().waitFor();
+  await row(requester.getByRole('main'),related).click();
+  await requester.getByRole('heading',{level:1,name:related,exact:true}).waitFor();
+  await requester.getByText(/^It waits for an answer from another system/).first().waitFor({state:'attached'});
   await requester.reload();
-  await button(requester,'Back to parent request').click();
+  await button(requester,'The main request').click();
+  await requester.getByRole('heading',{level:1,name:parent,exact:true}).waitFor();
   await requester.getByText('0 of 1 finished',{exact:true}).waitFor();
-  await manager.goto(url('manager',{}));
-  await manager.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'System waits'});
-  const system=manager.getByRole('region',{name:'Waiting on systems'});
-  await system.getByRole('heading',{name:parent}).waitFor();
-  await system.getByText('Awaiting confirmation of Equipment received.',{exact:true}).waitFor();
-  await admin.goto(url('designer',{view:'History'}));
-  await button(admin,'Confirm Equipment received').click();
+  const child=(await api(requester,base+'request-detail/'+started.data.run)).data.children[0].run;
+  // The manager sees both requests under the work that waits by itself, and what each one waits for.
+  await manager.goto(url('manager',{}));await button(manager,'More filters').click();
+  await manager.getByRole('combobox',{name:'Show',exact:true}).selectOption({label:'Waits by itself'});
+  const system=manager.getByRole('region',{name:'Open requests'});
+  await button(system,parent).waitFor();await button(system,related).waitFor();
+  await system.getByText('Part of '+parent).waitFor();
+  await manager.goto(url('manager',{q:child}));
+  await manager.getByText('It waits for Equipment received.',{exact:true}).waitFor();
+  await manager.goto(url('manager',{q:started.data.run}));
+  await manager.getByText('It waits for related work to finish.',{exact:true}).waitFor();
+  await admin.goto(url('designer',{},'Requests'));
+  await button(admin,'“Equipment received” came').or(admin.getByRole('button',{name:new RegExp('^Go on with '+related)})).first().click();
   await requester.getByText('1 of 1 finished',{exact:true}).waitFor();
 }
 
@@ -1252,57 +1301,63 @@ async function verifyRouting(admin,requester,provider,manager,workspace,base) {
 }
 try {
   const admin = await account('Morgan');
-  await admin.getByLabel('Workspace name').fill('Local evaluation ' + key);
-  await button(admin, 'Create workspace').click();
-  await admin.getByRole('heading', { name: /Workflows that keep/ }).waitFor();
-  const surface=()=>admin.locator('.workspace-body').evaluate(el=>getComputedStyle(el).backgroundColor);
-  assert.equal(await surface(),'rgb(249, 246, 240)','A browser reporting dark mode opens the ivory workspace by default');
-  await button(admin,'Workspace menu').click();
-  await admin.getByLabel('Appearance').selectOption('dark');
+  await createWorkspace(admin,'Local evaluation '+key);
+  await admin.getByRole('heading',{level:1}).waitFor();
+  const surface=()=>admin.locator('html').evaluate(el=>getComputedStyle(el).backgroundColor);
+  const light='rgb(248, 246, 238)',dark='rgb(24, 32, 40)';
+  const look=async name=>{
+    await yourAccount(admin).click();await admin.getByRole('menuitem',{name:'You and your settings'}).click();
+    await button(admin.getByRole('group',{name:'How it looks'}),name).click();
+  };
+  assert.equal(await surface(),light,'A browser reporting dark mode opens the light workspace by default');
+  await look('Dark');
+  assert.equal(await surface(),dark);
   await admin.reload();
-  await admin.getByRole('heading',{name:/Workflows that keep/}).waitFor();
-  assert.equal(await surface(),'rgb(32, 41, 50)','Explicit dark appearance survives a reload');
-  await button(admin,'Workspace menu').click();
-  await admin.getByLabel('Appearance').selectOption('light');
-  await button(admin,'Workspace menu').click();
-  assert.equal(await surface(),'rgb(249, 246, 240)');
-  const sidebar=admin.locator('.rail');
-  const destinations=await sidebar.getByRole('button').allTextContents();
-  assert.ok(destinations.includes('My work'));
-  for(const destination of destinations){
-    await sidebar.getByRole('button',{name:destination,exact:true}).click();
-    assert.deepEqual(await sidebar.getByRole('button').allTextContents(),destinations);
-    assert.equal(await sidebar.getByRole('navigation').count(),1);
+  await admin.getByRole('heading',{level:1,name:'Morgan'}).waitFor();
+  assert.equal(await surface(),dark,'Explicit dark appearance survives a reload');
+  await look('Light');
+  assert.equal(await surface(),light);
+  // Each job has its own menu, and the menu stays the same on every page of that job.
+  for(const [job,first] of [['Do the work','My work'],['Lead the team','What is stuck'],['Set up NounIQ','Workflows']]){
+    await takeJob(admin,job);await menu(admin,first).waitFor();
+    const names=async()=>(await admin.getByRole('navigation').getByRole('button').allTextContents()).map(n=>n.replace(/\d+$/,''));
+    const destinations=await names();
+    assert.ok(destinations.includes(first));
+    for(const destination of destinations.filter(d=>d!=='Ask for something')){
+      await menu(admin,destination).click();
+      await admin.getByRole('heading',{level:1}).first().waitFor();
+      assert.equal(await menu(admin,destination).getAttribute('aria-current'),'page',destination);
+      assert.deepEqual(await names(),destinations);
+    }
   }
-  await admin.keyboard.press('Control+k');
-  await admin.getByRole('searchbox',{name:'Search NounIQ'}).fill('reports');
-  await admin.locator('.search-results').getByRole('button',{name:'Reports'}).click();
-  await admin.getByRole('heading',{name:'Reports',exact:true}).waitFor();
-  await admin.goBack();await admin.getByRole('heading',{name:'Workspace administration'}).waitFor();
-  await admin.goForward();await admin.getByRole('heading',{name:'Reports',exact:true}).waitFor();
-  await button(admin,'Home').click();
-  await admin.getByLabel('Reporting period').selectOption('7');
-  await admin.getByRole('img',{name:/over 7 days/}).waitFor();
-  await accessibility(admin,'Studio overview');
+  await menu(admin,'Settings').click();await admin.getByRole('heading',{level:1,name:/needs? you\.$/}).waitFor();
+  await find(admin,'where time',/^Where time goes/);
+  await admin.getByRole('heading',{level:1,name:'Where time goes'}).waitFor();
+  await admin.goBack();await admin.getByRole('heading',{level:1,name:/needs? you\.$/}).waitFor();
+  await admin.goForward();await admin.getByRole('heading',{level:1,name:'Where time goes'}).waitFor();
+  await admin.getByRole('main').getByRole('combobox',{name:'Show'}).first().selectOption('7');
+  await admin.getByText('No request was finished in these 7 days.').waitFor();
+  await takeJob(admin,'Set up NounIQ');await menu(admin,'Workflows').waitFor();
+  await accessibility(admin,'Settings');
   const workspace = (await api(admin, '/api/workspaces')).data[0],
     base = '/api/tenants/' + workspace.tenant + '/';
   const users = {};
-  for (const [name, role] of [
-    ['Riley', 'initiator'],
-    ['Sky', 'provider'],
-    ['Robin', 'manager'],
+  for (const [name, role, can] of [
+    ['Riley', 'initiator', 'ask for things'],
+    ['Sky', 'provider', 'do the work'],
+    ['Robin', 'manager', 'decide'],
   ]) {
-    await button(admin, 'People').click();
-    await admin.getByRole('combobox', { name: /^Role/ }).selectOption(role);
-    await button(admin, 'Create invitation').click();
-    const field = admin.getByLabel('Invitation code');
+    await admin.goto(pageUrl(origin,workspace.tenant,'designer','Access'));
+    await admin.getByRole('combobox',{name:'The person can'}).selectOption({label:can});
+    await button(admin,'Make a code').click();
+    const field = admin.getByRole('textbox',{name:'The code'});
     await field.waitFor();
     const code = await field.inputValue();
     const page = await account(name);
-    await button(page, 'I have an invitation').click();
-    await page.getByLabel('Invitation code').fill(code);
-    await button(page, 'Join workspace').click();
-    await page.getByRole('navigation', { name: 'Workspace views' }).waitFor();
+    await button(page,'I have an invite').click();
+    await page.getByLabel('Your code').fill(code);
+    await button(page,'Go in').click();
+    await yourAccount(page).waitFor();
     users[role] = page;
     assert.equal((await api(page, base + 'studio')).status, 403);
     assert.equal((await api(admin, '/api/workspaces/join', { code })).status, 404);

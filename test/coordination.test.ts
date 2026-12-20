@@ -88,7 +88,7 @@ test('leased provisioning retries, verified outcome, role enforcement and fallba
   assert.equal(results.filter(item=>item.recorded).length,1);
   await assert.rejects(k.declineAccess(p,unavailable,'grant',1,'budget'),/already recorded/);
   await assert.rejects(k.complete(p,unavailable,'grant'),/without granting/);
-  const failed=await k.inspect(a,unavailable);assert.equal(failed.state,'rejected');assert.match(failed.outcome!,/No license/);
+  const failed=await k.inspect(a,unavailable);assert.equal(failed.state,'rejected');assert.match(failed.outcome!,/no free license/);
   assert.equal(failed.history.filter(e=>e.event==='provisioning.unavailable').length,1);
   assert.ok(!(await k.assigned(p)).some(row=>row.run===unavailable));
 });

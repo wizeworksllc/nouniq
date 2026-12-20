@@ -37,3 +37,19 @@ export async function unfold(scope,name){
 export const row=(scope,title)=>scope.getByRole('button',{name:new RegExp('^'+title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))});
 // The address of one page of a workspace.
 export const pageUrl=(origin,tenant,role,view='',extra={})=>origin+'/workspace?'+new URLSearchParams({workspace:tenant,role,...(view?{view}:{}),...extra});
+// The menu of one job. A line can have a number behind its name.
+export const menu=(page,label)=>page.getByRole('navigation').getByRole('button',{name:new RegExp('^'+label+' ?\\d*$')}).first();
+export const yourAccount=page=>page.getByRole('button',{name:/, your account$/}).first();
+// A person with more than one job picks what they do now.
+export async function takeJob(page,job){
+  await yourAccount(page).click();
+  await page.getByRole('menuitem',{name:new RegExp('^'+job)}).click();
+}
+// Find anything: type some words, then pick the line with this name.
+export async function find(page,words,line){
+  await page.keyboard.press('Control+k');
+  const box=page.getByRole('dialog').getByPlaceholder('A person, a place, a thing or a request');
+  await box.fill(words);
+  if(line)await page.getByRole('dialog').getByRole('option',{name:line}).first().click();
+  return box;
+}

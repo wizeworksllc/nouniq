@@ -41,7 +41,7 @@ export function NewsPage({base,role,go}:{base:string;role:Role;go:Go}){
   const today=new Date().toDateString(),week=Date.now()-6*864e5;
   const groups=[['Today',(m:News)=>new Date(m.created_at).toDateString()===today],['This week',(m:News)=>new Date(m.created_at).toDateString()!==today&&new Date(m.created_at).getTime()>=week],
     ['Before that',(m:News)=>new Date(m.created_at).getTime()<week&&new Date(m.created_at).toDateString()!==today]] as const;
-  return <div className="flex flex-1 flex-col gap-stack">{role==='initiator'&&<Back to="You" onClick={()=>go({role,view:'You'})}/>}<Heading title="What is new" lead="Only things that changed for you.">{(unread||box.data?.length===50)&&<Button variant="outline" aria-pressed={unread} disabled={action.busy} onClick={()=>setUnread(!unread)}>{unread?'Show everything':'Only new ones'}</Button>}
+  return <div className="flex flex-1 flex-col gap-stack">{role==='initiator'&&<Back to="You" onClick={()=>go({role,view:'You'})}/>}<Heading title="What is new" lead="Only things that changed for you.">{(unread||fresh.length>0&&fresh.length<box.data!.length||box.data?.length===50)&&<Button variant="outline" aria-pressed={unread} disabled={action.busy} onClick={()=>setUnread(!unread)}>{unread?'Show everything':'Only new ones'}</Button>}
       {fresh.length>0&&<Button variant="outline" disabled={action.busy} onClick={()=>void action.act(()=>seen(fresh))}><Check size={18}/>I have seen these</Button>}</Heading>
     <Feedback error={box.error}/>{action.notice}
     {box.data?.length===0&&<Sheet><p>{unread?'You have seen everything.':'Nothing yet. When somebody needs you, it shows up here.'}</p></Sheet>}
