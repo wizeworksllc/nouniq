@@ -9,7 +9,8 @@ import {skillList,deadlineZones,votingRules,voteOutcome} from './definition.ts';
 import {updateTerms,loanJoin,loanFields,reviewLoans,type TermChange} from './equipment.ts';
 import {saveEffort,saveLimits,type Effort,type Limits} from './workload.ts';
 import {planDispatch} from './team-dispatch.ts';
-import {portalServices,configurePortal,enableDomain,supportCommand,type SupportInput} from './support.ts';
+import {portalServices,configurePortal,supportCommand,type SupportInput} from './support.ts';
+import {claimAddress,readAddress,retryAddress,settleAddress,startAddress,stopAddress,type AddressJob,type AddressResult} from './own-address.ts';
 import {queueSnapshot} from './queue-snapshot.ts';
 import {replyReport,targetReport,parseTargets} from './service-targets.ts';
 import {checkQueues,staffed,recoverQueue,serviceReadiness,catalogDefaults} from './service-routing.ts';
@@ -147,7 +148,7 @@ export class Kernel {
   private readonly pool: Pool;
   constructor(pool: Pool) { this.pool = pool; }
 
-  async workerWorkspaces(actor:string,queue:'workflow'|'mail'|'webhook'|'directory'|'receipt'){
+  async workerWorkspaces(actor:string,queue:'workflow'|'mail'|'webhook'|'directory'|'receipt'|'address'){
     const rows=await this.pool.query<{tenant:string}>(`SELECT tenant FROM kernel.worker_workspaces($1,$2)
       UNION SELECT tenant FROM kernel.draft_workspaces($1) WHERE $2='workflow'
       UNION SELECT tenant FROM kernel.lapsed_workspaces($1) WHERE $2='workflow' ORDER BY tenant`,[actor,queue]);
@@ -1627,18 +1628,16 @@ export class Kernel {
   async portalLogo(slug:string){
     return (await this.pool.query('SELECT kernel.portal_logo($1) AS image',[slug])).rows[0]?.image;
   }
-  async verifyPortal(who:Identity,revision:number,resolve:(name:string)=>Promise<string[][]>){
-    const current=await this.portalSettings(who);
-    if(!current?.domain||!current.challenge||current.revision!==revision||current.verified)
-      throw new InvalidPublication('Save a new hostname before verification.');
-    const {domain,challenge,slug}=current;
-    if(domain!==slug+'.localhost'){
-      const values=await resolve('_nouniq.'+domain).catch(()=>[]);
-      if(!values.some(row=>row.join('')==='nouniq-verification='+challenge))
-        throw new InvalidPublication('The TXT record was not found. Check the value and allow time for DNS updates.');
-    }
-    return this.command(who,'designer',cmd=>enableDomain(cmd,revision,domain,challenge));
+  // A company's own address (ADR-031). Only an admin of the workspace can see or change it.
+  address(who:Identity){return this.command(who,'designer',readAddress);}
+  startAddress(who:Identity,hostname:string,found:{zone:string;provider:string},base:string){
+    return this.command(who,'designer',cmd=>startAddress(cmd,hostname,found,base));
   }
+  stopAddress(who:Identity){return this.command(who,'designer',stopAddress);}
+  // cause: 'portal.address_record_added' when NounIQ added the record in the company's DNS.
+  retryAddress(who:Identity,cause='check'){return this.command(who,'designer',cmd=>retryAddress(cmd,cause));}
+  claimAddress(who:Identity){return this.command(who,'worker',claimAddress);}
+  settleAddress(who:Identity,job:AddressJob,result:AddressResult){return this.command(who,'worker',cmd=>settleAddress(cmd,job,result));}
   async portalFile(tenant:string,customer:string,run:string,id:string){
     return this.transaction({tenant,actor:'portal:'+customer},'initiator',async cmd=>{
       const ok=await cmd.db.query(`SELECT FROM kernel.support_tickets s JOIN kernel.support_portals p USING(tenant)

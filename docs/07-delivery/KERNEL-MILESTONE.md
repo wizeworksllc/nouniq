@@ -585,3 +585,11 @@ The next run on GitHub found a second fault of this kind. In the workflow builde
 **Production.** The owner bought `nouniq.support` and added it to Cloudflare. wize-infrastructure pull request 28 added the apex and wildcard records and the Caddy block. Before NounIQ set the zone, `https://nouniq.support/` answered 308 to `nouniq.com/support`, and a page host passed the Cloudflare TLS handshake and reached NounIQ (403, because the zone was off). Production now sets `NOUNIQ_SUPPORT_DOMAIN=nouniq.support` for the API and the worker.
 
 **Limits and next work.** The browser walkthrough did not run with the zone on. The Caddy certificate is from Caddy's own CA, so the zone uses the Cloudflare SSL mode Full and not Full (strict).
+
+## 2026-12-20 · A company's own address
+
+[ADR-031](../00-governance/ADR-031-OWN-ADDRESS.md) replaces the TXT record box with a guide. The admin types a name such as `help.company.com`. NounIQ shows the DNS provider and one CNAME record. A company on Cloudflare can paste a key, and NounIQ adds the record. The worker waits for the record, asks the edge for the certificate and connects the name to the page. Migration 087 adds `kernel.portal_addresses` and the `address` worker queue.
+
+**Verification.** The test image passed the type check and the build. All 210 tests passed. [own-address.test.ts](../../test/own-address.test.ts) covers the name rules, the provider lookup, the Cloudflare calls, "Do it for me", the lease, the states, the 3 days, the removal, the audit events, the admin role and the second workspace. The upgrade test applies 087.
+
+**Limits and next work.** The browser walkthrough now uses the guide. It runs in CI, not on this computer. Production stays closed until NounIQ has a Cloudflare token and zone id, and wize-infrastructure turns on `nouniq_custom_hostnames_enabled`. NounIQ does not email the admin when an address is live or stuck. More DNS providers can get "Do it for me" later.

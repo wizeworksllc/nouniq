@@ -35,6 +35,8 @@ spec:
           envFrom:
             - secretRef: { name: nouniq-db }
             - secretRef: { name: nouniq-api }
+            # NOUNIQ_CLOUDFLARE_TOKEN and NOUNIQ_CLOUDFLARE_ZONE open own addresses (ADR-031).
+            - secretRef: { name: nouniq-edge, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: NOUNIQ_TRUST_CADDY, value: "1" }
@@ -90,6 +92,7 @@ spec:
             limits: { cpu: "1", memory: 512Mi }
           envFrom:
             - secretRef: { name: nouniq-db }
+            - secretRef: { name: nouniq-edge, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: WORKER_ACTOR, value: local-worker }

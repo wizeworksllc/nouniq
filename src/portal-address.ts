@@ -9,7 +9,8 @@ const zonePattern=/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-
 const slugPattern=/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 
 // These names belong to the zone itself. Caddy sends www to the platform.
-export const reservedSlugs=['www','mail','api','app','admin','status'];
+// custom: the CNAME targets of own addresses live under custom.<zone> (ADR-031).
+export const reservedSlugs=['www','mail','api','app','admin','status','custom'];
 
 // An empty string turns the zone off. A wrong value turns it off too, so a typo cannot route strangers.
 export function supportZone(value:string|undefined){
