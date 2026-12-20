@@ -32,8 +32,8 @@ async function mail(port){return (await (await fetch(origin(port)+'/api/v1/searc
 let stopped=false,created=false;
 try{
   await page.goto(origin(sourcePort)+'/login');
-  await page.getByRole('button',{name:'Create an account',exact:true}).click();
-  await page.getByLabel('Name',{exact:true}).fill('Recovery operator');await page.getByLabel('Email',{exact:true}).fill(email);
+  await page.getByRole('button',{name:'I am new here',exact:true}).click();
+  await page.getByLabel('Your name',{exact:true}).fill('Recovery operator');await page.getByRole('textbox',{name:'Work email',exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(randomBytes(24).toString('hex'));await submitSignup(page);
   await page.waitForURL('**/workspace');const actor=(await api('/api/auth/get-session')).user.id;
   const {tenant}=await api('/api/workspaces',{title:'Recovery rehearsal',key:randomUUID()});

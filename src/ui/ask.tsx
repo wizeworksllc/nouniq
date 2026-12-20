@@ -131,6 +131,8 @@ function AskPage({base,services,searchable,feed,busy,begin,open,initial,all,erro
   begin:(s:Service,form:boolean)=>void;open:(run:string)=>void;initial:string;all:boolean;error:string;notice:ReactNode;send:(text:string)=>void;finished:()=>void}){
   const [search,setSearch]=useState(initial),words=search.trim(),listing=!!words||all;
   const list=useResource<RequestPage>(base+'request-page?'+new URLSearchParams({page:'0',term:'',status:'open',anchor:''}),true);
+  // Something is broken now, or something that the person follows changed.
+  const news=feed.rows.filter(p=>p.unread||p.kind==='incident'&&p.phase==='active');
   const matches=findServices(searchable,words).map(m=>({phrase:m.phrase,service:m.service.original}));
   return <><Band className="gap-5 pt-4 pb-6 md:pt-9 md:pb-13">
       <h1 className="m-0 text-hero font-bold">What do you need?</h1>
@@ -149,7 +151,7 @@ function AskPage({base,services,searchable,feed,busy,begin,open,initial,all,erro
             <span className="min-w-0 flex-1 wrap-anywhere"><span className="block font-semibold">Send “{words}” as written</span><span className="block text-sm text-muted">A person reads it and finds the right team.</span></span></Button>}</div>}</div>
       <Feedback error={error}/>{notice}
       {!listing&&services&&<nav aria-label="Common requests" className="grid grid-cols-2 gap-2.5 md:gap-3 xl:grid-cols-4">{common(services).map(s=><Tile key={s.definition} service={s} busy={busy} begin={()=>begin(s,!!s.questions.length)}/>)}</nav>}</Band>
-    <Band sheet labelledby="your-requests"><div className="pb-2 md:pb-4"><Section band id="your-requests" title="Your requests" actions={<Button variant="link" className="px-0" onClick={finished}>See finished ones</Button>}/></div><Feedback error={list.error}/>
+    <Band sheet labelledby="your-requests">{news.length>0&&<section aria-label="What you must know" className="m-0 flex flex-col gap-3 pb-6">{news.map(p=><NewsStrip key={p.id} post={p} feed={feed}/>)}</section>}<div className="pb-2 md:pb-4"><Section band id="your-requests" title="Your requests" actions={<Button variant="link" className="px-0" onClick={finished}>See finished ones</Button>}/></div><Feedback error={list.error}/>
       {list.data?.runs.length===0&&<p className="m-0 text-muted">Nothing is open. Ask above and follow it here.</p>}
       <div className="border-base-300 md:border-t"><Rows label="Open requests">{needFirst(list.data?.runs)?.map(r=><AskRow key={r.run} r={r} open={open} big/>)}</Rows></div></Band></>;
 }
@@ -162,6 +164,8 @@ function YourRequests({base,notice,drafts,services,open,openDraft}:{base:string;
   const [tab,setTab]=useState<'open'|'finished'|'drafts'>(asked?'finished':'open'),[status,setStatus]=useState(asked?'closed':'open'),[term,setTerm]=useState(''),[finding,setFinding]=useState(false),[page,setPage]=useState(0);
   const list=useResource<RequestPage>(base+'request-page?'+new URLSearchParams({page:String(page),term,status,anchor:''}),true,base+'request-page'),d=list.data;
   function show(next:string){setStatus(next);setPage(0);setTab(next==='open'||next==='reply'||next==='all'?'open':'finished');}
+  const [draftKind,pickDrafts]=useState(''),unsent=drafts.map(x=>{const now=services?.find(s=>s.definition===x.definition);return {...x,name:x.subject||x.definition,old:x.inactive,gone:!x.request_type&&!!services&&!now,changed:!!now&&now.version!==x.version};});
+  const found=unsent.filter(x=>(x.name+' '+x.definition).toLowerCase().includes(term.trim().toLowerCase())&&(!draftKind||x[draftKind as 'old'|'gone'|'changed']));
   const need=d?.awaiting_reply??0,rest=Math.max(0,(d?.open??0)-need),more=need?' more':'';
   const title=!d?'Your requests':need===1?'One request needs you.':need?need+' requests need you.':d.open?'Nothing needs you now.':'Nothing is open.';
   return <><Heading title={<><span className="max-md:hidden">{title}</span><span className="md:hidden">Your requests</span></>} lead={d&&(rest===1?'One'+more+' is on the way.':rest===2?'Two'+more+' are on the way.':rest?rest+more+' are on the way.':need?undefined:'Ask for something and follow it here.')}>
@@ -171,12 +175,13 @@ function YourRequests({base,notice,drafts,services,open,openDraft}:{base:string;
     <div className="flex flex-wrap items-center gap-3"><ToggleGroup aria-label="Which requests" color="neutral" className="max-md:w-full max-md:[&_button]:flex-1 max-md:[&_button]:px-2" value={[tab]} onValueChange={([v])=>{if(v==='drafts')setTab('drafts');else if(v)show(v==='open'?'open':'closed');}}>
         <ToggleGroupItem value="open">Open{d?', '+d.open:''}</ToggleGroupItem><ToggleGroupItem value="finished">Finished{d?', '+(d.total-d.open):''}</ToggleGroupItem><ToggleGroupItem value="drafts">Not sent, {drafts.length}</ToggleGroupItem></ToggleGroup>
       {tab==='open'&&(need>1||status==='reply')&&<Button variant={status==='reply'?'solid':'outline'} aria-pressed={status==='reply'} onClick={()=>show(status==='reply'?'open':'reply')}>Only the ones that need me</Button>}
+      {tab==='drafts'&&unsent.some(x=>x.old||x.gone||x.changed)&&<NativeSelect aria-label="Which unsent requests" className="w-auto" value={draftKind} onChange={e=>pickDrafts(e.target.value)}><option value="">All of them</option><option value="old">Not touched for a week</option><option value="changed">The form is new</option><option value="gone">No longer offered</option></NativeSelect>}
       {tab==='finished'&&<NativeSelect aria-label="How it ended" className="w-auto" value={status} onChange={e=>show(e.target.value)}>{Object.entries(finishedKinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</NativeSelect>}</div>
     {tab==='open'&&d?.runs.filter(asksYou).map(r=><Strip key={r.run} icon={MessageCircleQuestion} actions={<Button color="primary" onClick={()=>open(r.run)}>{r.question?.confirmation?'Tell us':'Answer'}</Button>}>
           <p className="m-0"><strong>{nameOf(r)}.</strong> {r.question?.confirmation?'Does it work now?':r.question?firstName(r.question.by)+' asks: '+r.question.question:'A related team needs your answer.'}</p></Strip>)}
-    <div className={tail}>{tab==='drafts'?<Sheet>{drafts.length>0&&<Rows label="Not sent">{drafts.map(x=>{const now=services?.find(s=>s.definition===x.definition),name=x.subject||x.definition;
-        return <RowItem key={x.id} shape={<Pic text={name} kind={x.request_type}/>} title={name} detail={'Saved '+when(x.updated_at,true)} open={()=>openDraft(x.id)} label={'Finish '+name}>
-          {x.inactive&&<Tag>Not touched for a week</Tag>}{!x.request_type&&services&&!now&&<Tag tone="error">No longer offered</Tag>}{now&&now.version!==x.version&&<Tag tone="warning">The form is new</Tag>}<FilePenLine size={18} aria-hidden="true"/></RowItem>;})}</Rows>}
+    <div className={tail}>{tab==='drafts'?<Sheet>{found.length>0&&<Rows label="Not sent">{found.map(x=><RowItem key={x.id} shape={<Pic text={x.name} kind={x.request_type}/>} title={x.name} detail={'Saved '+when(x.updated_at,true)} open={()=>openDraft(x.id)} label={'Finish '+x.name}>
+          {x.old&&<Tag>Not touched for a week</Tag>}{x.gone&&<Tag tone="error">No longer offered</Tag>}{x.changed&&<Tag tone="warning">The form is new</Tag>}<FilePenLine size={18} aria-hidden="true"/></RowItem>)}</Rows>}
+        {!found.length&&drafts.length>0&&<p role="status" className="m-0 text-muted">No unsent request matches.</p>}
         {!drafts.length&&<p className="m-0 text-muted">You have no unsent requests.</p>}</Sheet>:
       <Sheet><Rows label={tab==='open'?'Open requests':'Finished requests'}>{needFirst(d?.runs)?.map(r=><AskRow key={r.run} r={r} open={open}/>)}</Rows>
           {d?.runs.length===0&&<p className="m-0 text-muted">{term?'No request matches those words.':tab==='open'?'Nothing is open.':'Nothing here yet.'}</p>}

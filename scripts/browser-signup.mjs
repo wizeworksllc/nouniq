@@ -5,7 +5,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 export async function submitSignup(page){
   for(let attempt=0;attempt<4;attempt++){
     const response=page.waitForResponse(r=>r.url().endsWith('/sign-up/email')&&r.request().method()==='POST');
-    await page.getByRole('button',{name:'Create account',exact:true}).click();
+    await page.getByRole('button',{name:'Create my account',exact:true}).click();
     const result=await response;
     if(result.ok())return;
     assert.equal(result.status(),429,'Unexpected signup response '+result.status());

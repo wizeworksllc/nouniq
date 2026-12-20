@@ -1,4 +1,4 @@
-import {Button,Checkbox,Fieldset,FieldsetLegend,Input,SearchInput} from '@wizeworks/silicaui-react';
+import {Alert,Button,Checkbox,Fieldset,FieldsetLegend,Input,SearchInput} from '@wizeworks/silicaui-react';
 import {Plus} from 'lucide-react';
 import {useState} from 'react';
 import type {ApprovalGroup} from '../approval-groups.ts';
@@ -18,9 +18,10 @@ export function ApprovalGroups({groups,people,base,reload}:Props){
 }
 function Editor({group,people,busy,save,close}:{group?:Group;people:Person[];busy:boolean;save:(input:ApprovalGroup)=>void;close:()=>void}){
   const [id]=useState(()=>group?.id??crypto.randomUUID()),[name,setName]=useState(group?.name??''),[members,setMembers]=useState(group?.members??[]),[term,setTerm]=useState(''),[retired,setRetired]=useState(group?.retired??false);
-  const shown=people.filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase())),dirty=!group||retired!==group.retired||group.name!==name.trim()||members.length!==group.members.length||members.some(m=>!group.members.includes(m));
+  const shown=people.filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase())),short=(group?.workflows??[]).filter(w=>w.required>members.length),dirty=!group||retired!==group.retired||group.name!==name.trim()||members.length!==group.members.length||members.some(m=>!group.members.includes(m));
   return <form className="m-0 flex flex-col gap-4 rounded-2xl bg-shell p-4" onSubmit={e=>{e.preventDefault();save({id,name:name.trim(),members,retired,revision:group?.revision??0});}}><label className={field}>Name<Input autoFocus required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
     <Fieldset className="m-0 flex flex-col gap-2.5"><FieldsetLegend>Managers in it</FieldsetLegend>{people.length>8&&<SearchInput aria-label="Find a manager" placeholder="Find a manager" value={term} onValueChange={setTerm}/>}<div className="grid gap-2.5 sm:grid-cols-2">{shown.map(p=><label key={p.actor} className={tick}><Checkbox color="primary" checked={members.includes(p.actor)} disabled={busy||members.length>=100&&!members.includes(p.actor)} onChange={e=>setMembers(e.target.checked?[...members,p.actor]:members.filter(m=>m!==p.actor))}/>{p.name}</label>)}</div>{!shown.length&&<p className="m-0 text-muted">No manager has this name.</p>}</Fieldset>
     {group&&<><label className={tick}><Checkbox color="primary" checked={retired} disabled={busy} onChange={e=>setRetired(e.target.checked)}/>Do not use it for new workflows</label><p className="m-0 text-sm text-muted">When you take somebody out, their open decisions go to another manager. A yes or no from before stays.</p></>}
+    {short.length>0&&<Alert color="calm" role="status" className="m-0">{short.map(w=>'“'+w.definition+'” needs '+w.required+' managers.').join(' ')} This group has {members.length||'none'}. A step that needs more stops there.</Alert>}
     <div className="flex gap-2"><Button type="submit" color="primary" disabled={busy||!dirty||!members.length||!name.trim()}>{group?'Save it':'Make the group'}</Button><Button variant="ghost" onClick={close}>Cancel</Button></div></form>;
 }

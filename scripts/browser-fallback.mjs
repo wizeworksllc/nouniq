@@ -18,9 +18,9 @@ async function api(p,path,data,status=200){
 async function signup(name){
  const p=await browser.newPage({viewport:{width:1280,height:880}});current=p;
  p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(12500);
- await p.goto(origin+'/login');await btn(p,'Create an account').click();
- await p.getByLabel('Name',{exact:true}).fill(name);
- await p.getByLabel('Email',{exact:true}).fill('test-'+randomUUID()+'@example.test');
+ await p.goto(origin+'/login');await btn(p,'I am new here').click();
+ await p.getByLabel('Your name',{exact:true}).fill(name);
+ await p.getByRole('textbox',{name:'Work email',exact:true}).fill('test-'+randomUUID()+'@example.test');
  await p.getByLabel('Password',{exact:true}).fill(randomBytes(24).toString('hex'));
  await submitSignup(p);await p.waitForURL('**/workspace');return p;
 }

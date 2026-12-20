@@ -12,51 +12,81 @@ page.on('pageerror',e=>errors.push(e.message));
 const link=name=>page.getByRole('link',{name,exact:true});
 const button=name=>page.getByRole('button',{name,exact:true});
 const field=name=>page.getByLabel(name);
-async function visit(name){
-  await link(name).click();
-  await page.locator('h1').waitFor();
-  await page.waitForFunction(name=>document.title===name+' | NounIQ',name);
+const menu=page.getByRole('banner').getByRole('navigation',{name:'Main'});
+async function check(name){
+  await page.locator('h1:visible').first().waitFor();
   for(const width of [320,390,768,1024,1440]){
     await page.setViewportSize({width,height:950});
     await page.evaluate(()=>document.fonts.ready);
     if(dir&&[390,1440].includes(width))await page.screenshot({path:dir+'/'+name+'-'+width+'.png',fullPage:true});
-    if(!await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))errors.push([name,width,'page overflow']);
+    // The picture of the steps turns from wide to narrow after the resize.
+    await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1,null,{timeout:2000}).catch(()=>errors.push([name,width,'page overflow']));
     if([320,1440].includes(width)){
       const audit=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
       for(const v of audit.violations)errors.push([name,width,v.id,v.nodes[0].target,v.nodes[0].failureSummary]);
     }
   }
 }
+async function visit(name,title=name){
+  await menu.getByRole('link',{name,exact:true}).click();
+  await page.waitForFunction(title=>document.title===title+' | NounIQ',title);
+  await check(name);
+}
 try{
   await page.goto(origin);
+  await check('Front page');
   await visit('Product');
-  await link('Request a product tour').click();
-  assert.equal(await field('Topic').inputValue(),'Product tour');
-  await visit('Solutions');
-  for(const name of ['People operations','Facilities','Customer support','IT services']){
+  await page.goto(origin+'/contact?topic=tour');
+  await field('Seeing it live').waitFor();
+  assert.ok(await field('Seeing it live').isChecked());
+  await visit('Your team');
+  for(const name of ['People team','Facilities','Customer support','IT']){
     await button(name).click();
     assert.equal(await button(name).getAttribute('aria-pressed'),'true');
   }
-  await link('Read the setup guide').click();await page.waitForURL('**/docs#workflows');
-  await visit('Documentation');
-  await field('Search guides').fill('zzznomatch');await button('Show all guides').click();
-  await field('Search guides').fill('DNS');await link('Connect a custom domain').click();
+  await visit('Guides');
+  await field('Search the guides').fill('zzznomatch');await page.getByText('No guide has these words.').waitFor();
+  await field('Search the guides').fill('DNS');await page.getByRole('navigation',{name:'Guides'}).getByRole('link',{name:'Use your own web address'}).click();
   await page.waitForURL('**/docs#domain');
-  await visit('Contact');
-  await button('Send message').click();assert.ok(await page.locator('form:invalid').count());
-  await link('Find your support portal').first().click();await page.getByLabel('Support address').waitFor();
-  await link('NounIQ home').click();
-  await visit('Pricing');
-  await page.getByLabel('People handling requests').selectOption('11 to 50');
-  await page.getByLabel('Monthly requests').selectOption('Over 10,000');
-  await link('Request pricing').click();
-  assert.equal(await field('Topic').inputValue(),'Pricing');
-  assert.match(await field('Message').inputValue(),/11 to 50.*Over 10,000/);
+  // An address that people saved before must still open the right guide.
+  await page.goto(origin);await page.goto(origin+'/docs#workflows');
+  await page.getByRole('heading',{level:2,name:'Make a workflow live'}).waitFor();
+  await visit('Talk to us');
+  await button('Send it').click();assert.ok(await page.locator('form:invalid').count());
+  await page.getByRole('main').getByRole('link',{name:'Find my support page'}).click();await page.getByLabel('Link or short name').waitFor();
+  await page.getByRole('banner').getByRole('link',{name:'NounIQ home'}).click();
+  // The end of each page: every link opens, and the search finds a page from plain words.
+  const foot=page.getByRole('contentinfo');
+  await foot.getByRole('link').first().waitFor();
+  const paths=await foot.getByRole('link').evaluateAll(links=>[...new Set(links.map(link=>link.getAttribute('href')))].filter(path=>path.startsWith('/')));
+  assert.ok(paths.length>18);
+  for(const path of paths){
+    const opened=await page.goto(origin+path);
+    if(opened)assert.equal(opened.status(),200,path);
+    await page.locator('h1:visible').first().waitFor();
+    const part=path.split('#')[1];
+    if(part)await page.locator('#'+part).waitFor();
+  }
+  for(const path of ['/privacy','/terms','/security','/accessibility','/cookies','/data-agreement','/subprocessors','/about','/status','/not-a-page']){
+    await page.goto(origin+path);await check(path);
+  }
+  await page.goto(origin);
+  await foot.getByRole('searchbox',{name:'What do you need?'}).fill('please delete my data');
+  await page.keyboard.press('Enter');await page.waitForURL('**/privacy#rights');
+  await button('Back to the top').scrollIntoViewIfNeeded();
+  await foot.getByText('NounIQ works now').waitFor();
+  await visit('Price');
+  await page.getByLabel('People who do the work').selectOption('11 to 50');
+  await page.getByLabel('Requests each month').selectOption('more than 10,000');
+  await link('Ask for our price').click();
+  const price=page.getByRole('radio',{name:'The price'});await price.waitFor();
+  assert.ok(await price.isChecked());
+  assert.match(await field('Your message').inputValue(),/11 to 50.*more than 10,000/s);
   const email=randomUUID()+'@example.test';
-  await field('Name').fill('Website evaluation');await field('Organization').fill('Example lab');
-  await field('Work email').fill(email);await button('Send message').click();
-  await page.getByText('Message received').waitFor();
-  const reference=await page.getByRole('status').locator('strong').innerText();
+  await field('Your name').fill('Website evaluation');await field('Company').fill('Example lab');
+  await field('Work email').fill(email);await button('Send it').click();
+  await page.getByText('We have your message.').waitFor();
+  const reference=await page.getByRole('main').getByRole('status').locator('p').last().innerText();
   let found=false;
   for(let i=0;i<30&&!found;i++){
     const matches=await (await fetch(capture+'/api/v1/search?query='+encodeURIComponent('to:inquiries@nouniq.test'))).json();
@@ -67,7 +97,7 @@ try{
     if(!found)await wait(200);
   }
   assert.ok(found,'Mailpit captured the submitted inquiry');
-  await button('Send another message').click();await field('Name').waitFor();
+  await button('Write another one').click();await field('Your name').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Passed five marketing pages, responsive layouts, accessibility, solution guides, documentation search, quote handoff, contact validation and mail capture.');
+  console.log('Passed the front page, five website pages, ten rule and help pages, every footer link, the footer search, responsive layouts, accessibility, the guide search, price and contact handoff, contact validation and mail capture.');
 }finally{await browser.close();}

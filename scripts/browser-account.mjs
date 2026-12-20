@@ -12,16 +12,16 @@ const page=await browser.newPage(),other=await browser.newPage(),guest=await bro
 async function session(p){return p.evaluate(async()=>await (await fetch('/api/auth/get-session')).json());}
 async function signIn(p,password){
   await p.goto(origin+'/?account');
-  await p.getByLabel('Email',{exact:true}).fill(email);
+  await p.getByRole('textbox',{name:'Work email',exact:true}).fill(email);
   await p.getByLabel('Password',{exact:true}).fill(password);
   await p.getByRole('button',{name:'Sign in',exact:true}).click();
   await p.getByRole('heading',{name:'Your account'}).waitFor();
 }
 try{
   await page.goto(origin+'/?account');
-  await page.getByRole('button',{name:'Create an account'}).click();
-  await page.getByLabel('Name',{exact:true}).fill('Recovery test');
-  await page.getByLabel('Email',{exact:true}).fill(email);
+  await page.getByRole('button',{name:'I am new here'}).click();
+  await page.getByLabel('Your name',{exact:true}).fill('Recovery test');
+  await page.getByRole('textbox',{name:'Work email',exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(initial);
   await submitSignup(page);
   await page.getByRole('heading',{name:'Your account'}).waitFor();
@@ -36,18 +36,17 @@ try{
   assert.equal(reads,2);assert.equal(writes,0);
   console.log('Account recovered from a throttled session read without replaying signup.');
   await signIn(other,initial);
-  await page.getByText('Change password',{exact:true}).click();
-  await page.getByLabel('Current password').fill(initial);
+  await page.getByLabel('Password now').fill(initial);
   await page.locator('#change-password').getByLabel('New password').fill(changed);
-  await page.getByRole('button',{name:'Save new password'}).click();
-  await page.getByText('Password changed. Your other sessions were signed out.').waitFor();
+  await page.getByRole('button',{name:'Save my new password'}).click();
+  await page.getByText('Your new password is ready. We signed you out on your other devices.').waitFor();
   assert.equal((await session(page)).user.email,email);
   assert.equal(await session(other),null);
   await guest.goto(origin+'/login');
-  await guest.getByRole('button',{name:'Forgot password?'}).click();
-  await guest.getByLabel('Account email').fill(email);
-  await guest.getByRole('button',{name:'Send reset link'}).click();
-  await guest.getByText('If this address has an account, a reset link will arrive by email.').waitFor();
+  await guest.getByRole('button',{name:'I forgot my password'}).click();
+  await guest.locator('#recovery').getByLabel('Work email').fill(email);
+  await guest.getByRole('button',{name:'Send me the link'}).click();
+  await guest.getByText('If this address has an account, the link comes by email.').waitFor();
   let message;
   for(let i=0;i<60 && !message;i++){
     const result=await (await fetch(capture+'/api/v1/search?query='+encodeURIComponent('to:'+email))).json();
@@ -60,11 +59,11 @@ try{
   assert.ok(link,'The email contains a same-origin recovery link');
   await guest.goto(link);
   await guest.locator('#set-password').getByLabel('New password',{exact:true}).fill(restored);
-  await guest.getByRole('button',{name:'Reset password',exact:true}).click();
-  await guest.getByText('Your password was reset. Sign in with your new password.').waitFor();
+  await guest.getByRole('button',{name:'Save my new password',exact:true}).click();
+  await guest.getByText('Your new password is ready. Sign in with it.').waitFor();
   assert.equal(await session(page),null);
   await signIn(other,restored);
   await guest.goto(link);
-  await guest.getByText('Request a fresh password reset link.').waitFor();
+  await guest.getByText('This link does not work now. Ask for a new one.').waitFor();
   console.log('Passed: account password change, revocation of other devices, email recovery, single-use reset and sign-in with the new password.');
 }finally{await browser.close();}

@@ -1,5 +1,5 @@
 import {Button,Collapse,CollapseContent,CollapseTitle} from '@wizeworks/silicaui-react';
-import {CalendarClock,TriangleAlert} from 'lucide-react';
+import {BookOpen,CalendarClock,TriangleAlert} from 'lucide-react';
 import type {AdvisoryEdit,Notice} from '../advisories.ts';
 import {api,time,useAction} from './common.tsx';
 import {Strip,Tag} from './parts.tsx';
@@ -14,10 +14,12 @@ export function Guidance({feed,definition}:{feed:Feed;definition:string}){
 // Say the news in one strip. The person can read it without a click.
 export function NewsStrip({post:p,feed}:{post:Notice;feed:Feed}){
   const a=useAction();
-  return <Strip icon={p.kind==='maintenance'?CalendarClock:TriangleAlert} actions={<Button variant="outline" disabled={a.busy} onClick={()=>void a.act(async()=>{
-      try{await api(feed.base+'service-updates',{id:p.id,revision:p.revision,sequence:p.sequence,following:!p.following,helpful:p.helpful});}
-      finally{await feed.reload();}
-    })}>{p.following?'Stop telling me':p.phase==='active'&&p.kind==='incident'?'Tell me when it is fixed':'Tell me when it changes'}</Button>}>
+  const answer=(following:boolean)=>void a.act(async()=>{
+    try{await api(feed.base+'service-updates',{id:p.id,revision:p.revision,sequence:p.sequence,following,helpful:p.helpful});}
+    finally{await feed.reload();}
+  });
+  return <Strip icon={p.kind==='maintenance'?CalendarClock:p.kind==='guide'?BookOpen:TriangleAlert} actions={<>{p.unread&&<Button variant="outline" disabled={a.busy} onClick={()=>answer(true)}>I have seen this</Button>}
+      <Button variant="outline" disabled={a.busy} onClick={()=>answer(!p.following)}>{p.following?'Stop telling me':p.phase==='active'&&p.kind==='incident'?'Tell me when it is fixed':'Tell me when it changes'}</Button></>}>
     <p className="m-0 wrap-anywhere whitespace-pre-wrap"><strong>{p.title.replace(/\.$/,'')}.</strong> {p.phase==='resolved'&&'It is fixed. '}{p.body}</p>{period(p)}{a.notice}</Strip>;
 }
 // People read about 200 words in a minute.

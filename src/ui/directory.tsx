@@ -1,12 +1,12 @@
-import { Badge, SearchInput, Button, Card, CardBody, CardActions, Input, NativeSelect, Textarea } from '@wizeworks/silicaui-react';
+import {Badge,Button,Input,NativeSelect,SearchInput,Textarea} from '@wizeworks/silicaui-react';
 import {Guidance,type Feed} from './advisories.tsx';
 import {findServices,type CatalogEntry} from '../catalog.ts';
 import {Collection} from './collection.tsx';
-import {Heading,Sheet} from './parts.tsx';
-import {MapPin,Package,Layers3,FileText,MessagesSquare} from 'lucide-react';
+import {field,Heading,Pic,RowItem,Rows,Shape,Sheet,type Noun} from './parts.tsx';
+import {ChevronRight,FileText,Layers3,MapPin,MessagesSquare,Package,type LucideIcon} from 'lucide-react';
 import {NounDetails} from './noun-records.tsx';
 import {SimilarRequests} from './similar-requests.tsx';
-import { useEffect, useRef, useState } from 'react';
+import {createElement,useEffect,useRef,useState} from 'react';
 import { api, Feedback, useAction, useResource } from './common.tsx';
 import type { DirectoryRecord } from '../intake.ts';
 import { FilePicker, encodeFile, type PickedFile } from './files.tsx';
@@ -64,58 +64,44 @@ export function RequestEntry({base,initial,startService,serviceNotice,loading,su
     setMode(value);filter('');setLimit(5);
     if(value)requestAnimationFrame(()=>document.getElementById('request-kind')?.focus());
   };
-  const icons:Record<string,typeof Package>={asset:Package,place:MapPin,service:Layers3,general:MessagesSquare,custom:FileText};
-  const types=[
-    ['service','Something from the list','Find what others ask for'],
-    ['asset','A thing','Get help with a laptop, a phone or a tool'],
-    ['place','A place','Tell us about a room or a building'],
-    ...(data?.some(r=>r.kind==='custom')?[['custom','A record','Ask about a project or another record']]:[]),
-    ['general','Anything else','Say it in your own words']
+  const types:[string,Noun,LucideIcon,string,string][]=[
+    ['service','process',Layers3,'Something from the list','Find what others ask for'],
+    ['asset','thing',Package,'A thing','Get help with a laptop, a phone or a tool'],
+    ['place','place',MapPin,'A place','Tell us about a room or a building'],
+    ...(data?.some(r=>r.kind==='custom')?[['custom','thing',FileText,'A record','Ask about a project or another record'] as [string,Noun,LucideIcon,string,string]]:[]),
+    ['general','person',MessagesSquare,'Anything else','Say it in your own words']
   ];
+  const term=search.trim().toLowerCase(),listed=data?.filter(r=>r.kind===category&&(r.title+' '+r.reference).toLowerCase().includes(term))??[];
   const results=findServices(catalog,search);
-  return <><Heading title="Tell us what you need" lead="A person reads it and finds the right team.">{mode&&<Button variant="outline" disabled={action.busy} onClick={()=>choose('')}>It is about something else</Button>}</Heading>
-    <Sheet>
-    {!mode&&<div className="request-kinds" aria-label="Request type">{types.map(([id,label,tip])=>{const Icon=icons[id];return <Button key={id} variant="outline" aria-label={label} onClick={()=>choose(id)}><strong><Icon size={20} aria-hidden="true"/>{label}</strong><span>{tip}</span></Button>})}</div>}
-    {mode&&<div id="request-kind" tabIndex={-1}>
-    {mode==='service'?<>
-      <h2>Request a service</h2>
-      <label>Find a service<SearchInput value={search} maxLength={160} onValueChange={v=>{filter(v);setLimit(5)}}/></label>
-      {serviceNotice}
-      {loading&&<p role="status">Loading services…</p>}
-      {results.slice(0,limit).map(({service:s})=><article key={s.definition} className="row"><div><h3>{s.definition}</h3><p>{s.original.summary}</p></div>
-        <Button variant="outline" color="primary" disabled={action.busy||loading} aria-label={'Review '+s.definition}
-          onClick={()=>dirty?save(s):startService(s.definition)}>{dirty?'Save draft and review':'Review'}</Button></article>)}
-      {results.length>limit&&<Button variant="outline" onClick={()=>setLimit(limit+5)}>Show more services</Button>}
-      {!loading&&!results.length&&<p>No matching services. <Button variant="link" onClick={()=>choose('general')}>Send a general request</Button></p>}
-      <small>Review opens a saved draft. Submit when ready.</small>{action.notice}
-    </>:<>
-    <Feedback error={error}/>{mode==='record'&&!data&&!error?<p role="status">Loading the selected record…</p>:<form className="intake-form" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
+  const Picture=types.find(t=>t[0]===category);
+  return <><Heading title="Tell us what you need" lead="A person reads it and finds the right team." shape={Picture&&<Shape noun={Picture[1]} size="lg">{createElement(Picture[2])}</Shape>}>{mode&&<Button variant="outline" className="bg-base-100" disabled={action.busy} onClick={()=>choose('')}>It is about something else</Button>}</Heading>
+    {!mode?<Sheet label="What is it about?"><Rows>{types.map(([id,noun,Icon,name,tip])=><RowItem key={id} big shape={<Shape noun={noun}><Icon/></Shape>} title={name} detail={tip} label={name} open={()=>choose(id)}><ChevronRight size={20} aria-hidden="true"/></RowItem>)}</Rows></Sheet>:
+    <div id="request-kind" tabIndex={-1} className="scroll-mt-4">{mode==='service'?<Sheet title="Something from the list" id="from-the-list">
+      <SearchInput aria-label="Find in the list" placeholder="Find in the list" value={search} maxLength={160} onValueChange={v=>{filter(v);setLimit(5);}}/>{serviceNotice}
+      {loading&&<p role="status" className="m-0">One moment…</p>}
+      <Rows label="What you can ask for">{results.slice(0,limit).map(({service:s})=><RowItem key={s.definition} shape={<Pic text={s.definition}/>} title={s.definition} detail={s.original.summary}>
+        <Button variant="outline" color="primary" disabled={action.busy||loading} aria-label={'Ask for '+s.definition} onClick={()=>dirty?save(s):startService(s.definition)}>Ask for it</Button></RowItem>)}</Rows>
+      {results.length>limit&&<Button variant="outline" className="self-start" onClick={()=>setLimit(limit+5)}>Show more</Button>}
+      {!loading&&!results.length&&<p className="m-0">Nothing in the list has these words. <Button variant="link" color="primary" className="p-0" onClick={()=>choose('general')}>Say it in your own words</Button></p>}
+      {dirty&&<p className="m-0 text-sm text-muted">We keep what you wrote in Your requests, under Not sent.</p>}{action.notice}</Sheet>:
+    <Sheet label="Your request"><Feedback error={error}/>{mode==='record'&&!data&&!error?<p role="status" className="m-0">One moment…</p>:<form className="m-0 flex max-w-200 flex-col gap-5" onSubmit={e=>{e.preventDefault();void action.act(async()=>{
       const result=await api<{run:string}>(base+'general-request',{key:key.current,subject,details,context,category,files:await Promise.all(files.map(encodeFile))});submitted(result.run);
-    });}}><h2>{category==='asset'?'Which thing?':category==='place'?'Which place?':'Your request'}</h2>
-      {(category==='asset'||category==='place'||category==='custom'||mode==='record') && <>
-        <label>Find it by name or number<SearchInput maxLength={160} value={search} onValueChange={filter}/></label>
-        <label>Pick it<NativeSelect aria-label="Pick it" value={context} onChange={e=>setContext(e.target.value)}>
-        <option value="">{category==='custom'?'Pick a record':'It is not in this list'}</option>{data?.filter(r=>r.kind===category&&(r.id===context||(r.title+" "+r.reference).toLowerCase().includes(search.trim().toLowerCase()))).map(r=><option key={r.id} value={r.id}>{r.reference} · {r.title}</option>)}</NativeSelect></label>
-        {selected&&<strong>{selected.title} · {selected.reference}</strong>}
-        {search&&data&&!data.some(r=>r.kind===category&&(r.title+' '+r.reference).toLowerCase().includes(search.trim().toLowerCase()))&&<p role="status">No records match. Try another name or reference.</p>}
-      </>}
-      {mode==='record' && data && !selected && <p role="alert">This record is unavailable. Choose a request type above to continue.</p>}
-      {category==='custom' && !selected && <p>Choose the item this request concerns, such as a project. Its reference will stay with the request.</p>}
-      {category==='custom' && selected && <NounDetails key={selected.id} base={base} id={selected.id}/>}
-      <label>Say it in a few words<Input required maxLength={120} value={subject} onChange={e=>setSubject(e.target.value)}/></label>
-      <label>Tell us more<Textarea required maxLength={1000} value={details} onChange={e=>setDetails(e.target.value)}/></label>
-      {!!matches.length&&<section className="service-suggestions" aria-label="Suggested services"><h3>These can be faster</h3>
-        <p>Pick one, or go on here. We keep what you wrote in Your requests, under Not sent.</p>
-        {matches.map(({service:s,phrase})=><Card key={s.definition}><CardBody><h4>{s.definition}</h4>
-          {s.original.summary&&<p>{s.original.summary}</p>}{phrase&&<p>Matches your title / {phrase}</p>}
-          <Guidance feed={feed} definition={s.definition}/>
-          <CardActions><Button type="button" variant="outline" disabled={action.busy||!category} onClick={()=>save(s)}
-            aria-label={'Ask for '+s.definition}>Use this one</Button></CardActions>
-        </CardBody></Card>)}</section>}
+    });}}>
+      {(category==='asset'||category==='place'||category==='custom'||mode==='record')&&<div className="grid gap-4 sm:grid-cols-2">
+        <label className={field}>Find it by name or number<SearchInput maxLength={160} value={search} onValueChange={filter}/></label>
+        <label className={field}>{category==='place'?'Which place?':category==='custom'?'Which record?':'Which thing?'}<NativeSelect className="w-full" value={context} onChange={e=>setContext(e.target.value)}>
+          <option value="">{category==='custom'?'Pick a record':'It is not in this list'}</option>{data?.filter(r=>r.kind===category&&(r.id===context||listed.includes(r))).map(r=><option key={r.id} value={r.id}>{r.title}, {r.reference}</option>)}</NativeSelect></label></div>}
+      {search&&data&&!listed.length&&<p role="status" className="m-0">Nothing has this name or number. Try another one.</p>}
+      {mode==='record'&&data&&!selected&&<p role="alert" className="m-0">You cannot ask about this one. Pick something else.</p>}
+      {category==='custom'&&selected&&<NounDetails key={selected.id} base={base} id={selected.id}/>}
+      <label className={field}>Say it in a few words<Input required maxLength={120} value={subject} onChange={e=>setSubject(e.target.value)}/></label>
+      <label className={field}>Tell us more<Textarea required rows={4} className="w-full" maxLength={1000} value={details} onChange={e=>setDetails(e.target.value)}/></label>
+      {!!matches.length&&<section aria-label="These can be faster" className="flex flex-col gap-2 rounded-2xl border-2 border-primary px-5 py-4"><h2 className="m-0 text-section">These can be faster</h2><p className="m-0">Pick one, or go on here. We keep what you wrote in Your requests, under Not sent.</p>
+        <Rows>{matches.map(({service:s,phrase})=><RowItem key={s.definition} shape={<Pic text={s.definition}/>} title={s.definition} detail={s.original.summary||phrase} below={<Guidance feed={feed} definition={s.definition}/>}>
+          <Button type="button" color="primary" disabled={action.busy||!category} onClick={()=>save(s)} aria-label={'Ask for '+s.definition}>Use this one</Button></RowItem>)}</Rows></section>}
       <SimilarRequests base={base} subject={subject} context={context}/>
-      <FilePicker multiple keepOnInvalid disabled={action.busy} change={setFiles}/>
-      {action.notice}
-      <div className="buttons"><Button type="button" variant="outline" disabled={action.busy||!dirty||!category} onClick={()=>save()}>Save for later</Button>
-      <Button type="submit" color="primary"  disabled={action.busy || !subject.trim() || !details.trim() || (mode==='record'||category==='custom') && !selected}>Send request</Button></div>
-    </form>}</>}</div>}</Sheet></>;
+      <FilePicker multiple keepOnInvalid disabled={action.busy} change={setFiles}/>{action.notice}
+      <div className="flex flex-wrap gap-2.5"><Button type="submit" size="lg" color="primary" disabled={action.busy||!subject.trim()||!details.trim()||(mode==='record'||category==='custom')&&!selected}>Send request</Button>
+        <Button type="button" size="lg" variant="outline" disabled={action.busy||!dirty||!category} onClick={()=>save()}>Save for later</Button></div>
+    </form>}</Sheet>}</div>}</>;
 }

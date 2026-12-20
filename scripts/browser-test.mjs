@@ -57,9 +57,9 @@ async function account(name) {
   page.on('pageerror', (e) => faults.push(e.message));
   await page.goto(origin+'/login');
   if (name === 'Morgan') await accessibility(page, 'Sign-in');
-  await page.getByRole('button', { name: 'Create an account' }).click();
-  await page.getByLabel('Name', { exact: true }).fill(name);
-  await page.getByLabel('Email', { exact: true }).fill(name + '-' + key + '@example.test');
+  await page.getByRole('button', { name: 'I am new here' }).click();
+  await page.getByLabel('Your name',{exact:true}).fill(name);
+  await page.getByRole('textbox',{name:'Work email',exact:true}).fill(name + '-' + key + '@example.test');
   await page.getByLabel('Password', { exact: true }).fill(randomBytes(24).toString('hex'));
   await submitSignup(page);
   await page.waitForURL('**/workspace');

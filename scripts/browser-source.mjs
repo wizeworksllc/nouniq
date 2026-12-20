@@ -81,9 +81,9 @@ try{
     const res=await page.request.fetch(origin+path,{method:data?'POST':'GET',data,headers:{Origin:origin}});
     assert.ok(res.ok(),path+' returned '+res.status());return res.json();
   }
-  await page.goto(origin+'/login');await button('Create an account').click();
-  await page.getByLabel('Name',{exact:true}).fill('Incident operator');
-  await page.getByLabel('Email',{exact:true}).fill('incident-'+randomUUID()+'@example.test');
+  await page.goto(origin+'/login');await button('I am new here').click();
+  await page.getByLabel('Your name',{exact:true}).fill('Incident operator');
+  await page.getByRole('textbox',{name:'Work email',exact:true}).fill('incident-'+randomUUID()+'@example.test');
   await page.getByLabel('Password',{exact:true}).fill(randomBytes(24).toString('hex'));
   await submitSignup(page);await page.waitForURL('**/workspace');
   const actor=(await api('/api/auth/get-session')).user.id;
@@ -294,9 +294,9 @@ try{
     const provider=await browser.newPage();
     provider.on('pageerror',e=>faults.push(e.message));
     provider.setDefaultTimeout(12000);
-    await provider.goto(origin+'/login');await provider.getByRole('button',{name:'Create an account'}).click();
-    await provider.getByLabel('Name',{exact:true}).fill('Facilities provider');
-    await provider.getByLabel('Email',{exact:true}).fill('facilities-'+randomUUID()+'@example.test');
+    await provider.goto(origin+'/login');await provider.getByRole('button',{name:'I am new here'}).click();
+    await provider.getByLabel('Your name',{exact:true}).fill('Facilities provider');
+    await provider.getByRole('textbox',{name:'Work email',exact:true}).fill('facilities-'+randomUUID()+'@example.test');
     await provider.getByLabel('Password',{exact:true}).fill(randomBytes(24).toString('hex'));
     await submitSignup(provider);await provider.waitForURL('**/workspace');
     const {code}=await api(base+'invites',{role:'provider'});

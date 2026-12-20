@@ -132,6 +132,3 @@ nav.tabs {
   }
 }
 
-.service-suggestions { display:grid; min-width:0; gap:var(--space-3); grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
-.service-suggestions .btn { max-width:100%; white-space:normal; height:auto; min-height:2.5rem; }
-.service-suggestions .card-actions { justify-content:flex-start; }

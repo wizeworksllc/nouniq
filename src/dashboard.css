@@ -6,7 +6,6 @@
   --edge: var(--color-base-300);
 }
 .data-panel { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--surface-radius); padding: var(--panel-padding); min-width: 0; }
-.intake-form { max-width: 55rem; }
 .request-reference { margin:.35rem 0; color:var(--color-muted); font-size:.82rem; overflow-wrap:anywhere; }
 .request-reference summary { cursor:pointer; }
 .request-reference code { user-select:all; }
@@ -81,24 +80,12 @@ label:has(> .checkbox) {display:flex;align-items:center;gap:var(--space-2);}
 .collection-controls .toggle-group-item {gap:var(--space-2);}
 /* Shared page rhythm and responsive action placement. SilicaUI owns control styling. */
 .layout [hidden] {display:none}
-.request-kinds .btn {margin:0}
-.request-kinds {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr));gap:var(--space-3);margin-block:var(--space-4)}
-.request-kinds .btn {display:grid;justify-content:stretch;justify-items:start;align-content:center;text-align:left;gap:var(--space-1);white-space:normal;height:auto;padding:var(--space-4)}
-.request-kinds span {font-size:.91rem;line-height:1.45;font-weight:400}
-.request-kinds strong {display:flex;align-items:center;gap:var(--space-2);font-size:1rem}
-.request-kinds strong svg {color:var(--color-primary);flex:none}
-.request-kinds .btn {border-color:var(--edge)}
-.request-kinds .btn:hover {background:var(--color-base-200);color:var(--color-base-content);border-color:var(--color-primary)}
-#request-kind,#admin-section {scroll-margin-top:var(--space-4)}
-#request-kind .row {margin-block:var(--space-3)}
+#admin-section {scroll-margin-top:var(--space-4)}
 @media (max-width:62rem){
  .layout main {--panel-padding:var(--space-4);--page-gap:var(--space-4)}
 }
 @media (max-width:46.25rem){
- #request-kind .row {flex-direction:column;align-items:start;gap:var(--space-2);display:flex}
  .layout .intake-form :is(input,textarea,select) {font-size:1rem}
  .layout .buttons {flex-wrap:wrap}
  .layout .buttons .btn {white-space:normal;height:auto;min-height:var(--control-height)}
- .request-kinds {gap:var(--space-2)}
- .request-kinds .btn {padding:var(--space-3)}
 }

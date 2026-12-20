@@ -80,8 +80,8 @@ try{
   await admin.getByText('How do I set up a workspace?').click();
   await admin.getByText(/Create an account, name/).waitFor();
   await link(admin,'Get started').click();
-  await admin.getByLabel('Name',{exact:true}).fill('Alex Support');
-  await admin.getByLabel('Email',{exact:true}).fill('staff-'+email);
+  await admin.getByLabel('Your name',{exact:true}).fill('Alex Support');
+  await admin.getByRole('textbox',{name:'Work email',exact:true}).fill('staff-'+email);
   await admin.getByLabel('Password',{exact:true}).fill(randomBytes(24).toString('hex'));
   await submitSignup(admin);
   await admin.getByLabel('Workspace name').fill('Support test '+slug);
