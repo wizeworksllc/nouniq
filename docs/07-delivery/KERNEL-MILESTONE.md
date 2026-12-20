@@ -549,3 +549,11 @@ Every page now follows the 58 approved [boards](../03-experience/designs). [ADR-
 **What the checks found.** The browser checks were translated to the new screens, and no check was removed. They found lost features, which are back: skills in the trial of a workflow, file links in a saved draft, the history of a loan, and the reason of a declined request. The editor asked to leave with unsaved changes right after a save. That is repaired. Connected systems got the new words for people in their timeline. They have their earlier words again.
 
 **Limits and next work.** This build is only on this computer. It was not pushed or deployed. Nobody outside the project has tried it. Physical phones, a real screen reader, live connectors and real mail are not tested. Before customers use it, a lawyer must read the rule pages, the company needs a working mailbox, and a person must answer requests to copy or delete data.
+
+## 2026-12-19 · Legal pages and the automated release
+
+[ADR-027](../00-governance/ADR-027-LEGAL-PAGES.md) covers the legal pages, the yes to the terms at signup, and the tools to copy and delete personal data. [ADR-028](../00-governance/ADR-028-AUTOMATED-RELEASE.md) covers the release from GitHub.
+
+**Verification.** The complete `npm run test:acceptance` command passed on the merged code with Chrome. All 200 tests passed. The Azure plan for the release identity adds 6 resources, changes 0 and removes 0. The cluster accepts the runtime file in a server dry run. The release workflow has not run yet.
+
+**Limits and next work.** nouniq.com still runs r084-01. The contact form has no mail in production. The list before the public pages go live is open in the [release guide](../../deploy/README.md).

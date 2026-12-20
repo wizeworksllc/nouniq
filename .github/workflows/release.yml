@@ -1,0 +1,150 @@
+# The release. Every push to main ships NounIQ to https://nouniq.com.
+#
+#   test       type check and database tests
+#   release    build both images, migrate the database, roll out, check it
+#
+# Azure sign-in uses OIDC: GitHub proves who it is and no cloud key is stored.
+# The identity, its rights and the four AZURE_* variables come from
+# wizeworksllc/wize-infrastructure (terraform/bootstrap-azure/nouniq.tf).
+#
+# To go back one version by hand: run this workflow and pick `rollback`.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "*.md"]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Ship main, or go back to the version before this one
+        type: choice
+        options: [release, rollback]
+        default: release
+
+# Never two at once, and never stop one in the middle of a migration.
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RESOURCE_GROUP: rg-sparx-prod-cus
+  CLUSTER: aks-sparx-prod-cus
+
+jobs:
+  test:
+    if: inputs.action != 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: node scripts/acceptance.mjs --tests-only
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Azure trusts only jobs in this environment, and it accepts only main.
+    environment: { name: production, url: "https://nouniq.com" }
+    permissions: { contents: read, id-token: write }
+    steps:
+      - name: Is this repository set up to release?
+        env:
+          IDS: ${{ vars.AZURE_CLIENT_ID && vars.AZURE_TENANT_ID && vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [ -z "$IDS" ]; then
+            echo "::error::The AZURE_* variables are not set. Release wize-infrastructure first, then run the commands in its output nouniq_github_setup."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Choose a new tag
+        run: echo "TAG=r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+      - &azure
+        name: Sign in to Azure
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push the images
+        run: pwsh -NoProfile -File deploy/Build.ps1 -Tag "$TAG"
+      # Again: the first proof from GitHub is only good for a few minutes, and
+      # the vault needs a new one after a slow build.
+      - *azure
+      - &cluster
+        name: Cluster credentials
+        run: az aks get-credentials --resource-group "$RESOURCE_GROUP" --name "$CLUSTER" --overwrite-existing
+      - name: Remember what runs now
+        run: |
+          for name in api worker; do
+            revision=$(kubectl -n nouniq get deployment "nouniq-$name" --ignore-not-found -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+            echo "BEFORE_$name=$revision" >> "$GITHUB_ENV"
+          done
+      - name: Migrate and roll out
+        run: pwsh -NoProfile -File deploy/Release.ps1 -Tag "$TAG"
+      - name: Check the database and the API
+        run: |
+          for check in check-db check-api; do
+            kubectl -n nouniq exec -i deploy/nouniq-api -- node --input-type=module - < "deploy/$check.mjs"
+          done
+      - name: Check the pages in Chrome
+        run: node deploy/check-chrome.mjs
+      # Migrations must work with the version before, so going back is safe.
+      - name: Go back to the version before
+        if: failure() || cancelled()
+        run: |
+          for name in api worker; do
+            before="BEFORE_$name"; before="${!before:-}"
+            [ -n "$before" ] || continue
+            now=$(kubectl -n nouniq get deployment "nouniq-$name" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')
+            if [ "$now" != "$before" ]; then
+              echo "::warning::nouniq-$name goes back to revision $before"
+              kubectl -n nouniq rollout undo "deployment/nouniq-$name" --to-revision="$before"
+              kubectl -n nouniq rollout status "deployment/nouniq-$name" --timeout=4m
+            fi
+          done
+      # After the step above on purpose: a problem at Cloudflare or DNS is not
+      # a reason to change the version.
+      - name: Check nouniq.com from outside
+        run: |
+          for _ in 1 2 3; do
+            node deploy/check-public.mjs && exit 0
+            sleep 15
+          done
+          exit 1
+      - &summary
+        name: Summary
+        if: always()
+        run: |
+          {
+            echo "### NounIQ ${TAG:-rollback}"
+            echo '```'
+            kubectl -n nouniq get deployments -o wide 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rollback:
+    if: inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: { name: production, url: "https://nouniq.com" }
+    permissions: { id-token: write }
+    steps:
+      - *azure
+      - *cluster
+      - name: Go back one version
+        run: |
+          kubectl -n nouniq rollout undo deployment/nouniq-api deployment/nouniq-worker
+          for name in api worker; do
+            kubectl -n nouniq rollout status "deployment/nouniq-$name" --timeout=4m
+          done
+      - run: curl --fail --silent --show-error --max-time 20 --output /dev/null https://nouniq.com/login
+      - *summary

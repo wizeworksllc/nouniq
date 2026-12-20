@@ -34,6 +34,8 @@ try{
   compose('run','--build','--rm','--no-deps','dev','npm','test');
   compose('run','--rm','--no-deps','dev','npm','run','check');
 }finally{compose('up','--no-deps','--no-build','-d','worker');}
+// The release repeats this part on main. The pull request runs all of it.
+if(process.argv.includes('--tests-only'))process.exit(0);
 browser('browser-queue-mobile');
 browser('browser-test','--display-only');
 browser('browser-test','--views-only');
