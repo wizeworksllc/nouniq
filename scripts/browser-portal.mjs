@@ -138,7 +138,8 @@ try{
   assert.equal(await own.getByRole('textbox',{name:/^Address/}).inputValue(),slug+'.localhost');
   await own.getByRole('button',exact('Use it')).click();
   await admin.getByText('Now add the record.').waitFor();
-  await own.getByRole('list',exact('What happens next')).waitFor();
+  // The fake edge is fast, so the steps can be done before the page reloads.
+  await own.getByRole('list',exact('What happens next')).or(own.getByText('Customers open the page at')).first().waitFor();
   await scan(admin,'own-address-steps');
   await own.getByText('Customers open the page at').waitFor({timeout:60000});
   await scan(admin,'own-address-live');
