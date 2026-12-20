@@ -28,9 +28,8 @@ release.
 Use this only when GitHub cannot release. Never do both at the same time.
 
 The [infrastructure change](https://github.com/wizeworksllc/wize-infrastructure/commit/f6fc7c820e7c2629ab2f05ad05f48b3da8be4cd0)
-adds the routes and a separate Terraform root at `terraform/envs/nouniq`.
-The shared pipeline manages Caddy. The NounIQ Azure state is operated
-independently. Check the active Azure subscription, the AKS context
+added the routes. The shared pipeline manages Caddy and the NounIQ Azure
+resources. Check the active Azure subscription, the AKS context
 `aks-sparx-prod-cus` and access to the registry, Key Vault and namespace.
 Keep the deployment workstation and Terraform state restricted to operators.
 
@@ -134,5 +133,6 @@ them on nouniq.com:
 - The optional ClamAV socket is absent. File download scanning is inactive.
 - No replicated PostgreSQL standby, automated Azure restore exercise, or
   on-call alert routing has been configured by this release.
-- Only one person at a time can apply `terraform/envs/nouniq`. The shared
-  release does not apply it. The DNS records of nouniq.com are not in Terraform.
+- The database, vault, registry and DNS records are in wize-infrastructure, in
+  `terraform/envs/azure/nouniq.tf` and `terraform/modules/dns`. Its release
+  applies them. Nobody applies them by hand.

@@ -26,7 +26,7 @@ Release r084-01 went from one computer to the cluster. The repository had no wor
 
 - A merge is a release. A person must finish the list "Before the public pages go live" in the [release guide](../../deploy/README.md) before the merge, not after it.
 - The cluster uses one administrator certificate for each person and pipeline that signs in. A product release can reach the namespaces of the other products. This is the same for all products and is a subject for wize-infrastructure.
-- The database, vault and registry stay in `terraform/envs/nouniq`, which a person applies. The DNS records of nouniq.com are not in Terraform. Both are different from the other products and stay open.
+- The shared release of wize-infrastructure manages the database, vault, registry and DNS records, as it does for the other products. This replaces the separate Terraform state of [ADR-025](ADR-025-SPARX.md). The four generated secrets stay only in the vault.
 
 ## Verification
 
