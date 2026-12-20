@@ -575,3 +575,11 @@ The next run on GitHub found a second fault of this kind. In the workflow builde
 **Verification.** The complete `npm run test:acceptance` command passed with Chrome. All 202 tests passed with zero skipped.
 
 **Limits and next work.** The contact form has no mail in production, so “Ask for our price” ends with an error there. Nobody outside the project has read the new pages. The pictures show the app of this day and need new ones when a screen changes.
+
+## 2026-12-20 · Each support page gets its own host
+
+[ADR-030](../00-governance/ADR-030-SUPPORT-ZONE.md) moves each support page from `nouniq.com/support/<name>` to `<name>.nouniq.support`. `NOUNIQ_SUPPORT_DOMAIN` turns it on. The old path sends a 308 redirect to the new host. The code emails, the notice emails and the settings page show the new address. A new page cannot take a name that the zone keeps, such as `www`.
+
+**Verification.** The test image passed the type check and the build. All 204 tests passed. The new [test](../../test/portal-address.test.ts) checks the order of addresses, the redirect, the page on its own host, and the refusal of other hosts, deeper names and kept names.
+
+**Limits and next work.** Production does not set `NOUNIQ_SUPPORT_DOMAIN` yet. The owner must buy `nouniq.support` and add it to Cloudflare first. Then the wildcard DNS and the Caddy block in wize-infrastructure go live. The browser walkthrough did not run with the zone on. The Caddy certificate is from Caddy's own CA, so the zone uses the Cloudflare SSL mode Full and not Full (strict).

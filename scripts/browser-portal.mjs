@@ -343,7 +343,8 @@ try{
     const notice=results.messages.find(m=>m.Subject==='Your request is done');
     if(!notice){await delay(250);continue;}
     const message=await (await fetch(capture+'/api/v1/message/'+notice.ID)).json();
-    assert.ok(message.Text.includes(domain+path)&&!message.Text.includes('Designer cannot'));
+    // The company's own host is the whole address. The old /support/<name> path is not part of it.
+    assert.ok(message.Text.includes(domain+'/')&&!message.Text.includes(domain+path)&&!message.Text.includes('Designer cannot'));
     received=true;
   }
   assert.ok(received,'Portal completion notice arrived');
