@@ -50,6 +50,7 @@ document.querySelector('#switch').addEventListener('click', event => {
   form.elements.name.required = creating;
   document.querySelector('#signup-tip').hidden = !creating;
   document.querySelector('#agree').hidden = !creating;
+  form.elements.terms.required = creating;
   form.elements.password.minLength = creating ? 12 : 1;
   form.elements.password.autocomplete = creating ? 'new-password' : 'current-password';
   document.title = (creating ? 'Make an account' : 'Sign in') + ' | NounIQ';
@@ -60,7 +61,7 @@ document.querySelector('#switch').addEventListener('click', event => {
 });
 form.addEventListener('submit', event => submitAccountForm(event, async () => {
   const body = { email: form.elements.email.value, password: form.elements.password.value };
-  if (creating) body.name = form.elements.name.value;
+  if (creating) Object.assign(body, { name: form.elements.name.value, terms: form.elements.terms.checked });
   await request(creating ? 'sign-up/email' : 'sign-in/email', body);
   form.reset();
   // The workspace validates its own session. Do not strand a successful

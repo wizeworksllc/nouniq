@@ -1,6 +1,8 @@
 // Facts about the company and its public pages. The server and the website read the same list.
-export const company={name:'WizeWorks LLC',place:'Visalia, California',state:'California'};
+// The legal pages show the street and the email address when you fill them in. Only use an address that a person reads.
+export const company={name:'WizeWorks LLC',place:'Visalia, California',state:'California',county:'Tulare County',court:'Eastern District of California',street:'',email:''};
 // The day of the last change to the rules. Change it when the words of a rule page change.
+// Each new account keeps this date as the version of the terms that the person said yes to.
 export const rulesDate='2026-12-19';
 export const sitePages:Record<string,[title:string,about:string]>={
   '/':['NounIQ | Say what you need','Ask for a laptop, a repair or an answer in your own words. NounIQ brings in the right people and shows you each step.'],

@@ -9,7 +9,7 @@ import {LinkButton} from './parts.tsx';
 // Each sentence here is a promise. It must be true for the code and the servers.
 // When you add a company that gets data, or a new cookie, change these pages in the same commit, and change rulesDate.
 const ink={slate:'bg-night text-night-content',teal:'bg-primary text-primary-content',plum:'bg-secondary text-white',sand:'bg-sand text-sand-content'};
-const address=<p>{company.name}, {company.place}. <a href="/contact?topic=privacy">Write to us here</a>.</p>;
+const address=<p>{company.name}, {company.street&&company.street+', '}{company.place}, United States. {company.email&&<><a href={'mailto:'+company.email}>{company.email}</a> or </>}<a href="/contact?topic=privacy">{company.email?'write to us here':'Write to us here'}</a>.</p>;
 
 const Privacy=()=><Paper title="Your data is yours." lead="This page says what we keep, who sees it, and how you take it away."
   short={[
@@ -21,43 +21,56 @@ const Privacy=()=><Paper title="Your data is yours." lead="This page says what w
   {id:'who',title:'Who we are',body:<p>NounIQ is made and run by {company.name}, of {company.place}. In these pages, “we” is {company.name}.</p>},
   {id:'two',title:'Two kinds of data',body:<><p><strong>Data that we decide about.</strong> This is your account, your sign-ins, and the messages that you send to us.</p>
     <p><strong>Data that a company decides about.</strong> This is everything inside the workspace of a company: requests, answers, files and records. The company decides what goes in, who sees it and how long it stays. We only keep it and show it for the company. Is your question about that data? Ask the company first.</p></>},
-  {id:'what',title:'What we keep',body:<Grid head={['What','What is in it','Why']} rows={[
-    ['Your account','Your name, your email address and a scrambled form of your password. We cannot read the password.','So you can sign in'],
+  {id:'what',title:'What we keep',body:<><Grid head={['What','What is in it','Why']} rows={[
+    ['Your account','Your name, your email address, a scrambled form of your password, and which terms you said yes to. We cannot read the password.','So you can sign in'],
     ['Your sign-ins','The time, your internet address (IP address) and the name of your browser','To keep you signed in and to stop attacks'],
     ['The workspace','Requests, answers, messages, files, people, places, things, and who did what and when','To do the work that your company asks for'],
     ['Questions from customers','The email address, the words and the files that a customer sends to a support page','So the company can answer'],
-    ['Messages to us','Your name, your company, your email address and your words. They come to us as an email.','So we can answer']]}/>},
+    ['Messages to us','Your name, your company, your email address and your words. They come to us as an email.','So we can answer']]}/><p>This comes from you, from your company, or from your browser. You do not have to give it to us. But without a name and an email address, we cannot make an account.</p>
+    <p>A workflow can move or close a request with a rule that your company wrote. Do you not agree with the result? Ask your company for a person who looks at it.</p></>},
   {id:'never',title:'What we never do',body:<Points>{[
     'We do not sell your data, and we do not share it for ads.',
     'We have no ad network, no counting script and no hidden picture that follows you.',
     'We do not send your words to an AI service, and we do not train AI with them.',
     'We do not buy data about you.']}</Points>},
+  {id:'signal',title:'If your browser says “do not track”',body:<><p>Some browsers send a signal to each website. The names are “Do Not Track” and “Global Privacy Control”. We do not follow anybody from one website to the next, and we do not sell or share data. So we do nothing different when we get this signal. Everybody already gets what it asks for.</p>
+    <p>No other company collects on our pages what you do over time and on other websites.</p></>},
   {id:'see',title:'Who can see it',body:<><p><strong>Your company.</strong> People in your workspace see what their role lets them see. A question can be private. Then fewer people see the answer, and NounIQ writes down when an administrator looks at it.</p>
     <p><strong>Two companies that help us.</strong> Microsoft keeps the data. Cloudflare carries it between you and us. See <a href="/subprocessors">who helps us</a>.</p>
     <p><strong>Systems that your company connects.</strong> An administrator can connect other systems. Then your company decides what goes there.</p>
     <p><strong>Us.</strong> We look at the data in a workspace only to fix a problem, to keep NounIQ safe, or when the company asks us.</p>
-    <p><strong>The law.</strong> If a court or the law makes us give data, we give only what we must. We tell you first, if the law lets us.</p></>},
+    <p><strong>The law.</strong> If a court or the law makes us give data, we give only what we must. We tell you first, if the law lets us.</p>
+    <p><strong>A new owner.</strong> If another company buys NounIQ, it gets the data too. It must keep the promises on this page. We tell you before that happens.</p></>},
   {id:'long',title:'How long we keep it',body:<><Grid head={['What','How long']} rows={[
     ['Your account','Until you ask us to delete it'],
     ['A sign-in to a workspace','It ends after 7 days without a visit, or when you sign out'],
     ['A sign-in to a support page','It ends after one hour'],
+    ['The internet address and browser of a sign-in','We delete them within a day after the sign-in ends'],
+    ['Messages to us','As long as we need them to answer you and to show what we agreed'],
     ['A code by email','It works for 10 minutes'],
     ['Files, messages and drafts in a workspace','The company picks: 30, 90, 180, 365 or 730 days, or no limit'],
     ['The rest of a workspace','Until the company asks us to delete it'],
     ['Safety copies of the database','7 days']]}/><p>After we delete something, it can still be in a safety copy for up to 7 days. Then it is gone.</p></>},
   {id:'where',title:'Where it is',body:<><p>We keep the data with Microsoft Azure, in the Central US region, in the United States. If you live in another country, your data comes to the United States.</p>
+    <p>We make NounIQ for companies in the United States. Does your company have people in the European Union, the United Kingdom or Switzerland? <a href="/contact?topic=privacy">Write to us</a> before you put their data in NounIQ. First we need an extra contract.</p>
     <p>You cannot pick another country now. If your company must keep data in one country, NounIQ is not the right tool yet.</p></>},
   {id:'rights',title:'What you can ask for',body:<><Points>{['See what we have about you.','Fix what is wrong.','Delete it.','Get a copy that you can take to another tool.','Tell us to stop, or to use it less.']}</Points>
-    <p>We do this for everybody, in every country. It is free, and we do not treat you worse because you ask. We answer in 30 days. First we check that you are you.</p>
+    <p>We do this for everybody, in every country. It is free, and we do not treat you worse because you ask. We answer in 30 days. First we check that you are you. Somebody else can ask for you, if you give them a written permission.</p>
+    <p>Sometimes we must keep something: because a law says so, because we need it to stop an attack or to solve a dispute, or because it belongs to the history of a company. Then we tell you what we keep and why. Do you think that our answer is wrong? Write to us again, and we look at it again.</p>
     <p>Is it data in the workspace of a company? Then we send your question to that company, because it decides.</p>
     <p>If you are not happy with our answer, you can complain to the office that protects data where you live.</p></>},
+  {id:'california',title:'If you live in California',body:<><p>California wants us to use its own words. In the last 12 months we collected these kinds of personal information, for the reasons in “What we keep”:</p>
+    <Points>{['Identifiers: your name, your email address and your internet address.','Internet activity: when you signed in, and with which browser.','Information about your work: your role, your team and what you write in requests.',
+    'Account sign-in data. The law calls it sensitive. We use it only to sign you in and to keep you safe.']}</Points>
+    <p>We gave them only to the <a href="/subprocessors">companies that help us</a>, to run NounIQ. We did not sell them, we did not share them for ads, and we did not give them to others for their own marketing. That is also true for people under 16.</p>
+    <p>You have the right to know, to delete, to correct, and to say no to a sale. You get the same service when you use these rights.</p></>},
   {id:'reason',title:'Why we are allowed to use it',body:<><p>Some laws, like the GDPR in Europe, want us to name the reason.</p><Points>{[
-    'We have an agreement with you or your company, and we need the data to do the work.',
-    'We have a fair interest to keep NounIQ safe and to answer you.',
-    'A law tells us to keep or give something.']}</Points></>},
+    'An agreement with you or your company: your account, your sign-ins and the workspace.',
+    'A fair interest (the law says “legitimate interest”): to keep NounIQ safe and to answer your messages. You can tell us to stop.',
+    'A law that tells us to keep or give something.']}</Points></>},
   {id:'children',title:'Children',body:<p>NounIQ is a tool for work. It is not for children under 16. Do you think that a child has an account? Write to us, and we delete it.</p>},
-  {id:'wrong',title:'If something goes wrong',body:<p>If somebody gets your data who must not have it, we tell you fast and in plain words: what happened, what was in it, and what we do about it.</p>},
-  {id:'change',title:'If we change this page',body:<p>We change the date on this page. If the change matters to you, we tell you before it starts. We will not quietly give ourselves more rights.</p>},
+  {id:'wrong',title:'If something goes wrong',body:<p>If somebody gets your data who must not have it, we tell you without delay, and always in the time that the law gives us. We use plain words: what happened, what was in it, what we do about it, and what you can do.</p>},
+  {id:'change',title:'If we change this page',body:<p>We change the date on this page. If the change matters to you, we tell you by email or inside NounIQ at least 30 days before it starts. We will not quietly give ourselves more rights over data that we already have.</p>},
   {id:'contact',title:'How to reach us',body:address}]}/>;
 
 const Terms=()=><Paper title="What we expect from each other." lead="These terms are the agreement between you and us when you use NounIQ."
@@ -65,42 +78,66 @@ const Terms=()=><Paper title="What we expect from each other." lead="These terms
     {paint:ink.slate,title:'Your data stays yours',detail:'We only keep it and show it for you.'},
     {paint:ink.teal,title:'Be fair',detail:'No attacks, no lies, nothing against the law.'},
     {paint:ink.sand,title:'You can stop',detail:'At any time. Ask for a copy first.'},
-    {paint:ink.plum,title:'It is a young product',detail:'We work hard, but we cannot promise that it never stops.'}]}
+    {paint:ink.plum,title:'It is a young product',detail:'We give no warranty, and what we pay for damage has a limit.'}]}
   parts={[
-  {id:'deal',title:'The agreement',body:<><p>The agreement is between you and {company.name}, of {company.place}. You accept it when you make an account or use NounIQ.</p>
-    <p>Do you use NounIQ for a company? Then you say that you may accept these terms for the company. In these terms, “you” is also that company.</p>
+  {id:'deal',title:'The agreement',body:<><p>The agreement is between you and {company.name}, of {company.place}. You accept it when you say yes to it and make an account, or when you use NounIQ after you could read it.</p>
+    <p>Do you use NounIQ for a company? Then you promise that you may accept these terms for the company. In these terms, “you” is also that company.</p>
     <p>Are you a customer who asks a question on a support page? The company on that page answers you. You do not buy anything from us.</p></>},
-  {id:'what',title:'What NounIQ is',body:<p>NounIQ is a tool for requests at work. People ask, other people decide and do the work, and everybody can see where it is.</p>},
+  {id:'what',title:'What NounIQ is',body:<><p>NounIQ is a tool for requests at work. People ask, other people decide and do the work, and everybody can see where it is.</p><p>It is for work, not for private use at home. We make it for companies in the United States.</p></>},
   {id:'account',title:'Your account',body:<Points>{[
     'One account is for one person. Do not share it.','Use a password that you do not use anywhere else.','Tell us fast if somebody else uses your account.',
     'You must be 16 or older, and old enough to make an agreement where you live.']}</Points>},
   {id:'admin',title:'If you run a workspace',body:<Points>{[
-    'You decide who comes in and what each person can do.',
+    'You decide who comes in and what each person can do. You are responsible for what they do in your workspace.',
     'Your workflows do what you tell them. Test a workflow before you make it live.',
     'If you connect another system, you are responsible for what you send there.',
     'You need a good reason, and the right to do it, before you put data about people in NounIQ.',
-    'Your own privacy page must tell your people and your customers about NounIQ.']}</Points>},
-  {id:'data',title:'Your data stays yours',body:<><p>You own what you put in NounIQ. You let us keep it, copy it for safety, and show it to the people that you pick. We may do this only to run NounIQ for you. It ends when you delete the data.</p>
+    'Your own privacy page must tell your people and your customers about NounIQ.',
+    'A person must look at each important decision about somebody, like hiring, firing, pay or discipline. Do not let a workflow decide that alone.']}</Points>},
+  {id:'data',title:'Your data stays yours',body:<><p>You own what you put in NounIQ. You let us keep it, copy it for safety, send it, and show it to the people that you pick. We may do this only to run NounIQ for you. It ends when you delete the data.</p>
     <p>Our <a href="/data-agreement">data agreement</a> is part of these terms. Our <a href="/privacy">privacy page</a> says more about your data.</p></>},
+  {id:'ours',title:'What belongs to us',body:<><p>The software, the design, the name and the logo of NounIQ belong to {company.name}, or to people who let us use them. While this agreement runs, you may use NounIQ for the work of your company. You get no other rights in it.</p>
+    <p>Do you send us an idea? Thank you. We may use it for free, and we do not have to keep it secret.</p></>},
   {id:'not',title:'What you may not do',body:<Points>{[
     'Break the law, or keep something that is against the law.',
     <>Go into a workspace that is not yours, or look for holes in another way than our <a href="/security#report">safety page</a> says.</>,
     'Attack NounIQ, send too much traffic, or go around a limit.',
     'Send spam, viruses or lies about who you are.',
-    'Sell NounIQ as your own product, if we have no written agreement about it.']}</Points>},
-  {id:'special',title:'Data that does not belong here',body:<p>Do not put health records, card numbers, or other data that a law protects in a special way into NounIQ. We have no agreement for health data (HIPAA) and no outside safety report (like SOC 2) now.</p>},
+    'Sell NounIQ as your own product, or copy it to make a product like it, if we have no written agreement about it.',
+    'Use NounIQ for an emergency, or for work where a mistake or a stop can hurt somebody. Call the emergency number first.',
+    'Use NounIQ if a law of the United States says that nobody may do business with you (sanctions).']}</Points>},
+  {id:'copyright',title:'If somebody copied your work',body:<><p>Is your text, picture or file in NounIQ without your permission? <a href="/contact">Write to us</a>. Your message must have:</p><Points>{[
+    'Your name, address, phone number and email address, and your signature. Your typed name is enough.','Which work is yours.','Where the copy is, so that we can find it.',
+    'This sentence: “I honestly believe that the owner, its agent or the law does not allow this use.”','This sentence: “This message is correct. Under penalty of perjury, I am the owner, or I may act for the owner.”']}</Points>
+    <p>Then we take the copy away, and we tell the person who put it there. They can answer if they think that it is a mistake. We close the account of somebody who does this again and again.</p></>},
+  {id:'special',title:'Data that does not belong here',body:<p>Do not put health records, card or bank numbers, government numbers (like a Social Security number), or other data that a law protects in a special way into NounIQ. We have no agreement for health data (HIPAA) and no outside safety report (like SOC 2) now.</p>},
   {id:'price',title:'Price',body:<p>We have no price list yet. You pay nothing until you and we agree on a price in writing. We will not start to charge you by surprise.</p>},
-  {id:'promise',title:'What we do not promise',body:<><p>You get NounIQ as it is. We work hard to keep it up, but we do not promise that it always works, or that it has no mistakes. Where the law lets us, we give no other promise, spoken or unspoken.</p>
+  {id:'promise',title:'What we do not promise',body:<><p>We work hard to keep NounIQ up. But we do not promise that it always works, that it has no mistakes, or that it never loses data. Keep your own copy of what you cannot lose.</p>
+    <p><strong>You get NounIQ “as is” and “as available”. As far as the law allows, we give no warranty of any kind, express or implied. That includes the implied warranties of merchantability, fitness for a particular purpose, title and non-infringement.</strong></p>
     <p>NounIQ changes. If we take away something that you need, we tell you first.</p></>},
   {id:'end',title:'How it ends',body:<><p>You can stop at any time. Ask us for a copy of your data. Then ask us to delete the workspace.</p>
     <p>We can stop an account that breaks these terms, puts other people at risk, or must stop by law. We tell you first and give you time to get a copy, except when it is urgent.</p>
-    <p>If we ever close NounIQ, we tell you at least 60 days before.</p></>},
-  {id:'liability',title:'If there is damage',body:<><p>As far as the law allows, we do not pay for indirect damage, for lost profit, or for something that we could not control. In any 12 months, we pay at most what you paid us in those 12 months.</p>
-    <p>We do not limit what the law does not let us limit. Examples are fraud, and death or injury because we were careless.</p></>},
-  {id:'law',title:'Which law and which court',body:<><p>The law of the State of {company.state} applies.</p>
-    <p><strong>Talk to us first.</strong> Tell us about the problem and give us 30 days to fix it. If that does not help, the state or federal courts in {company.state} decide. Each person brings their own case, not a case for a group.</p>
-    <p>Are you a consumer outside the United States? Then you keep the rights that the law gives you where you live.</p></>},
-  {id:'change',title:'If we change these terms',body:<p>We change the date on this page. If the change matters to you, we tell you before it starts. If you do not agree, you can stop and take your data with you.</p>},
+    <p>If we ever close NounIQ, we tell you at least 60 days before.</p>
+    <p>Some parts stay true after the end: what belongs to whom, the warranty, the damage, the claims, and the law and the court.</p></>},
+  {id:'liability',title:'If there is damage',body:<><p><strong>As far as the law allows, neither you nor we pay the other for indirect, incidental, special, consequential or punitive damages, or for lost profit, lost business or lost data.</strong></p>
+    <p><strong>As far as the law allows, everything that we pay for all claims about NounIQ together is at most the larger of these two: what you paid us in the 12 months before the problem, or 100 US dollars.</strong></p>
+    <p>This is true for each kind of claim, like contract or negligence, and also if somebody knew that the damage could happen. You get NounIQ at this price because of these limits.</p>
+    <p>We do not limit what the law does not let us limit. Examples are fraud, harm that somebody does on purpose, gross negligence, and death or injury because we were careless. The limits for you do not touch the next part.</p></>},
+  {id:'claims',title:'If somebody goes after us because of you',body:<><p>This part is for companies. Somebody else can make a claim against us because of the data that you put in NounIQ, or because you broke these terms or a law. Then you defend us, and you pay what it costs us, with the fees of the lawyers. Lawyers call this “to indemnify”.</p>
+    <p>We tell you fast, we let you lead the defense, and we help you. You may not agree to a deal that makes us pay or take the blame, if we did not say yes. You do not pay for the part that is our own fault.</p></>},
+  {id:'law',title:'Which law and which court',body:<><p>The law of the State of {company.state} and the federal law of the United States apply. The rules that pick the law of another place do not.</p>
+    <p><strong>Talk to us first.</strong> Tell us about the problem and give us 30 days to fix it. If that does not help, only these courts decide: the state courts in {company.county}, {company.state}, or the federal court for the {company.court}. You and we accept these courts. Each side can still ask any court to stop an attack or a theft at once.</p>
+    <p>As far as the law allows, each person brings only their own case. Nobody brings or joins a case for a group (a class action).</p>
+    <p>Are you a consumer? Then you keep each right that the law where you live does not let you give away.</p></>},
+  {id:'change',title:'If we change these terms',body:<p>We change the date on this page. If the change matters to you, we tell you by email or inside NounIQ at least 30 days before it starts. We can be faster only if the law or your safety needs it. A change never works for a problem that was there before. If you do not agree, you can stop and take your data with you.</p>},
+  {id:'small',title:'The small rules',body:<Points>{[
+    'These terms, the data agreement, and a paper that we both signed are the whole agreement. If they say different things, the signed paper wins. For data about people, the data agreement wins over these terms.',
+    'If a court says that one sentence is not good, the other sentences stay.',
+    'If we do not use a right today, we can still use it later.',
+    'You may give this agreement to somebody else only if we say yes. We may give it to a company that buys NounIQ. We tell you then.',
+    'Nobody is at fault for something that they cannot control, like a storm, a war or a break in the internet.',
+    'This agreement is only between you and us. It gives no rights to others.',
+    'We send you important messages by email or inside NounIQ. You say yes that this counts as writing. You write to us on our contact page.']}</Points>},
   {id:'contact',title:'How to reach us',body:address}]}/>;
 
 const DataAgreement=()=><Paper title="The data agreement." lead="Lawyers call this a data processing agreement, or DPA. It is for companies that have a workspace. It is part of our terms."
@@ -109,24 +146,34 @@ const DataAgreement=()=><Paper title="The data agreement." lead="Lawyers call th
     {paint:ink.teal,title:'We keep it safe',detail:'And we tell you fast if something goes wrong.'},
     {paint:ink.sand,title:'You know who helps us',detail:'We tell you before a new company starts.'}]}
   parts={[
-  {id:'roles',title:'Who does what',body:<p>You decide why and how the data about people in your workspace is used. The law calls you the controller. We work with the data only for you. The law calls us the processor. In some states of the United States, the words are “business” and “service provider”. We do not sell the data, share it for ads, or use it for anything else.</p>},
+  {id:'roles',title:'Who does what',body:<p>You decide why and how the data about people in your workspace is used. The law calls you the controller. We work with the data only for you. The law calls us the processor. In some states of the United States, the words are “business” and “service provider”.</p>},
   {id:'about',title:'Which data this is about',body:<Grid head={['What','In this agreement']} rows={[
-    ['Why','To run NounIQ for you'],['How long','As long as you have a workspace, plus the time in “At the end”'],
+    ['Why','To run NounIQ for you. These are the only reasons: to keep your requests, files and records; to show them to the people that you pick; to run your workflows; to send the messages that you turn on; to make safety copies; to fix mistakes; and to stop attacks.'],['How long','As long as you have a workspace, plus the time in “At the end”'],
     ['Whose data','Your workers, your customers, and other people in your requests'],
     ['What kind','Names, email addresses, jobs, places, equipment, requests, messages and files. You decide what else.'],
-    ['What not','Health records, card numbers, and other data that a law protects in a special way']]}/>},
+    ['What not','Health records, card or bank numbers, government numbers, and other data that a law protects in a special way']]}/>},
+  {id:'never',title:'What we may not do',body:<><p>You give us the data only for the reasons above. So we may not:</p><Points>{[
+    'sell the data, or share it for ads.',
+    'keep, use or give away the data for another reason, also not for our own business.',
+    'use the data outside the direct work between you and us.',
+    'put the data together with data that we get from somebody else.']}</Points><p>An exception is only what the law clearly lets a service provider do.</p></>},
   {id:'do',title:'What we do',body:<Points>{[
     'We use the data only in the ways that our terms, your settings and your written words tell us.',
     'We tell you if we think that something you ask is against the law.',
+    'We follow the privacy laws that apply to us, like the CCPA in California, and we protect the data as well as that law asks from you.',
+    'If we can no longer do that, we tell you in 5 working days. Then you can stop us, and we repair it.',
     'Everybody at our company who can get to the data must keep it secret.',
     <>We protect it in the ways that our <a href="/security">safety page</a> shows.</>,
-    'We help you when a person asks to see, fix or delete their data.',
+    'We help you when a person asks to see, fix or delete their data. If they ask us, we send them to you.',
     'We help you when you must check a risk or talk to a data office.']}</Points>},
-  {id:'help',title:'Other companies',body:<p>You let us use the companies on the page <a href="/subprocessors">Who helps us</a>. They must protect the data as well as we do, and we are responsible for what they do. We tell you at least 30 days before a new company gets your data. If you have a good reason to say no, tell us. If we find no other way, you can stop.</p>},
-  {id:'wrong',title:'If something goes wrong',body:<p>If somebody gets your data who must not have it, we tell you without delay after we know it. We tell you what we know, what we do, and what you can do. We do not wait until we know everything.</p>},
+  {id:'help',title:'Other companies',body:<p>You let us use the companies on the page <a href="/subprocessors">Who helps us</a>. We have a contract with each of them. It must protect the data as well as this agreement does, and we are responsible for what they do. We tell you at least 30 days before a new company gets your data. If you have a good reason to say no, tell us. If we find no other way, you can stop.</p>},
+  {id:'wrong',title:'If something goes wrong',body:<><p>If somebody gets your data who must not have it, we tell you at once after we find it. We tell you what happened, which data and about how many people, what it can mean for them, what we do, and what you can do. We do not wait until we know everything.</p>
+    <p>You tell your own people and the offices, because you know them. We help you. When we tell you, that does not mean that it is our fault.</p></>},
   {id:'move',title:'Data that goes to another country',body:<p>We keep the data in the United States. Does a law, like the GDPR, want a special contract for this? Write to us before you put such data in NounIQ. Then we agree on the standard contract of the European Union with you (the “standard contractual clauses”).</p>},
-  {id:'check',title:'How you can check us',body:<p>Ask us, and we answer your questions about safety in writing. If that is not enough, or if a data office asks, we agree with you on a check that does not put other companies at risk.</p>},
-  {id:'end',title:'At the end',body:<p>When you stop, you can ask for a copy. Then we delete the data in 30 days. It leaves the safety copies 7 days later. We keep something longer only if a law makes us.</p>},
+  {id:'check',title:'How you can check us',body:<><p>You may take fair steps to see that we use the data in the right way. Ask us, and we answer your questions about safety in writing. If that is not enough, or if a data office asks, we agree with you on a check that does not put other companies at risk. You can do this once each 12 months, and each time after something went wrong.</p>
+    <p>Do we use the data in a way that this agreement does not allow? Tell us. Then you may stop it, and we repair it and show you that we did.</p></>},
+  {id:'end',title:'At the end',body:<p>When you stop, you can ask for a copy. Then we delete the data in 30 days. It leaves the safety copies 7 days later. We keep something longer only if a law makes us. If you ask, we write to you that it is gone.</p>},
+  {id:'first',title:'Which paper wins',body:<p>This agreement is part of our <a href="/terms">terms</a>. The limits in “If there is damage” also work here, as far as the law allows. For data about people, this agreement wins over the terms. A standard contract of the European Union wins over both.</p>},
   {id:'sign',title:'Do you need a signed copy?',body:<p><a href="/contact?topic=privacy">Write to us</a> with the name of your company. We send you a copy to sign.</p>}]}/>;
 
 const Helpers=()=><Paper title="Who helps us." lead="Lawyers call them subprocessors. They are the companies that work for us and can touch your data. There are two."
@@ -149,10 +196,10 @@ const Cookies=()=><Paper title="Two cookies. No trackers." lead="A cookie is a s
 const Safety=()=><Paper title="How we keep it safe." lead="No big words. This is what we do today, and what we do not have yet."
   short={[
     {paint:ink.slate,title:'Each company apart',detail:'The database itself keeps the workspaces apart.'},
-    {paint:ink.teal,title:'Nobody can edit the history',detail:'The app can add a line. It cannot change or delete one.'},
+    {paint:ink.teal,title:'The app cannot edit the history',detail:'The app can add a line. It cannot change or delete one.'},
     {paint:ink.sand,title:'Only what you need',detail:'Each role sees its own part of the work.'}]}
   parts={[
-  {id:'apart',title:'Workspaces stay apart',body:<p>Each row in the database has the number of its workspace. The database checks this number each time, not only the app. So a mistake in one page does not open the data of another company.</p>},
+  {id:'apart',title:'Workspaces stay apart',body:<p>Each row in the database has the number of its workspace. The database checks this number each time, not only the app. It does this so that a mistake in one page does not open the data of another company.</p>},
   {id:'sign',title:'Signing in',body:<Points>{[
     'A password has 12 letters or more. We keep only a scrambled form (scrypt).',
     'When you make a new password with a link from an email, we sign you out everywhere.',
@@ -167,14 +214,14 @@ const Safety=()=><Paper title="How we keep it safe." lead="No big words. This is
     'You cannot reach the database from the internet.',
     'Our pages do not let a script from another company run.']}</Points>},
   {id:'copies',title:'Safety copies',body:<p>Microsoft copies the database and keeps the copies for 7 days. If we lose data, we can go back to a moment in those 7 days.</p>},
-  {id:'yet',title:'What we do not have yet',body:<><p>You should know this before you decide.</p><Points>{[
+  {id:'yet',title:'What we do not have yet',body:<><p>No system is fully safe, and ours is not either. You should know this before you decide.</p><Points>{[
     'No outside report, like SOC 2 or ISO 27001.',
     'No second step at sign in, like a code on your phone.',
     'No sign in with the account of your company (SSO).',
     'No virus check of files. Open a file only if you know who sent it.',
     'No safety copy in a second region.']}</Points></>},
   {id:'report',title:'Did you find a hole?',body:<><p>Please tell us before you tell others. Give us the steps, and give us time to fix it. Do not look at the data of other people, do not delete anything, and do not stop the service.</p>
-    <p>If you follow these rules, we thank you and we do not go to court about it.</p><div><LinkButton href="/contact?topic=security" color="primary">Report a security problem</LinkButton></div></>}]}/>;
+    <p>If you honestly follow these rules, you have our permission for the test. We thank you, and we do not go to court about it. We do not pay a reward now.</p><div><LinkButton href="/contact?topic=security" color="primary">Report a security problem</LinkButton></div></>}]}/>;
 
 const Everybody=()=><Paper title="For everybody." lead="Everybody needs something at work. So everybody must be able to use NounIQ."
   short={[

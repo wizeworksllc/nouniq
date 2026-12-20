@@ -1,6 +1,6 @@
 # Documentation index
 
-[The new screens](07-delivery/OPERATIONS-086.md) tells where each thing is after the redesign, with migrations 085 and 086. See [ADR-026](00-governance/ADR-026-REDESIGN.md).
+[The new screens](07-delivery/OPERATIONS-086.md) tells where each thing is after the redesign, with migrations 085 and 086. See [ADR-026](00-governance/ADR-026-REDESIGN.md). [ADR-027](00-governance/ADR-027-LEGAL-PAGES.md) explains the legal pages and the checkbox at signup.
 
 [Operations through migration 084](07-delivery/OPERATIONS-084.md) covers requester and customer ratings, draft activity, first responses and follow-ups. See [ADR-024](00-governance/ADR-024-REQUEST-EXPERIENCE.md).
 

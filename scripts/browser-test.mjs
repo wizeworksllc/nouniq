@@ -365,7 +365,8 @@ async function verifyWorkspaceRecords(admin,requester,workspace,base){
   await button(requester,'Save for later').click();
   // The saved request is one form. It names the record, and it goes out from there.
   await requester.getByText(/^Draft saved/).waitFor();
-  assert.match(await requester.getByRole('combobox',{name:'Related record'}).locator('option:checked').innerText(),/Wetland survey · ST-42/);
+  // The list of records loads after the draft, so wait for the name.
+  await requester.getByRole('combobox',{name:'Related record'}).locator('option:checked',{hasText:/Wetland survey · ST-42/}).waitFor({state:'attached'});
   await button(requester,'Send request').click();
   await requester.getByRole('complementary',{name:'Details'}).getByText('Wetland survey',{exact:true}).waitFor();
   await requester.getByRole('complementary',{name:'Details'}).getByText('ST-42',{exact:true}).waitFor();

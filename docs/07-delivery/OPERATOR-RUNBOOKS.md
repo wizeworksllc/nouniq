@@ -89,3 +89,27 @@ The assigned provider sends a reminder from **My work**. Allow time according to
 ## 15. Reconcile service targets
 
 Use **Administration > Service availability** to review the selected service's response and resolution minutes, working hours, time zone and holidays. A copied policy is independent. Save changes before starting a new test request. Under **Reports > Service targets**, choose the period covering the UTC start date, then expand the service and policy revision used at intake. Requests without a policy and cancelled or declined runs are excluded. Compare the displayed deadlines with the calendar saved at intake and the recorded provider response and completion times. The median is elapsed time. Step-level pauses do not pause the service clock. The list shows up to 25 recent misses per policy and the totals cover the whole selected period.
+
+## 16. Somebody wants to see or delete their data
+
+The privacy page promises an answer in 30 days. Write down the day of the question, who asked and what you did. Do not write down the data.
+
+1. Check that the person is who they say. Send a message to the address of the account and wait for an answer from there. Never ask for an identity card.
+2. Is it data in the workspace of a company, or a question on a support page? The company decides. Send the question to its administrator and tell the person.
+3. Make a copy of the account, and compare the account number: `docker compose -p nouniq-kernel run --rm --no-deps dev node scripts/personal-data.ts copy-account EMAIL`. It shows the account, the open sign-ins and the names of the workspaces. It shows no password and no request.
+4. Delete the account with the number from the copy: `… scripts/personal-data.ts delete-account EMAIL ACCOUNT_NUMBER`. The tool stops if the person is the only administrator of a workspace. The records in a workspace stay with the company.
+5. Delete a workspace only when its administrator asks in writing. First offer an export with `scripts/workspace-archive.ts export`. Then use `… scripts/personal-data.ts delete-workspace WORKSPACE_UUID "WORKSPACE NAME"`. The tool stops if a file or a message has a hold. Nobody can undo this, except with a database copy of the last 7 days.
+6. Also delete the messages of this person in the mailbox of the contact form, if you do not need them for a dispute.
+
+The production database has no standing owner connection. There, run the tool in a reviewed one-time Job with the migration image and the bootstrap secret, as the release does, and remove the secret after it. Nobody has rehearsed this in production yet.
+
+## 17. Somebody got data who must not have it
+
+Start with runbook 5 to stop it. Write down the time when you found it. Two clocks start then.
+
+1. **At once:** tell each company whose workspace is in it. Say what happened, which data, about how many people, what it can mean, what we do, and what they can do. Do not wait for all answers.
+2. **In 30 calendar days:** tell the people in California whose own data is in it, when we decide about that data (accounts and sign-ins). An email address together with a password counts. The police can ask us to wait. [The law](https://california.public.law/codes/civil_code_section_1798.82) says which headings the letter must have.
+3. **More than 500 people in California?** Send a sample of the letter to the Attorney General of California in 15 calendar days after you told the people.
+4. Other states and countries have other times. Some European offices want to know in 72 hours. Check the state of each person.
+5. Call a licensed lawyer and the insurance company on the first day. This is the moment when that money is well spent.
+6. Keep the logs and the history. Change the keys. Write down what you learned.

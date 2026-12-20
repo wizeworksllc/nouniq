@@ -20,6 +20,7 @@ const places:Place[]=[
   {href:'/subprocessors',title:'Who helps us',detail:'Two companies, and what they see',noun:'place',Icon:MapPin,words:'subprocessor sub-processor vendor azure microsoft cloudflare hosting where data stored country region'},
   {href:'/terms',title:'Terms',detail:'What we expect from each other',noun:'process',Icon:Scale,words:'terms rules legal conditions use agreement law'},
   {href:'/terms#special',title:'Data that does not belong here',detail:'Health records and card numbers',noun:'process',Icon:Scale,words:'hipaa health medical records card pci payment special'},
+  {href:'/terms#copyright',title:'Somebody copied my work',detail:'How to tell us',noun:'thing',Icon:Scale,words:'copyright dmca copied copy stolen picture text takedown infringement'},
   {href:'/cookies',title:'Cookies',detail:'No ads and no trackers',noun:'thing',Icon:Cookie,words:'cookie cookies tracker tracking ads analytics consent'},
   {href:'/accessibility',title:'For everybody',detail:'Keyboard, screen reader and large text',noun:'person',Icon:UserRound,words:'accessibility accessible wcag screen reader keyboard blind contrast large text ada vpat'},
   {href:'/contact',title:'Talk to us',detail:'A person reads it',noun:'person',Icon:MessageCircle,words:'contact talk call email phone message sales demo tour people human'},
@@ -58,7 +59,7 @@ const columns:{title:string;noun:Noun;Icon:LucideIcon;links:[string,string][]}[]
   {title:'Rules',noun:'process',Icon:Scale,links:[['/privacy','Privacy'],['/terms','Terms'],['/security','Safety'],['/cookies','Cookies'],['/data-agreement','Data agreement']]}
 ];
 // Each of these is true for the code and the servers today. Change the line when that changes.
-const facts:[LucideIcon,string,string][]=[[Ban,'No ads and no trackers','/cookies'],[MapPin,'Kept in the United States','/subprocessors'],[History,'Nobody can edit the history','/security#history'],[Scale,'We never sell your data','/privacy#never']];
+const facts:[LucideIcon,string,string][]=[[Ban,'No ads and no trackers','/cookies'],[MapPin,'Kept in the United States','/subprocessors'],[History,'The app cannot edit the history','/security#history'],[Scale,'We never sell your data','/privacy#never']];
 
 export type Health={works:boolean;at:string}|null;
 export function useHealth(wait=false){

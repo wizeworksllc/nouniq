@@ -84,13 +84,21 @@ Docker recovery rehearsals do not exercise Azure point-in-time restore.
 The privacy, terms, cookie, safety and data agreement pages make promises.
 Finish this list before a release shows them on nouniq.com:
 
-- A lawyer reads `src/ui/rules.tsx`. The text is a plain-word draft.
+- The owner confirms the four business choices in
+  [ADR-027](../docs/00-governance/ADR-027-LEGAL-PAGES.md).
+- Fill in `street` and `email` in `src/company.ts`. The legal pages show them.
+- Register a copyright agent at the United States Copyright Office and put the
+  name, address, phone and email on `/terms#copyright`. Without it, the law
+  does not protect us when a customer uploads the work of somebody else.
+- Add the mail company and the company of the mailbox to the page
+  `/subprocessors` when mail is on. The page says that there are two helpers.
 - A person reads the mail. nouniq.com has no mailbox and production has no
   SMTP, so the contact form answers 503. Each rule page sends people to that
   form, and `/.well-known/security.txt` names it. Set `NOUNIQ_SMTP` and
   `NOUNIQ_CONTACT_TO`, send one test message, then release.
-- Somebody can delete an account and make a copy of its data in 30 days. The
-  app has no button for this. It is work by hand.
+- Somebody answers requests to copy or delete data in 30 days. The app has no
+  button for this. Follow runbooks 16 and 17 in
+  [operator runbooks](../docs/07-delivery/OPERATOR-RUNBOOKS.md).
 - Compare `src/ui/rules.tsx` with the servers: companies that get data, the
   region, the backup days, the cookies. Set `rulesDate` in `src/company.ts`
   to the day of the release.

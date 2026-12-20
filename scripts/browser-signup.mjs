@@ -3,6 +3,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 // Acceptance creates several independent workspaces from one browser host.
 export async function submitSignup(page){
+  await page.getByRole('checkbox',{name:/I agree to the terms/}).check();
   for(let attempt=0;attempt<4;attempt++){
     const response=page.waitForResponse(r=>r.url().endsWith('/sign-up/email')&&r.request().method()==='POST');
     await page.getByRole('button',{name:'Create my account',exact:true}).click();

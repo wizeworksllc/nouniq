@@ -17,8 +17,10 @@
 <label class="m-0 flex flex-col gap-1.5 font-semibold">Work email<input class="input w-full font-normal" name="email" type="email" autocomplete="username" placeholder="you@company.com" required></label>
 <div class="relative"><label class="m-0 flex flex-col gap-1.5 font-semibold">Password<input class="input w-full font-normal pr-20" name="password" type="password" autocomplete="current-password" required></label>
 <button class="show btn btn-ghost btn-primary btn-sm absolute top-8.5 right-1.5" type="button" aria-label="Show the password">Show</button><small id="signup-tip" hidden class="mt-1.5 block text-sm text-muted">12 letters or more. A short sentence works well.</small></div>
-<button class="btn btn-primary btn-lg w-full" id="submit">Sign in</button>
-<p id="agree" class="m-0 text-sm text-muted" hidden>With an account you agree to our <a href="/terms">terms</a>. Our <a href="/privacy">privacy page</a> says what we keep.</p></form>
+<div id="agree" class="flex flex-col gap-2" hidden><label class="m-0 flex items-start gap-3"><input class="checkbox checkbox-primary mt-0.5 flex-none" type="checkbox" name="terms"><span>I agree to the <a class="font-semibold underline" href="/terms" target="_blank" rel="noopener">terms</a>, and I am 16 or older.</span></label>
+<p class="m-0 text-sm text-muted">Our <a class="underline" href="/privacy" target="_blank" rel="noopener">privacy page</a> says what we keep.</p></div>
+<button class="btn btn-primary btn-lg w-full" id="submit">Sign in</button></form>
+
 <div class="flex flex-wrap justify-between gap-x-4 gap-y-1"><button class="btn btn-link btn-primary px-0 no-underline" id="switch" type="button">I am new here</button><button id="forgot" class="btn btn-link btn-primary px-0 no-underline" type="button" hidden>I forgot my password</button></div></section>
 <section id="recovery" class="flex flex-col gap-4.5" hidden><div><h1 id="recovery-title" class="m-0 text-title font-bold">No problem</h1><p id="recovery-lead" class="mt-2 mb-0 text-muted">We send you a link to make a new password.</p></div>
 <form id="request-reset" class="m-0 flex flex-col gap-4.5"><label class="m-0 flex flex-col gap-1.5 font-semibold">Work email<input class="input w-full font-normal" name="email" type="email" autocomplete="email" placeholder="you@company.com" required></label>

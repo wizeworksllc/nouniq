@@ -56,4 +56,4 @@ If another person changed the same workflow, the page shows both texts. Take the
 
 ## The outside pages
 
-The footer is the same on each outside page. **Does NounIQ work now?** shows a live check. The rule pages are privacy, cookies, terms, data agreement and "Who helps us". Before the company relies on these pages, a lawyer must read them. The company also needs a working mailbox and a person who answers requests to copy or delete data.
+The footer is the same on each outside page. **Does NounIQ work now?** shows a live check. The rule pages are privacy, cookies, terms, data agreement and "Who helps us". [ADR-027](../00-governance/ADR-027-LEGAL-PAGES.md) says which law each part answers and what is still open. The company also needs a working mailbox and a person who answers requests to copy or delete data. A new account needs a yes in the checkbox at signup.

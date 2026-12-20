@@ -35,10 +35,10 @@ for(const path of ['/','/login?check=1']){
   assert.equal(redirect.headers.get('location'),origin+path);
   await redirect.body?.cancel();
 }
-for(const [path,status] of [['/',200],['/login',200],['/signup',200],['/api/auth/get-session',200],
+for(const [path,status] of [['/',200],['/privacy',200],['/terms',200],['/login',200],['/signup',200],['/api/auth/get-session',200],
   ['/api/workspaces',401],['/readyz',404],['/livez',404]]){
   const response=await check(origin+path,status);
-  if(path==='/')assert.match(await response.text(),/NounIQ/);
+  if(['/','/privacy','/terms'].includes(path))assert.match(await response.text(),/NounIQ/);
   else if(path==='/login'||path==='/signup')assert.match(await response.text(),/\/api\/auth\/sign-in\/email/);
   else if(path==='/api/auth/get-session')assert.equal(await response.json(),null);
   else if(path==='/api/workspaces')assert.equal((await response.json()).error,'Sign in to continue');

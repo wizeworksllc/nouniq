@@ -11,10 +11,10 @@ import {applyKernelMigrations} from './kernel-migrations.ts';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha=(s:string)=>createHash('sha256').update(s).digest('hex');
-const identifier=(value:string)=>'"'+value.replaceAll('"','""')+'"';
+export const identifier=(value:string)=>'"'+value.replaceAll('"','""')+'"';
 type Table={name:string;columns:string[];signature:string;parents:string[]};
 
-async function catalog(db:pg.Client){
+export async function catalog(db:pg.Client){
   const {rows}=await db.query<Table>(`SELECT t.relname AS name,array_agg(a.attname::text ORDER BY a.attnum) AS columns,
     string_agg(a.attname||':'||format_type(a.atttypid,a.atttypmod)||':'||a.attnotnull||':'||a.attidentity::text,',' ORDER BY a.attnum) AS signature,
     ARRAY(SELECT DISTINCT ref.relname::text FROM pg_constraint fk JOIN pg_class ref ON ref.oid=fk.confrelid
