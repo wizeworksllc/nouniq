@@ -27,8 +27,27 @@ async function check(name){
     }
   }
 }
+const open={Product:'/product','Your team':'/solutions'};
 async function visit(name,title=name){
-  await menu.getByRole('link',{name,exact:true}).click();
+  if(open[name]){
+    // Two names open a list of pages. The list itself must pass the check too.
+    await menu.getByRole('button',{name,exact:true}).click();
+    const all=page.locator('.navigation-menu-popup a[href="'+open[name]+'"]');await all.waitFor();
+    // From one list to the other: the mouse opens it first, and the click must keep it open.
+    const other=Object.keys(open).find(n=>n!==name);
+    await menu.getByRole('button',{name:other,exact:true}).click();await page.locator('.navigation-menu-popup a[href="'+open[other]+'"]').waitFor();
+    await menu.getByRole('button',{name,exact:true}).click();await all.waitFor();
+    if(dir)await page.screenshot({path:dir+'/menu-'+name+'.png'});
+    // The list fades in. Its colors are right only when it is fully there.
+    await page.waitForFunction(()=>{const list=document.querySelector('.navigation-menu-popup');return list&&getComputedStyle(list).opacity==='1'&&!list.getAnimations({subtree:true}).length;});
+    // Base UI puts empty marks around the list. They send the keyboard into the list, and a screen reader skips them.
+    const audit=await new AxeBuilder({page}).exclude('[data-base-ui-focus-guard]').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+    for(const v of audit.violations)errors.push(['menu '+name,v.id,v.nodes[0].target,v.nodes[0].failureSummary]);
+    await page.keyboard.press('Escape');await all.waitFor({state:'detached'});
+    await menu.getByRole('button',{name,exact:true}).focus();await page.keyboard.press('Enter');await all.waitFor();
+    await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('href')),open[name]);
+    await page.keyboard.press('Enter');
+  }else await menu.getByRole('link',{name,exact:true}).click();
   await page.waitForFunction(title=>document.title===title+' | NounIQ',title);
   await check(name);
 }
@@ -44,6 +63,25 @@ try{
     await button(name).click();
     assert.equal(await button(name).getAttribute('aria-pressed'),'true');
   }
+  // Each page about one part and one team.
+  const more=await page.getByRole('contentinfo').getByRole('link').evaluateAll(links=>[...new Set(links.map(link=>link.getAttribute('href')))].filter(path=>/^\/(product|solutions)\/|^\/(fit|moving)$/.test(path)));
+  assert.equal(more.length,14);
+  for(const path of more){
+    await page.goto(origin+path);await check(path.slice(1).replace('/','-'));
+    const broken=await page.evaluate(async()=>{for(const i of document.images)i.loading='eager';await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));return [...document.images].filter(i=>!i.naturalWidth).map(i=>i.src);});
+    assert.deepEqual(broken,[],path);
+  }
+  // The three pages that run parts of the app.
+  await page.goto(origin+'/product/asking');await page.getByRole('main').getByRole('searchbox').fill('room 5 is too cold');
+  await page.getByRole('main').getByText('Fix something here').first().waitFor();
+  await page.goto(origin+'/product/decisions');
+  for(const yes of await page.getByRole('main').getByRole('button',{name:/yes/i}).all())if(await yes.isEnabled())await yes.click();
+  await page.goto(origin+'/product/workflows');await page.getByRole('main').getByRole('button',{name:'Power, 14 inch'}).click();
+  await page.getByRole('main').getByText(/Elena/).first().waitFor();
+  // On a phone the menu has all pages in one list.
+  await page.setViewportSize({width:390,height:844});await button('Menu').click();
+  await page.getByRole('menuitem',{name:'Where time goes'}).click();await page.waitForURL('**/product/reports');
+  await page.setViewportSize({width:1440,height:950});
   await visit('Guides');
   await field('Search the guides').fill('zzznomatch');await page.getByText('No guide has these words.').waitFor();
   await field('Search the guides').fill('DNS');await page.getByRole('navigation',{name:'Guides'}).getByRole('link',{name:'Use your own web address'}).click();
@@ -99,5 +137,5 @@ try{
   assert.ok(found,'Mailpit captured the submitted inquiry');
   await button('Write another one').click();await field('Your name').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Passed the front page, five website pages, ten rule and help pages, every footer link, the footer search, responsive layouts, accessibility, the guide search, price and contact handoff, contact validation and mail capture.');
+  console.log('Passed the front page, 19 website pages, the two menus, ten rule and help pages, every footer link, the footer search, responsive layouts, accessibility, the guide search, price and contact handoff, contact validation and mail capture.');
 }finally{await browser.close();}

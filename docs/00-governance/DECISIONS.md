@@ -46,3 +46,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-018 Decided 2026-12-20.** The limit of what we pay, the court, the United States as the only market, and who pays for a claim. See [ADR-027](ADR-027-LEGAL-PAGES.md).
 
 **D-019 Decided 2026-12-19.** A merge to `main` releases NounIQ through GitHub. See [ADR-028](ADR-028-AUTOMATED-RELEASE.md).
+
+**D-020 Decided 2026-12-20.** The website shows real screens, says what is missing, and follows a list of words that we do not use. See [ADR-029](ADR-029-WEBSITE.md).

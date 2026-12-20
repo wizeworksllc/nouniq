@@ -563,3 +563,15 @@ Every page now follows the 58 approved [boards](../03-experience/designs). [ADR-
 The full command then passed on GitHub. A later run stopped at the pages of a list: two fast clicks on "Older" moved one page, because the second click counted from the old page. Seven lists had this fault. They now count from the page that the person asked for, and the check slows down page 2 so that it finds the fault each time.
 
 The next run on GitHub found a second fault of this kind. In the workflow builder, a timer moved the cursor into a new step. When a person opened the next "Add a step" menu at that moment, the menu closed. The timer is gone: the menu now gives the cursor to the new step when it closes, and leaves it alone when the person is already in the next menu. With the move held until the next menu was open, the old code closed that menu 16 of 16 times and the new code 0 of 16 times.
+
+## 2026-12-20 · The first automated release, and a complete website
+
+**First automated release.** The merge of pull request 2 released commit 8c7f184 to nouniq.com without a step by hand. [Run 50608431331](https://github.com/wizeworksllc/nouniq/actions/runs/50608431331) passed in about four minutes, with tag `r1-1-8c7f184c`. Going back with `rollback` is not tried yet.
+
+**The website.** [ADR-029](../00-governance/ADR-029-WEBSITE.md) adds 14 pages: eight about the product, four about teams, `/fit` and `/moving`. The front page, Product, Your team, Price, Guides, Talk to us and Who we are are fuller. There are 24 guides. The [rules for words and pictures](../06-brand/SITE-COPY.md) are new, and a test checks the words.
+
+**What was wrong before.** The front page showed a rule with an amount of money. NounIQ compares choices, words and dates, so it now shows a rule with a choice. The menu for phones and the new lists in the menu had faults in the first try. The browser check found them, and it now opens both, with the mouse and with the keyboard.
+
+**Verification.** The complete `npm run test:acceptance` command passed with Chrome. All 202 tests passed with zero skipped.
+
+**Limits and next work.** The contact form has no mail in production, so “Ask for our price” ends with an error there. Nobody outside the project has read the new pages. The pictures show the app of this day and need new ones when a screen changes.

@@ -10,10 +10,11 @@
 @source inline("sidebar sidebar-primary sidebar-{header,header-brand,content,footer,group,group-label,item,item-icon,item-label,item-trailing} dock dock-primary dock-{item,item-active,label} navbar navbar-{start,center,end} list list-{row,col-grow} steps steps-vertical step step-{primary,neutral,error} card-{body,title,actions} tabs tabs-{list,list-scroll,scroller,tab,indicator,panel} scroll-strip alert-{content,title,actions,primary} badge-{primary,secondary} radio card-selectable card-selectable-indicator chat-bubble chat-composer chat-composer-{field,actions} btn-{sm,circle} {btn,badge,alert,chat-bubble}-{paper,sand,shell,note,calm,alarm} select-sm btn-neutral");
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @source inline("range range-{control,track,indicator,thumb} {btn,range}-{night,dusk,warning,secondary}");
+@source inline("navigation-menu navigation-menu-{list,trigger,icon,positioner,popup,viewport,content,link} mockup-{code,window,browser,phone} btn-{paper,sand,neutral}");
 @source inline("link link-hover status status-{sm,ping,success,warning,line} outline outline-{list,link}");
 @plugin "@wizeworks/silicaui" {
   colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line, mist, night, dusk;
-  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette, range, link, status, outline;
+  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette, range, link, status, outline, navigation-menu, mockup;
   prefersdark: false;
 }
 

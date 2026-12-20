@@ -3,6 +3,7 @@ import {ArrowRight,ArrowUp,Ban,BookOpen,Building2,Cookie,Eye,Headphones,HeartPul
 import {useEffect,useRef,useState} from 'react';
 import {company} from '../company.ts';
 import {Shape,type Noun} from './parts.tsx';
+import {productPages,teamPages} from './site-parts.tsx';
 
 type Place={href:string;title:string;detail:string;noun:Noun;Icon:LucideIcon;words:string};
 // What people look for at the end of a page. The words are only for the search.
@@ -25,6 +26,20 @@ const places:Place[]=[
   {href:'/accessibility',title:'For everybody',detail:'Keyboard, screen reader and large text',noun:'person',Icon:UserRound,words:'accessibility accessible wcag screen reader keyboard blind contrast large text ada vpat'},
   {href:'/contact',title:'Talk to us',detail:'A person reads it',noun:'person',Icon:MessageCircle,words:'contact talk call email phone message sales demo tour people human'},
   {href:'/about',title:'Who we are',detail:company.name+', '+company.place,noun:'person',Icon:Users,words:'about company who made makes team wizeworks address'},
+  {href:'/product/asking',title:'How people ask',detail:'Try the search box',noun:'person',Icon:MessageCircle,words:'ask form forms search intake question file photo draft catalog portal employee'},
+  {href:'/product/work',title:'How the work gets done',detail:'A list, a queue and notes',noun:'thing',Icon:Laptop,words:'queue job ticket tickets agent assign skill skills shift note private technician'},
+  {href:'/product/decisions',title:'Who says yes',detail:'Approvals, votes and holidays',noun:'process',Icon:Scale,words:'approval approvals approve vote manager deadline holiday cover delegate sla'},
+  {href:'/product/workflows',title:'Build a workflow',detail:'Try one for a laptop',noun:'process',Icon:Route,words:'workflow workflows builder rule automation steps condition itsm process version'},
+  {href:'/product/records',title:'Things, places and loans',detail:'Who has the camera?',noun:'place',Icon:MapPin,words:'asset assets inventory cmdb device equipment loan location laptop import'},
+  {href:'/product/support-pages',title:'A page for your customers',detail:'Guides, topics and a code',noun:'person',Icon:Headphones,words:'customer portal knowledge base article external domain brand helpdesk'},
+  {href:'/product/reports',title:'Where time goes',detail:'Reports and the history',noun:'thing',Icon:History,words:'report reports chart analytics metrics csat rating forecast capacity csv time audit'},
+  {href:'/product/connections',title:'Connect another system',detail:'API, webhooks and email',noun:'process',Icon:Route,words:'api webhook webhooks integration integrations connect slack teams entra azure microsoft email openapi developer'},
+  {href:'/solutions/it',title:'NounIQ for IT',detail:'Laptops, apps and Wi-Fi',noun:'thing',Icon:Laptop,words:'it itsm helpdesk servicedesk service desk computer wifi access'},
+  {href:'/solutions/people',title:'NounIQ for people teams',detail:'First days and last days',noun:'person',Icon:UserPlus,words:'hr onboarding offboarding hire employee first day joiner leaver'},
+  {href:'/solutions/facilities',title:'NounIQ for facilities',detail:'Doors, taps and rooms',noun:'place',Icon:Building2,words:'facilities facility building repair maintenance office room door badge'},
+  {href:'/solutions/customers',title:'NounIQ for customer support',detail:'Orders, invoices, products',noun:'person',Icon:Headphones,words:'customer support service orders returns shop'},
+  {href:'/fit',title:'Is NounIQ right for you?',detail:'And what it does not have',noun:'process',Icon:Scale,words:'compare comparison alternative servicenow jira atlassian zendesk freshservice missing sso soc versus vs right fit'},
+  {href:'/moving',title:'Move from another tool',detail:'A plan for four weeks',noun:'process',Icon:ArrowRight,words:'move moving migrate migration import switch replace export leave old tickets'},
   {href:'/product',title:'See how it works',detail:'One request in five steps',noun:'thing',Icon:Laptop,words:'product how works feature features tour demo laptop'},
   {href:'/docs#workflows',title:'Make a workflow live',detail:'A short guide',noun:'process',Icon:Route,words:'workflow builder rule rules automate approval publish guide'},
   {href:'/docs#start',title:'Bring your team in',detail:'A short guide',noun:'person',Icon:UserPlus,words:'invite team member role access add people guide'},
@@ -53,10 +68,10 @@ function AskBox(){
 }
 
 const columns:{title:string;noun:Noun;Icon:LucideIcon;links:[string,string][]}[]=[
-  {title:'NounIQ',noun:'thing',Icon:Laptop,links:[['/product','Product'],['/solutions','Your team'],['/pricing','Price'],['/signup','Create a workspace'],['/login','Sign in']]},
-  {title:'Help',noun:'person',Icon:UserRound,links:[['/docs','Guides'],['/support','Support pages'],['/status','Does it work now?'],['/accessibility','For everybody'],['/contact','Talk to us']]},
-  {title:'Company',noun:'place',Icon:MapPin,links:[['/about','Who we are'],['/subprocessors','Who helps us'],['/contact?topic=security','Report a problem']]},
-  {title:'Rules',noun:'process',Icon:Scale,links:[['/privacy','Privacy'],['/terms','Terms'],['/security','Safety'],['/cookies','Cookies'],['/data-agreement','Data agreement']]}
+  {title:'Product',noun:'thing',Icon:Laptop,links:[['/product','How it works'],...productPages.map(p=>[p.href,p.name] as [string,string])]},
+  {title:'Teams',noun:'person',Icon:Users,links:[['/solutions','All teams'],...teamPages.map(p=>[p.href,p.name] as [string,string]),['/fit','Is it right for you?'],['/moving','Moving here'],['/pricing','Price']]},
+  {title:'Help',noun:'place',Icon:MapPin,links:[['/docs','Guides'],['/support','Support pages'],['/status','Does it work now?'],['/accessibility','For everybody'],['/contact','Talk to us'],['/contact?topic=security','Report a problem'],['/signup','Create a workspace'],['/login','Sign in']]},
+  {title:'Company',noun:'process',Icon:Scale,links:[['/about','Who we are'],['/subprocessors','Who helps us'],['/privacy','Privacy'],['/terms','Terms'],['/security','Safety'],['/cookies','Cookies'],['/data-agreement','Data agreement']]}
 ];
 // Each of these is true for the code and the servers today. Change the line when that changes.
 const facts:[LucideIcon,string,string][]=[[Ban,'No ads and no trackers','/cookies'],[MapPin,'Kept in the United States','/subprocessors'],[History,'The app cannot edit the history','/security#history'],[Scale,'We never sell your data','/privacy#never']];
