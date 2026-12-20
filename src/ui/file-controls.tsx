@@ -25,7 +25,7 @@ export function FileControls({base,go}:{base:string;go:Go}){
 const sizeOf=(n:number)=>n<1048576?Math.ceil(n/1024)+' KB':Math.round(n/104857.6)/10+' MB';
 function OneFile({f,save}:{f:FileInfo;save:(action:string,reason:string)=>Promise<void>}){
   const [action,pick]=useState(''),[reason,setReason]=useState(''),[sure,setSure]=useState(false),a=useAction(),gone=action==='dispose';
-  const choose=(next:string)=>{pick(next);setReason('');setSure(false);},kind=f.content_type.split('/').pop()!.toUpperCase();
+  const choose=(next:string)=>{pick(next);setReason('');setSure(false);},kind=f.content_type==='text/plain'?'Text':f.content_type.split('/').pop()!.toUpperCase();
   return <RowItem shape={<Shape noun="thing"><Paperclip/></Shape>} title={kind+' file, '+sizeOf(f.size)} detail={when(f.added_at,true)+'. Fingerprint '+f.digest.slice(0,16)+'…'}
     below={action&&<form className="m-0 flex flex-col gap-3 rounded-2xl bg-shell p-4" onSubmit={e=>{e.preventDefault();void a.act(async()=>{await save(action,reason);});}}>
       {gone?<label className={field}>Why?<NativeSelect required value={reason} onChange={e=>{setReason(e.target.value);setSure(false);}}><option value="">Pick one</option><option value="expired">It is old enough</option><option value="mistake">It is the wrong file</option><option value="privacy">Somebody asked us to delete it, and we may</option></NativeSelect></label>:

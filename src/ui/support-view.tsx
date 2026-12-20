@@ -53,6 +53,15 @@ export function Portal({slug}:{slug:string}){
     const look=()=>{turn(readPage());warn('');inform('');};
     addEventListener('hashchange',look);return ()=>removeEventListener('hashchange',look);
   },[]);
+  // The first page and the list show what is true now, also after an answer on another page or in another window.
+  const opened=useRef(page);
+  useEffect(()=>{
+    if(!site?.signedIn||page!==''&&page!=='questions')return;
+    const fresh=()=>{Promise.all([call<Ticket[]>('tickets',{}),call<Draft[]>('drafts',{})]).then(([tickets,saved])=>{list(tickets);keep(saved);},()=>{});};
+    if(opened.current!==page)fresh();
+    addEventListener('focus',fresh);return ()=>removeEventListener('focus',fresh);
+  },[page,site?.signedIn]);
+  useEffect(()=>{opened.current=page;},[page]);
   const first=useRef(true);
   useEffect(()=>{
     if(!site)return;

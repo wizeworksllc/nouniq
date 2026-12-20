@@ -85,11 +85,12 @@ function Review({base,item,refresh,open:start}:{base:string;item:Item;refresh:(m
     <Button variant="outline" disabled={a.busy} aria-expanded={!!review} aria-label={(review?'Look again at ':'Look at ')+title} onClick={()=>void a.act(load)}>{review?'Look again':'Look at it'}</Button>{a.notice}</RowItem>;
 }
 
-export function Withdrawals({base,reload,target,say}:{base:string;reload:()=>Promise<void>;target?:string;say?:boolean}){
+// The page shows the result with "tell" when this part goes away after the last answer.
+export function Withdrawals({base,reload,target,say,tell}:{base:string;reload:()=>Promise<void>;target?:string;say?:boolean;tell?:(message:string)=>void}){
   const list=useResource<Item[]>(base+'withdrawals',10000),[notice,notify]=useState('');
   const items=target?list.data?.filter(item=>item.run===target):list.data;
   if(!items?.length&&!notice&&!list.error)return say&&items?<p role="status" className="m-0">This is done already. Nobody waits for you.</p>:null;
-  return <><Feedback error={list.error} message={notice}/>{!!items?.length&&<Sheet title={target?'Stop this request?':'Stop these requests?'} id="stop-these"><Rows>{items.map(item=><Review key={item.id} base={base} item={item} open={!!target} refresh={async message=>{notify(message);await list.reload();await reload();}}/>)}</Rows></Sheet>}</>;
+  return <><Feedback error={list.error} message={notice}/>{!!items?.length&&<Sheet title={target?'Stop this request?':'Stop these requests?'} id="stop-these"><Rows>{items.map(item=><Review key={item.id} base={base} item={item} open={!!target} refresh={async message=>{(tell??notify)(message);await list.reload();await reload();}}/>)}</Rows></Sheet>}</>;
 }
 
 export function ReportDisposition({base,run,node,reload,equipment=false,revision}:{revision:number;base:string;run:string;node:string;reload:()=>Promise<void>;equipment?:boolean}){

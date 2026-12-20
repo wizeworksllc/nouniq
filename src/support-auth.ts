@@ -21,8 +21,8 @@ export function supportAuth(database:Pool,baseURL:string,secret:string){
         const to=ctx?.headers?.get('recipient'),slug=ctx?.headers?.get('support-site');
         if(!to||!slug)throw Error('Missing verification context');
         await mail.sendMail({from,to:{name:'',address:to},
-          subject:'Your NounIQ support code',text:'Use '+otp+' at '+(ctx?.headers?.get('portal-origin')||baseURL)+'/support/'+slug+
-          ' within 10 minutes. Do not share this code. If you did not request it, ignore this message.'});
+          subject:'Your code for the support page',text:'Your code is '+otp+'. Type it at '+(ctx?.headers?.get('portal-origin')||baseURL)+'/support/'+slug+
+          '. It works for 10 minutes. Do not give it to anybody. If you did not ask for it, you can ignore this email.'});
       }})]
   });
 }
