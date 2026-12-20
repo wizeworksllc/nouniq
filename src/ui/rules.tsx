@@ -9,7 +9,7 @@ import {LinkButton} from './parts.tsx';
 // Each sentence here is a promise. It must be true for the code and the servers.
 // When you add a company that gets data, or a new cookie, change these pages in the same commit, and change rulesDate.
 const ink={slate:'bg-night text-night-content',teal:'bg-primary text-primary-content',plum:'bg-secondary text-white',sand:'bg-sand text-sand-content'};
-const address=<p>{company.name}, {company.street&&company.street+', '}{company.place}, United States. {company.email&&<><a href={'mailto:'+company.email}>{company.email}</a> or </>}<a href="/contact?topic=privacy">{company.email?'write to us here':'Write to us here'}</a>.</p>;
+const address=<p>{company.name}, {company.street}, {company.place} {company.zip}, United States. <a href={'mailto:'+company.email}>{company.email}</a> or <a href="/contact?topic=privacy">write to us here</a>.</p>;
 
 const Privacy=()=><Paper title="Your data is yours." lead="This page says what we keep, who sees it, and how you take it away."
   short={[
@@ -250,7 +250,7 @@ const AboutUs=()=><Paper dated={false} title="Work should be easy to ask for." l
   {id:'believe',title:'What we believe',body:<Points>{[
     'You should not need a course to ask for help.','You should always see who has your request now.','A worker needs one next step, not forty fields.',
     'A rule should read like a sentence. Then the people who know the work can change it.','We say what does not work yet.']}</Points>},
-  {id:'reach',title:'How to reach us',body:<><p>{company.name}<br/>{company.place}<br/>United States</p><div><LinkButton href="/contact" color="primary">Talk to us</LinkButton></div></>}]}/>;
+  {id:'reach',title:'How to reach us',body:<><p>{company.name}<br/>{company.street}<br/>{company.place} {company.zip}<br/>United States<br/><a href={'mailto:'+company.email}>{company.email}</a></p><div><LinkButton href="/contact" color="primary">Talk to us</LinkButton></div></>}]}/>;
 
 const clock=(at:string)=>new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'});
 function Works(){

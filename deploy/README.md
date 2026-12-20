@@ -104,7 +104,7 @@ them on nouniq.com:
 
 - The owner confirms the four business choices in
   [ADR-027](../docs/00-governance/ADR-027-LEGAL-PAGES.md).
-- Fill in `street` and `email` in `src/company.ts`. The legal pages show them.
+- A person reads legal@wize.works. The legal pages show it.
 - Register a copyright agent at the United States Copyright Office and put the
   name, address, phone and email on `/terms#copyright`. Without it, the law
   does not protect us when a customer uploads the work of somebody else.
