@@ -12,6 +12,7 @@ import {SavedViews} from './saved-views.tsx';
 import {Pick} from './sentence-fields.tsx';
 import {row,SettingPage,Turns,wide} from './setting-page.tsx';
 import {words} from './who-changed.tsx';
+import {writeRoute} from './workspace-route.ts';
 
 type Row=Run&{duration:number|null;parent:string|null};
 const filters:[string,string][]=[['all','all requests'],['open','open requests'],['processing','requests that somebody works on'],['week','requests we closed this week'],['period-7','requests we closed in 7 days'],['period-14','requests we closed in 14 days'],['period-30','requests we closed in 30 days'],['period-90','requests we closed in 90 days'],['failed','requests that did not work'],['no_reply','requests closed without an answer'],['false_alarm','false alarms']];
@@ -23,10 +24,12 @@ function state(r:Row):[string,Tone]{
 export function AllRequests({base,start,go}:{base:string;start:string;go:Go}){
   const known=executionFilter(start),run=known||!start?'':start,[filter,setFilter]=useState<string>(known?start:'all'),[page,setPage]=useState(0);
   const list=useResource<{rows:Row[];more:boolean}>(run?null:base+'executions?'+new URLSearchParams({filter,page:String(page)}),10000),a=useAction();
+  // The address keeps the list, so a link or a reload shows the same one.
+  const choose=(v:string)=>{setFilter(v);setPage(0);const url=new URL(location.href);url.searchParams.set('q',v);writeRoute(url,true);};
   const show=(id:string)=>go({role:'designer',view:'Requests',query:id});
   if(run)return <OneRequest base={base} run={run} go={go}/>;
-  return <SettingPage go={go} title="All requests" lead="You see each step, but not what people wrote. NounIQ writes down who looks."><div className="flex flex-col gap-2"><div role="group" aria-label="What the list shows" className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-ask sm:text-band">Show <Pick label="Which requests" value={filter} change={v=>{setFilter(v);setPage(0);}}>{filters.map(([v,label])=><option key={v} value={v}>{label}</option>)}</Pick></div>
-      <SavedViews base={base} role="designer" filters={{filter}} apply={v=>{setFilter(v.filter);setPage(0);}}/></div>
+  return <SettingPage go={go} title="All requests" lead="You see each step, but not what people wrote. NounIQ writes down who looks."><div className="flex flex-col gap-2"><div role="group" aria-label="What the list shows" className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-ask sm:text-band">Show <Pick label="Which requests" value={filter} change={choose}>{filters.map(([v,label])=><option key={v} value={v}>{label}</option>)}</Pick></div>
+      <SavedViews base={base} role="designer" filters={{filter}} apply={v=>choose(v.filter)}/></div>
     <Feedback error={list.error}/>{a.notice}{list.data&&<Sheet label="Requests">{!list.data.rows.length&&<p className="m-0 text-muted">There are no such requests.</p>}<Rows>{list.data.rows.map(r=>{const [label,tone]=state(r),stuck=!!r.node&&r.state==='waiting'&&(!!r.blocked_reason||r.delivery==='blocked');
       return <RowItem key={r.run} shape={<Pic text={r.definition}/>} title={r.definition} detail={['Number '+r.run.slice(0,8),when(r.queued_at,true),r.parent&&'a part of another request',r.duration!==null&&'done in '+span(r.duration/60).replace('Less','less')].filter(Boolean).join(', ')} open={()=>show(r.run)} label={'See each step of '+r.definition+', number '+r.run.slice(0,8)}
         below={stuck&&<div className="flex flex-col gap-3"><Strip tone="error">{r.blocked_reason??'The receipt service did not answer.'}</Strip><AskToStop base={base} run={r.run} node={r.node!} part={!!r.parent}/></div>}><Tag tone={tone}>{label}</Tag>

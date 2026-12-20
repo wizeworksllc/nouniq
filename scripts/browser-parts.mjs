@@ -35,3 +35,5 @@ export async function unfold(scope,name){
 }
 // A row of a list is one button. Its name starts with the title, and the small words come after it.
 export const row=(scope,title)=>scope.getByRole('button',{name:new RegExp('^'+title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))});
+// The address of one page of a workspace.
+export const pageUrl=(origin,tenant,role,view='',extra={})=>origin+'/workspace?'+new URLSearchParams({workspace:tenant,role,...(view?{view}:{}),...extra});
