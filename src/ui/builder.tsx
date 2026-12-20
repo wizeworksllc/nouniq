@@ -77,9 +77,9 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
       condition:()=>({id,type:'condition',question:'',equals:'',matchTarget:''}),delay:()=>({id,type:'delay',minutes:1440}),signal:()=>({id,type:'signal',name:'Ready'}),
       notify:()=>({id,type:'notify',message:'We work on your request.'}),children:()=>({id,type:'children',workflows:[]}),setValue:()=>({id,type:'setValue',key:'',value:''}),
       entraGroup:()=>({id,type:'entraGroup',group:'',fallback:worker}),issueReceipt:()=>({id,type:'issueReceipt',scenario:'normal'})};
-    flushSync(()=>change([...steps.slice(0,index),made[type](),...steps.slice(index)]));
-    // The menu gives the focus back to its button when it closes. The new step takes it after that.
-    setSelected(id);setTimeout(()=>show(id),60);
+    flushSync(()=>{change([...steps.slice(0,index),made[type](),...steps.slice(index)]);setSelected(id);});
+    const box=document.getElementById('step-'+id);box?.scrollIntoView({block:'nearest'});
+    return box?.querySelector<HTMLElement>('select,input,textarea,button')??undefined;
   }
   // Every save has the number of the version it started from. A newer version on the server stops the save.
   async function write<T>(path:string,body:unknown):Promise<T|undefined>{
@@ -172,11 +172,17 @@ function FindStep({steps,names,title,show}:{steps:Step[];names:Names;title:strin
       {found.map(s=><Button key={s.id} size="sm" color="paper" onClick={()=>show(s.id)}>{steps.indexOf(s)+1}. {boxWords(s,names,title)[0]}</Button>)}
       {!found.length&&<p role="status" className="m-0 text-muted">No step has these words.</p>}</div>}</div>;
 }
-function AddStep({id,label,full,add}:{id:string;label:string;full:boolean;add:(type:Middle)=>void}){
+function AddStep({id,label,full,add}:{id:string;label:string;full:boolean;add:(type:Middle)=>HTMLElement|undefined}){
+  const made=useRef<HTMLElement>(undefined);
+  // The menu gives the focus to the new step when it closes. When the person is already somewhere else, such as in the next menu, the focus stays there.
+  const land=()=>{
+    const to=made.current,at=document.activeElement;made.current=undefined;
+    return !at||at===document.body||at.id===id||at.closest('[role=menu]')?.getAttribute('aria-labelledby')===id?to??true:false;
+  };
   return <div className="flex py-1.5 pl-5 md:pl-6.5"><DropdownMenu>
     <DropdownMenuTrigger><Button id={id} variant="outline" color="line" size="sm" className="btn-circle text-primary" aria-label={label} title={label} disabled={full}><Plus size={16}/></Button></DropdownMenuTrigger>
-    <DropdownMenuContent align="start" className="max-h-96 overflow-y-auto">{newSteps.map(g=><DropdownMenuGroup key={g.group}><DropdownMenuLabel>{g.group}</DropdownMenuLabel>
-      {g.types.map(([type,words])=><DropdownMenuItem key={type} onClick={()=>add(type)}><StepShape step={{type} as Step} title="" size="xs"/>{words}</DropdownMenuItem>)}</DropdownMenuGroup>)}</DropdownMenuContent></DropdownMenu></div>;
+    <DropdownMenuContent align="start" finalFocus={land} className="max-h-96 overflow-y-auto">{newSteps.map(g=><DropdownMenuGroup key={g.group}><DropdownMenuLabel>{g.group}</DropdownMenuLabel>
+      {g.types.map(([type,words])=><DropdownMenuItem key={type} onClick={()=>{made.current=add(type);}}><StepShape step={{type} as Step} title="" size="xs"/>{words}</DropdownMenuItem>)}</DropdownMenuGroup>)}</DropdownMenuContent></DropdownMenu></div>;
 }
 
 // The right side. Pick an answer, and see the way that one request goes.

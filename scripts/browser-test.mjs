@@ -146,6 +146,12 @@ async function verifyDirectoryWorkflow(admin,requester,provider,manager,workspac
   await job.getByRole('checkbox',{name:/^Stop the clock when we wait/}).check();
   await button(job,'Take it out').click();
   const yes=await add(1,'Somebody says yes or no');
+  // The cursor goes into the new step. The next menu stays open when a person is fast.
+  await admin.waitForFunction(()=>document.activeElement?.closest('[role=group]')?.getAttribute('aria-label')?.startsWith('Step 2 of '));
+  const next=admin.getByRole('menu',{name:'Add a step after step 3'});
+  await add(2,'Wait for a signal');await button(admin,'Add a step after step 3').click();await next.waitFor();await sleep(400);
+  assert.equal(await next.count(),1);await admin.keyboard.press('Escape');await next.waitFor({state:'hidden'});
+  await button(await openStep(admin,3),'Take it out').click();await openStep(admin,2);
   await yes.getByRole('combobox',{name:'Who says yes or no'}).selectOption({label:'Robin'});
   await yes.getByRole('textbox',{name:'What they decide'}).fill('Review the group request.');
   await (await add(2,'Wait for a signal')).getByRole('textbox',{name:'Name of the signal'}).fill('License approved');
