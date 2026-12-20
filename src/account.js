@@ -1,5 +1,6 @@
 const form = document.querySelector('#account');
 const status = document.querySelector('#status');
+const problem = document.querySelector('#problem');
 let creating = false;
 async function request(path, body) {
   let response = await fetch('/api/auth/' + path, body === undefined ? {} : {
@@ -16,10 +17,15 @@ async function request(path, body) {
   if (response.status === 429) {
     const delay = Number(response.headers.get('Retry-After') || response.headers.get('X-Retry-After'));
     throw Error(Number.isFinite(delay) && delay > 0
-      ? 'Too many attempts. Try again in ' + Math.ceil(delay) + (Math.ceil(delay) === 1 ? ' second.' : ' seconds.')
-      : 'Too many attempts. Wait a moment and try again.');
+      ? 'That was a lot of tries. Try again in ' + Math.ceil(delay) + (Math.ceil(delay) === 1 ? ' second.' : ' seconds.')
+      : 'That was a lot of tries. Wait a moment.');
   }
-  if (!response.ok) throw Error('The request failed. Check your details and try again.');
+  if (!response.ok) throw Error({
+    'sign-in/email': 'This email and password do not match. Look at them again.',
+    'sign-up/email': 'We cannot make this account. Look at your words, or sign in if you have an account.',
+    'reset-password': 'This link does not work now. Ask for a new one.',
+    'change-password': 'That did not work. Look at your password again.'
+  }[path] ?? 'That did not work. Try it again.');
   return response.json();
 }
 function openWorkspace(){
@@ -35,20 +41,20 @@ async function refresh() {
   document.querySelector('#email').textContent = session?.user.email ?? '';
   document.querySelector('#user-id').textContent = session?.user.id ?? '';
 }
-function failure(error) { status.textContent = error.message; }
+function failure(error) { status.textContent = ''; problem.textContent = error.message; problem.hidden = false; }
+function say(words) { problem.hidden = true; status.textContent = words; }
 document.querySelector('#switch').addEventListener('click', event => {
   creating = !creating;
-  form.reset();
-  status.textContent = '';
+  say('');
   document.querySelector('#name-field').hidden = !creating;
   form.elements.name.required = creating;
   document.querySelector('#signup-tip').hidden = !creating;
   form.elements.password.minLength = creating ? 12 : 1;
   form.elements.password.autocomplete = creating ? 'new-password' : 'current-password';
-  const title = creating ? 'Create account' : 'Sign in';
-  document.querySelector('#title').textContent = title;
-  document.querySelector('#submit').textContent = title;
-  event.target.textContent = creating ? 'Use an existing account' : 'Create an account';
+  document.title = (creating ? 'Make an account' : 'Sign in') + ' | NounIQ';
+  document.querySelector('#title').textContent = creating ? 'Nice to meet you' : 'Hello again';
+  document.querySelector('#submit').textContent = creating ? 'Create my account' : 'Sign in';
+  event.target.textContent = creating ? 'I have an account' : 'I am new here';
   (creating ? form.elements.name : form.elements.email).focus();
 });
 form.addEventListener('submit', event => submitAccountForm(event, async () => {
@@ -70,44 +76,53 @@ function showRecovery(reset){
   document.querySelector('#recovery').hidden=false;
   document.querySelector('#request-reset').hidden=reset;
   document.querySelector('#set-password').hidden=!reset;
-  document.querySelector('#recovery-title').textContent=reset?'Choose a new password':'Reset password';
+  document.querySelector('#recovery-title').textContent=reset?'Make a new password':'No problem';
+  document.querySelector('#recovery-lead').hidden=reset;
   document.querySelector(reset?'#set-password input':'#request-reset input').focus();
 }
 async function submitAccountForm(event,action){
   event.preventDefault();
-  const control=event.currentTarget.querySelector('button');
+  const control=event.currentTarget.querySelector('button:not([type=button])');
   if(control.disabled)return;
-  control.disabled=true;status.textContent='';
+  control.disabled=true;say('');
   try{await action();}catch(error){failure(error);}finally{control.disabled=false;}
 }
-document.querySelector('#forgot').onclick=()=>{status.textContent='';showRecovery(false);};
+document.querySelector('#forgot').onclick=()=>{say('');recoveryForm.elements.email.value=form.elements.email.value;showRecovery(false);};
+for(const button of document.querySelectorAll('.show'))button.onclick=()=>{
+  const input=button.parentElement.querySelector('input'),show=input.type==='password';
+  input.type=show?'text':'password';button.textContent=show?'Hide':'Show';
+  button.setAttribute('aria-label',(show?'Hide':'Show')+' the password');
+};
 const recoveryForm=document.querySelector('#request-reset'),resetForm=document.querySelector('#set-password'),changeForm=document.querySelector('#change-password');
 recoveryForm.onsubmit=e=>submitAccountForm(e,async()=>{
   await request('request-password-reset',{email:recoveryForm.elements.email.value,redirectTo:location.origin+'/?recovery=1'});
-  status.textContent='If this address has an account, a reset link will arrive by email.';
+  say('If this address has an account, the link comes by email.');
 });
 const query=new URLSearchParams(location.search);
 let token=query.get('token');
 resetForm.onsubmit=e=>submitAccountForm(e,async()=>{
   await request('reset-password',{token,newPassword:resetForm.elements.newPassword.value});
   token=null;resetForm.reset();document.querySelector('#recovery').hidden=true;document.querySelector('#guest').hidden=false;
-  form.elements.email.focus();status.textContent='Your password was reset. Sign in with your new password.';
+  form.elements.email.focus();say('Your new password is ready. Sign in with it.');
 });
 changeForm.onsubmit=e=>submitAccountForm(e,async()=>{
   await request('change-password',{currentPassword:changeForm.elements.currentPassword.value,newPassword:changeForm.elements.newPassword.value,revokeOtherSessions:true});
-  changeForm.reset();status.textContent='Password changed. Your other sessions were signed out.';
+  changeForm.reset();say('Your new password is ready. We signed you out on your other devices.');
 });
 async function start(){
   if(query.has('recovery')){
     history.replaceState(null,'','/?recovery=1');
     showRecovery(!!token);
-    if(!token)status.textContent='Request a fresh password reset link.';
+    if(!token)failure(Error('This link does not work now. Ask for a new one.'));
     return;
   }
   await refresh();
+}
+async function offerReset(){
   const result=await fetch('/api/account-capabilities');
   if(result.ok)document.querySelector('#forgot').hidden=!(await result.json()).passwordRecovery;
 }
+void offerReset().catch(()=>{});
 start().catch(failure);
 
-if(location.pathname==='/signup')document.querySelector('#switch').click();
+if(location.pathname==='/signup'&&!query.has('recovery'))document.querySelector('#switch').click();

@@ -134,3 +134,18 @@ test('a topic that is off stays in the settings but customers cannot see it or u
   await assert.rejects(k.support(admin.tenant,customer,'submit',{id:randomUUID(),topic:'Invoices',subject:'Wrong',details:'A wrong amount',revision:1}),/form has changed/);
   assert.equal((await k.settingsPage(admin)).facts.topics,1);
 });
+
+test('a customer says that it is solved, only for their own open question, and a manager closes it',async t=>{
+  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1});t.after(()=>pool.end());
+  const k=new Kernel(pool),actor=randomUUID(),customer=randomUUID(),admin={actor,...await k.createWorkspace(actor,'Operator','Solved')};
+  await k.portalSettings(admin,{slug:randomUUID(),enabled:true,title:'Help',intro:'Questions',accent:'teal',revision:0,forms:[{topic:'Orders',prompt:'What is wrong?',provider:actor}]});
+  const {run}=await k.support(admin.tenant,customer,'submit',{id:randomUUID(),topic:'Orders',subject:'Two boxes',details:'They are missing',revision:1}) as {run:string};
+  while(await k.advance({tenant:admin.tenant,actor:'local-worker'})){}
+  const say={run,id:randomUUID()};
+  await assert.rejects(k.support(admin.tenant,randomUUID(),'solved',say),/unavailable/);
+  assert.equal((await k.support(admin.tenant,customer,'solved',say) as {closing:boolean}).closing,true);
+  assert.equal((await k.support(admin.tenant,customer,'solved',say) as {closing:boolean}).closing,true);
+  await assert.rejects(k.support(admin.tenant,customer,'solved',{run,id:randomUUID()}),/already under review/);
+  const [waiting]=await k.pendingWithdrawals(admin);
+  assert.equal(waiting.run,run);assert.equal(waiting.reason,'The customer says that it is solved.');
+});

@@ -34,6 +34,7 @@ import {saveType,saveNoun,readNoun,type NounInput} from './noun-records.ts';
 import type {ExecutionFilter} from './execution-filter.ts';
 import {canReconcile,type FollowupAssignment,type Disposition} from './reconciliation.ts';
 import {reviewWithdrawal,stopOpenWork} from './withdrawal.ts';
+import {firstGraph,firstWorkflows} from './first-workflows.ts';
 import {onboardingWorkflows,type OnboardingSettings} from './onboarding.ts';
 import {childAnswers,validateChildInputs} from './child-inputs.ts';
 import {readDirectoryFile,type DirectoryFile} from './directory-import.ts';
@@ -157,9 +158,18 @@ export class Kernel {
     return (await this.pool.query('SELECT * FROM kernel.list_workspaces($1)', [actor])).rows;
   }
 
-  async createWorkspace(actor: string, name: string, title: string, key:string = randomUUID()) {
+  async createWorkspace(actor: string, name: string, title: string, key:string = randomUUID(), first:string[]=[]) {
     const row=(await this.pool.query('SELECT kernel.create_workspace($1,$2,$3,$4) AS tenant', [actor,name,title,key])).rows[0];
     if (!row.tenant) throw new Error('Start key conflicts with prior input');
+    // The same key can come again after a lost answer. A workflow that is here already stays as it is.
+    if(first.length)await this.command({tenant:row.tenant,actor},'designer',async cmd=>{
+      await cmd.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,74))',['first/'+row.tenant]);
+      for(const f of firstWorkflows.filter(f=>first.includes(f.key))){
+        if((await cmd.db.query('SELECT FROM kernel.drafts WHERE tenant=$1 AND definition=$2',[row.tenant,f.name])).rowCount)continue;
+        await this.writeDraft(cmd,f.name,firstGraph(f,actor),0);
+        await this.publishDraft(cmd,f.name,1);
+      }
+    });
     return row;
   }
 
@@ -1649,7 +1659,12 @@ export class Kernel {
           {[service.fields[0]]:subject,[service.fields[1]]:details,...values},files);
         return this.labelGeneral(cmd,run,subject,'','general');
       },
-      (...args)=>this.answerQuestion(cmd,...args),(run,file)=>this.attach(cmd,run,'initiator',file),(run,key,details)=>this.linkRequest(cmd,run,key,details)));
+      (...args)=>this.answerQuestion(cmd,...args),(run,file)=>this.attach(cmd,run,'initiator',file),(run,key,details)=>this.linkRequest(cmd,run,key,details),
+      async(run,id)=>{
+        const r=(await cmd.db.query('SELECT definition,version,state FROM kernel.runs WHERE tenant=$1 AND run=$2 AND started_by=$3 AND parent IS NULL FOR UPDATE',[tenant,run,cmd.who.actor])).rows[0];
+        if(!r)throw Error('Run unavailable');
+        await this.openWithdrawal(cmd,r,run,id,'The customer says that it is solved.',false);
+      }));
   }
   private async transaction<T>(who:Identity,role:Role,apply:(command:Command)=>Promise<T>,exclusiveAccess=false):Promise<T>{
     const db = await this.pool.connect();

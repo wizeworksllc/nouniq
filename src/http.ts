@@ -35,7 +35,6 @@ for(const file of ['svg/color/nouniq-symbol-color.svg','svg/color/nouniq-horizon
   const content=name==='site.webmanifest'?Buffer.from(read.toString('utf8').replaceAll('"/android','"/icons/android')):read;
   branding.set((file.startsWith('svg/')?'/branding/':'/icons/')+name,{type,content});
 }
-const campus = readFileSync(new URL('./campus.jpg', import.meta.url));
 const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
 const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + tenantId + ')/files/([1-9][0-9]{0,9})/(' + tenantId + ')$', 'i');
 const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
@@ -96,9 +95,6 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       }
       if (req.method === 'GET' && path === '/appearance.js') {
         res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(appearance);
-      }
-      if (req.method==='GET' && path==='/campus.jpg') {
-        res.writeHead(200,{'Content-Type':'image/jpeg'});return res.end(campus);
       }
       const brand=branding.get(path==='/favicon.ico'?'/icons/favicon.ico':path);
       if(req.method==='GET' && brand){

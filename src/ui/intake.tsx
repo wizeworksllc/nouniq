@@ -31,14 +31,6 @@ export function Questions({questions,change,external=false}:{external?:boolean;q
     <Button type="button" variant="outline" className="self-start" disabled={questions.length>=12} onClick={()=>change([...questions,{id:crypto.randomUUID(),label:'',required:true}])}>Add a question</Button></div>;
 }
 
-export function AnswerInput({q,value,change,disabled,focus,records=[]}:{q:Question;value:string;change:(s:string)=>void;disabled?:boolean;focus?:boolean;records?:DirectoryRecord[]}){
-  const props={required:q.required,disabled,autoFocus:focus,'aria-label':q.label,value,onChange:(e:{target:{value:string}})=>change(e.target.value)};
-  return <label>{q.label}{q.required?'':' (optional)'}{q.providerOnly&&<small> Only you and providers assigned to this work can see this answer in the request.</small>}{q.kind==='choice' || q.kind==='asset' || q.kind==='place' || q.kind==='custom' || q.kind==='context'?
-    <NativeSelect {...props}><option value="">Choose an answer</option>{q.kind==='choice'?q.options?.map(o=><option key={o} value={o}>{o}</option>):
-      records.filter(r=>!r.archived && (q.kind==='context'||q.kind===r.kind)).map(r=><option key={r.id} value={r.id}>{r.reference} · {r.title}</option>)}</NativeSelect>:
-      q.kind==='date'?<Input type="date" {...props}/>:<Textarea maxLength={1000} {...props}/>}</label>;
-}
-
 // One question on the page where a person asks for something.
 export function AskField({q,value,change,disabled,focus,records=[]}:{q:Question;value:string;change:(s:string)=>void;disabled?:boolean;focus?:boolean;records?:DirectoryRecord[]}){
   const title=<span className="text-section font-semibold">{q.label}{!q.required&&<span className="font-normal text-muted"> You can skip this</span>}</span>;
@@ -57,5 +49,5 @@ export function AskField({q,value,change,disabled,focus,records=[]}:{q:Question;
 export function SubmittedAnswers({ answers }: { answers?: Answer[] | null }) {
   if (!answers?.length) return null;
   return <dl className="submitted-answers">{answers.map(a => <div key={a.id}>
-    <dt>{a.label}{a.providerOnly&&<small> (restricted answer)</small>}</dt><dd>{a.display??a.value}</dd></div>)}</dl>;
+    <dt>{a.label}{a.providerOnly&&<small> (private)</small>}</dt><dd>{a.display??a.value}</dd></div>)}</dl>;
 }

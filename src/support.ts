@@ -151,7 +151,7 @@ export async function enableDomain(cmd:Command,revision:number,domain:string,cha
 
 type Submit=(key:string,subject:string,details:string,files:unknown,service?:PortalService,values?:Record<string,string>)=>Promise<{run:string}>;
 type Answer=(run:string,node:string,id:string,answer:string,verdict?:'confirmed'|'needs_work')=>Promise<boolean>;
-export async function supportCommand(cmd:Command,action:string,input:SupportInput,submit:Submit,answer:Answer,attach:(run:string,file:unknown)=>Promise<boolean>,follow:(run:string,key:string,details:string)=>Promise<{run:string}>){
+export async function supportCommand(cmd:Command,action:string,input:SupportInput,submit:Submit,answer:Answer,attach:(run:string,file:unknown)=>Promise<boolean>,follow:(run:string,key:string,details:string)=>Promise<{run:string}>,solved:(run:string,id:string)=>Promise<void>){
   const {db,who:{tenant,actor}}=cmd;
   const config=(await db.query<PortalSettings>('SELECT revision,forms,draft_days AS "draftDays" FROM kernel.support_portals WHERE tenant=$1 AND enabled FOR SHARE',[tenant])).rows[0];
   if(!config||!actor.startsWith('portal:'))throw Error('Access denied');
@@ -229,6 +229,8 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   if(!ticket)throw Error('Run unavailable');
   if(action==='rate')return rateRequest(cmd,run,input);
   if(action==='follow')return follow(run,id(input.id),field(input.details,760));
+  // The customer cannot close it alone. A manager sees this and closes it, like for a person in the company.
+  if(action==='solved')await solved(run,id(input.id));
   if(action==='attach')await attach(run,input.file);
   if(action==='answer'){
     const {verdict}=input;
@@ -246,5 +248,6 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   const links=(await db.query(`SELECT run,subject FROM kernel.runs JOIN kernel.support_tickets USING(tenant,run)
     WHERE tenant=$1 AND started_by=$2 AND (previous_request=$3 OR run=(SELECT previous_request FROM kernel.runs WHERE tenant=$1 AND run=$3))`,
     [tenant,actor,run])).rows;
-  return {...summary,links,node:target?.node,files,questions,messages:rows.map(({mine,body,sent_at,id})=>({mine,body,sent_at,id})),more,revision:target?.revision};
+  const closing=!!(await db.query("SELECT FROM kernel.withdrawals WHERE tenant=$1 AND run=$2 AND state='pending'",[tenant,run])).rowCount;
+  return {...summary,closing,links,node:target?.node,files,questions,messages:rows.map(({mine,body,sent_at,id})=>({mine,body,sent_at,id})),more,revision:target?.revision};
 }

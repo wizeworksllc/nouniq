@@ -1,6 +1,7 @@
 import {workOrders,workStates} from './work-filter.ts';
 import {thingFilters} from './lookups.ts';
 import {isAuditKind} from './admin-page.ts';
+import {isFirst} from './first-workflows.ts';
 import {resolveTxt} from 'node:dns/promises';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {dispositions,type Disposition,type FollowupAssignment,type FollowupReport} from './reconciliation.ts';
@@ -69,7 +70,9 @@ export async function workspaceRequest(
     if (post) {
       const key = word(data, 'key');
       if (!runId.test(key)) throw new InputError('Invalid workspace creation key');
-      return k.createWorkspace(user.id, user.name, word(data, 'title'), key);
+      const first=(data as Record<string,unknown>).first??[];
+      if(!isFirst(first))throw new InputError('Pick from the list of things that people ask for.');
+      return k.createWorkspace(user.id, user.name, word(data, 'title'), key, first);
     }
     if (req.method === 'GET') return k.workspaces(user.id);
   }

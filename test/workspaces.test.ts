@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { fixture } from '../scripts/fixture.ts';
-import type { Definition } from '../src/definition.ts';
+import {validate,type Definition} from '../src/definition.ts';
+import {firstGraph,firstWorkflows,isFirst} from '../src/first-workflows.ts';
 
 test('workspace discovery, scoped invitations and one-time redemption are isolated under concurrency', async (t) => {
   const f = await fixture();
@@ -113,4 +114,20 @@ test('invitations support scoped review, revocation and one serialized redemptio
   assert.ok(history.rows.some(r=>r.event==='invitation.redeemed'));
   assert.ok(!JSON.stringify(history).includes(queued.code));
   assert.ok(!JSON.stringify(await k.invitations(a,0)).includes(queued.code));
+});
+
+test('a new workspace starts with the workflows that its maker picked, and the same key never makes them twice',async t=>{
+  const f=await fixture();t.after(()=>f.close());
+  const actor=randomUUID(),key=randomUUID(),pick=['laptop','repair'];
+  const {tenant}=await f.kernel.createWorkspace(actor,'Maker','First day',key,pick),me={tenant,actor};
+  const again=await Promise.all([f.kernel.createWorkspace(actor,'Maker','First day',key,pick),f.kernel.createWorkspace(actor,'Maker','First day',key,pick)]);
+  assert.deepEqual(again.map(x=>x.tenant),[tenant,tenant]);
+  const live=(await f.owner.query('SELECT definition,version FROM kernel.versions WHERE tenant=$1 ORDER BY definition',[tenant])).rows;
+  assert.deepEqual(live,[{definition:'A laptop or phone',version:1},{definition:'A repair in a room',version:1}]);
+  assert.equal((await f.owner.query("SELECT count(*)::int AS n FROM kernel.events WHERE tenant=$1 AND event='version.published'",[tenant])).rows[0].n,2);
+  const run=await f.kernel.start(me,'A repair in a room',1,randomUUID(),{where:'Room 4B',what:'The light is dark'});
+  while(await f.kernel.advance({tenant,actor:'local-worker'})){}
+  assert.deepEqual((await f.kernel.assigned(me)).map((x:{run:string})=>x.run),[run]);
+  assert.equal(isFirst(['laptop','laptop']),false);assert.equal(isFirst(['rocket']),false);assert.equal(isFirst('laptop'),false);assert.equal(isFirst([]),true);
+  for(const x of firstWorkflows)assert.doesNotThrow(()=>validate(firstGraph(x,actor)),x.name);
 });

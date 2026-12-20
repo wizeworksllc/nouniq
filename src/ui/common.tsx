@@ -192,7 +192,3 @@ export function time(value: string) {
 export function Empty({ children }: { children: React.ReactNode }) {
   return <EmptyState size="sm">{children}</EmptyState>;
 }
-
-export function RequestReference({run}:{run:string}) {
-  return <Collapse ghost className="request-reference"><CollapseTitle>Number {run.slice(0,8)}</CollapseTitle><CollapseContent><code>{run}</code></CollapseContent></Collapse>;
-}

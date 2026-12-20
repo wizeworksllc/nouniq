@@ -1,13 +1,11 @@
 import {DisplayProvider} from './display.tsx';
-import { Button, Input } from '@wizeworks/silicaui-react';
+import {Button} from '@wizeworks/silicaui-react';
 import {currentRoute,queryOf,viewOf,writeRoute} from './workspace-route.ts';
-import { useEffect, useState, useRef, type ReactNode } from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  api,
   Feedback,
   labels,
-  useAction,
   useResource,
   type Role,
   type Workspace,
@@ -22,64 +20,8 @@ import {currentEntry,Dock,Finder,lastJob,rememberJob,SideNav,TopBar,useCounts,ty
 import {NewsPage} from './news.tsx';
 import {YouPage} from './you.tsx';
 import {Admin} from './admin.tsx';
+import {NoAccess,Start} from './start.tsx';
 
-function Setup({ onDone, cancel }: { onDone: (id: string) => Promise<void>; cancel?: () => void }) {
-  const [mode, setMode] = useState<'create' | 'join'>('create'),
-    [value, setValue] = useState('');
-  const a = useAction();
-  const pending = useRef({ title: '', key: '' });
-  return (
-    <section className="card setup panel">
-      <h1>{mode === 'create' ? 'Create a workspace' : 'Join a workspace'}</h1>
-      <p>
-        {mode === 'create'
-          ? 'You’ll be the administrator and can request, manage and deliver work. Invite your team next.'
-          : 'Ask your administrator for a single-use code. If it has expired, ask for a new invitation.'}
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void a.act(async () => {
-            if (pending.current.title !== value)
-              pending.current = { title: value, key: crypto.randomUUID() };
-            const w = await api<{ tenant: string }>(
-              mode === 'create' ? '/api/workspaces' : '/api/workspaces/join',
-              mode === 'create' ? pending.current : { code: value }
-            );
-            await onDone(w.tenant);
-          });
-        }}
-      >
-        <label>
-          {mode === 'create' ? 'Workspace name' : 'Invitation code'}
-          <Input
-            required
-            maxLength={100}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            autoComplete="off"
-          />
-        </label>
-        <Button color="primary" type="submit" disabled={a.busy}>{mode === 'create' ? 'Create workspace' : 'Join workspace'}</Button>
-      </form>
-      {a.notice}
-      <Button color="primary"
-        variant="link"
-        onClick={() => {
-          setValue('');
-          setMode(mode === 'create' ? 'join' : 'create');
-        }}
-      >
-        {mode === 'create' ? 'I have an invitation' : 'Create a new workspace'}
-      </Button>
-      {cancel && (
-        <Button color="primary" variant="link" onClick={cancel}>
-          Back
-        </Button>
-      )}
-    </section>
-  );
-}
 function App() {
   const [retrying,setRetrying]=useState(false);
   const session = useResource<{ user: { id: string; name: string } } | null>('/api/auth/get-session');
@@ -92,11 +34,11 @@ function App() {
   if (!session.data)
     return (
       <main>
-        <Feedback error={session.error} message={!session.error ? 'Opening your workspace…' : ''} />
+        <Feedback error={session.error} message={!session.error ? 'We open your workspace…' : ''} />
         {session.error&&<Button color="primary" disabled={retrying} onClick={async()=>{
           setRetrying(true);
           try{await session.reload();}finally{setRetrying(false);}
-        }}>{retrying?'Retrying…':'Retry opening workspace'}</Button>}
+        }}>{retrying?'One moment…':'Try again'}</Button>}
       </main>
     );
   return <Shell user={session.data.user} />;
@@ -167,15 +109,13 @@ function Shell({ user }: { user: { id: string; name: string } }) {
       <Chrome f={w&&role?{w,workspaces:list.data??[],role,view:setup?'Setup':view,base,name:user.name,go:navigate,select:id=>{if(canLeave())select(id);},setup:()=>{if(canLeave())setSetup(true);}}:undefined}>
           <Feedback error={list.error} />
           {!list.data ? (
-            <p>Loading workspaces…</p>
+            <p>We open your workspace…</p>
           ) : selected && !w && !setup ? (
-            <section className="data-panel"><h1>Workspace access unavailable</h1><p>Your account is signed in. An administrator can review your access to this workspace.</p>
-              {list.data.map(other=><Button key={other.tenant} onClick={()=>select(other.tenant)}>{other.title}</Button>)}
-              <Button variant="outline" onClick={()=>setSetup(true)}>Create or join a workspace</Button></section>
+            <NoAccess others={list.data} open={select} start={()=>setSetup(true)}/>
           ) : setup || !w ? (
-            <Setup
+            <Start
               cancel={w ? () => setSetup(false) : undefined}
-              onDone={async (id) => {
+              done={async (id) => {
                 await list.reload();
                 select(id);
               }}

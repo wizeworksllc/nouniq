@@ -133,7 +133,8 @@ test('team load shows hours only when shifts and job times are known',async t=>{
   let load=await k.teamLoad(elena);
   assert.deepEqual(load.people.map(p=>[p.name,p.open,p.day,p.booked,p.load,p.days.length]),[['Priya Raman',0,null,null,'room',5],['Theo Lindqvist',0,null,null,'room',5]]);assert.equal(load.move,null);assert.equal(load.week.length,7);
   const version=(await k.organization(admin)).staffing.find(s=>s.actor==='theo'&&s.team===desk);
-  await k.setTeamCapacity(admin,desk,'theo',1,version.allocation_revision,[],{zone:'UTC',expires:{},off:[],shifts:[{days:[1,2,3,4,5,6,7],opens:'00:00',closes:'23:59'}]});
+  await k.setTeamCapacity(admin,desk,'theo',1,version.allocation_revision,[],{zone:'UTC',expires:{},off:[],// The second shift covers the last minute, so the result does not depend on the hour of the run.
+    shifts:[{days:[1,2,3,4,5,6,7],opens:'00:00',closes:'23:59'},{days:[1,2,3,4,5,6,7],opens:'23:59',closes:'00:00'}]});
   const run=await ask('maya','Fix the lamp'),row=await k.openRequest(elena,run);
   await k.routeTeam(elena,run,row.node,row.assignment_revision,desk,randomUUID(),'Please look');
   assert.equal((await k.teamLoad(elena)).teams[0].waiting,1);

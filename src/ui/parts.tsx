@@ -2,7 +2,7 @@ import {Alert,AlertActions,AlertContent,Badge,Button,Card,CardBody,List,ListColG
 import {Armchair,ArrowLeft,BookOpen,Box,Building2,CalendarClock,Camera,Car,CircleHelp,DoorOpen,Droplets,FileText,Headphones,IdCard,KeyRound,
   Laptop,Lightbulb,LifeBuoy,Lock,Mail,MapPin,Monitor,Package,Phone,Plane,Plug,Presentation,Printer,Projector,Route,ScanBarcode,Settings,ShieldCheck,ShoppingCart,
   Smartphone,Thermometer,Truck,UserPlus,UserRound,Wallet,Warehouse,Wifi,Wrench,Zap,type LucideIcon} from 'lucide-react';
-import {Fragment,useEffect,useState,type ReactNode} from 'react';
+import {Fragment,useEffect,useState,type ComponentProps,type ReactNode} from 'react';
 import type {PathStep} from '../request-path.ts';
 
 export type Noun='person'|'place'|'thing'|'process';
@@ -54,6 +54,10 @@ export const nounIcons:Record<Noun,LucideIcon>={person:UserRound,place:MapPin,th
 export {BookOpen,Building2,Phone};
 
 // Everything below is SilicaUI with the spacing and words of the approved boards.
+// A link that looks like a button.
+export function LinkButton({href,className='',children,variant,...more}:{href:string}&ComponentProps<typeof Button>){
+  return <Button variant={variant} className={'no-underline '+className} render={<a href={href}/>} {...more}>{children}</Button>;
+}
 // A band goes from edge to edge. Its content keeps the width of the page.
 export function Band({children,sheet=false,className='',labelledby}:{children:ReactNode;sheet?:boolean;className?:string;labelledby?:string}){
   return <section aria-labelledby={labelledby} className={'m-0 flex flex-col px-page '+(sheet?'flex-1 bg-base-100 pt-8 pb-28 md:pt-11 md:pb-14 ':'')+className}>{children}</section>;
@@ -85,7 +89,7 @@ export function Sheet({title,actions,children,className='',id,label,lead}:{title
     {lead&&<p className="m-0 text-muted">{lead}</p>}{children}</CardBody></Card>;
 }
 // One field of a form: the name is above the box, and a hint can be under it.
-export const field='m-0 flex flex-col gap-1.5 font-semibold [&>small]:font-normal [&>small]:text-muted',tick='m-0 flex items-start gap-3 font-normal';
+export const field='m-0 flex flex-col gap-1.5 font-semibold [&>small]:font-normal [&>small]:text-muted [&_:is(input,textarea,select)]:font-normal',tick='m-0 flex items-start gap-3 font-normal';
 const words=(title:ReactNode,detail:ReactNode,big=false)=><><span className={'block font-semibold '+(big?'md:text-lg':'')}>{title}</span>{detail&&<span className={'block text-muted '+(big?'text-sm md:text-base':'text-sm')}>{detail}</span>}</>;
 // The words beside the colors of a chart. A color is never the only sign.
 export function Legend({items}:{items:[paint:string,label:string][]}){
@@ -198,12 +202,16 @@ const useNarrow=()=>useMedia('(max-width:47.99rem)');
 // Wide enough to show a list and the one you picked next to each other.
 export const useTwoSides=()=>useMedia('(min-width:64rem)');
 // SilicaUI Steps. The rules for the marks are under path in silica.css.
+export type PathLine={id:string;state:PathStep['state'];words:string;time?:string;face?:string|null};
+export function PathLines({lines,label,tall=false}:{lines:PathLine[];label:string;tall?:boolean}){
+  const narrow=useNarrow()||tall||lines.length>6;
+  if(!lines.length)return null;
+  return <Steps vertical={narrow} className="path" aria-label={label}>{lines.map(l=><Step key={l.id} color={stepColor[l.state]} className={l.state==='now'?'step-now':l.state==='next'?'step-next':undefined} aria-current={l.state==='now'?'step':undefined}
+    data-content={l.state==='now'?initials(l.face):marks[l.state]}><span className={'wrap-anywhere '+(narrow?'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3':'')}>
+      <span className={'block '+(l.state==='now'?'font-semibold':l.state==='next'?'text-muted':'font-medium')}>{l.words}</span><span className="block text-sm text-muted">{l.time}</span></span></Step>)}</Steps>;
+}
 export function Path({steps,label='Who has it now'}:{steps:PathStep[];label?:string}){
-  const narrow=useNarrow()||steps.length>6;
-  if(!steps.length)return null;
-  return <Steps vertical={narrow} className="path" aria-label={label}>{steps.map(step=><Step key={step.id} color={stepColor[step.state]} className={step.state==='now'?'step-now':step.state==='next'?'step-next':undefined} aria-current={step.state==='now'?'step':undefined}
-    data-content={step.state==='now'?initials(step.who??step.team):marks[step.state]}><span className={'wrap-anywhere '+(narrow?'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3':'')}>
-      <span className={'block '+(step.state==='now'?'font-semibold':step.state==='next'?'text-muted':'font-medium')}>{stepWords(step)}</span><span className="block text-sm text-muted">{stepTime(step)}</span></span></Step>)}</Steps>;
+  return <PathLines label={label} lines={steps.map(s=>({id:s.id,state:s.state,words:stepWords(s),time:stepTime(s),face:s.who??s.team}))}/>;
 }
 // The same path in one line: filled dots are done, the face has it now, empty dots are next.
 export function MiniPath({steps}:{steps:PathStep[]}){

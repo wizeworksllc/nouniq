@@ -3,27 +3,42 @@
 <script src="/appearance.js"></script>
 <link rel="icon" href="/icons/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">
-    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-    <link rel="manifest" href="/icons/site.webmanifest">
-    <title>NounIQ · Account</title><link rel="stylesheet" href="/silica.css" />
-    <link rel="stylesheet" href="/account.css"><script src="/account.js" defer></script></head>
-<body><main><header><img src="/branding/nouniq-horizontal-color.svg" alt="NounIQ"><img src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"></header>
-<section id="guest"><h1 id="title">Sign in</h1>
-<form id="account" method="post" action="/api/auth/sign-in/email">
-<label id="name-field" hidden>Name<input class="input" name="name" autocomplete="name" maxlength="120"></label>
-<label>Email<input class="input" name="email" type="email" autocomplete="username" required></label>
-<label>Password<input class="input" name="password" type="password" autocomplete="current-password" required></label>
-<small id="signup-tip" hidden>Use 12–128 characters. Next, create a workspace or join your team with an invitation.</small><button class="btn btn-primary" id="submit">Sign in</button></form><button class="btn btn-link btn-primary" id="switch" type="button">Create an account</button><button id="forgot" class="btn btn-link btn-primary" type="button" hidden>Forgot password?</button></section>
-<section id="recovery" hidden><h1 id="recovery-title">Reset password</h1>
-<form id="request-reset"><label>Account email<input class="input" name="email" type="email" autocomplete="email" required></label>
-<button class="btn btn-primary">Send reset link</button></form>
-<form id="set-password" hidden><small>Use 12–128 characters for your new password.</small><label>New password<input class="input" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-<button class="btn btn-primary">Reset password</button></form><a class="btn btn-link btn-primary" href="/">Back to sign in</a></section>
-<section id="member" hidden><h1>Your account</h1><p id="email"></p><p>Account ID<br><code id="user-id"></code></p>
-<p><a href="/workspace">Open workspace</a></p>
-<details><summary>Change password</summary><form id="change-password">
-<label>Current password<input class="input" name="currentPassword" type="password" autocomplete="current-password" required></label>
-<label>New password<input class="input" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-<p>Changing your password signs you out on other devices.</p><button class="btn btn-primary">Save new password</button></form></details><button class="btn btn-outline btn-primary" id="sign-out" type="button">Sign out</button></section><p id="status" role="status"></p>
-</main></body></html>
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/icons/site.webmanifest">
+<title>Sign in | NounIQ</title><link rel="stylesheet" href="/silica.css">
+<link rel="stylesheet" href="/account.css"><script src="/account.js" defer></script></head>
+<body><div class="grid min-h-dvh lg:grid-cols-2"><main class="flex min-w-0 flex-col px-[clamp(1.25rem,6vw,5.5rem)] pt-8 pb-10">
+<a class="self-start" href="/"><img class="logo-light h-9.5" src="/branding/nouniq-horizontal-color.svg" alt="NounIQ home"><img class="logo-dark h-9.5" src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ home"></a>
+<div class="my-auto flex w-full max-w-105 flex-col gap-4.5 py-10">
+<section id="guest" class="flex flex-col gap-4.5"><h1 id="title" class="m-0 text-title font-bold">Hello again</h1>
+<form id="account" class="m-0 flex flex-col gap-4.5" method="post" action="/api/auth/sign-in/email">
+<label id="name-field" class="m-0 flex flex-col gap-1.5 font-semibold" hidden>Your name<input class="input w-full font-normal" name="name" autocomplete="name" maxlength="120"></label>
+<label class="m-0 flex flex-col gap-1.5 font-semibold">Work email<input class="input w-full font-normal" name="email" type="email" autocomplete="username" placeholder="you@company.com" required></label>
+<div class="relative"><label class="m-0 flex flex-col gap-1.5 font-semibold">Password<input class="input w-full font-normal pr-20" name="password" type="password" autocomplete="current-password" required></label>
+<button class="show btn btn-ghost btn-primary btn-sm absolute top-8.5 right-1.5" type="button" aria-label="Show the password">Show</button><small id="signup-tip" hidden class="mt-1.5 block text-sm text-muted">12 letters or more. A short sentence works well.</small></div>
+<button class="btn btn-primary btn-lg w-full" id="submit">Sign in</button></form>
+<div class="flex flex-wrap justify-between gap-x-4 gap-y-1"><button class="btn btn-link btn-primary px-0 no-underline" id="switch" type="button">I am new here</button><button id="forgot" class="btn btn-link btn-primary px-0 no-underline" type="button" hidden>I forgot my password</button></div></section>
+<section id="recovery" class="flex flex-col gap-4.5" hidden><div><h1 id="recovery-title" class="m-0 text-title font-bold">No problem</h1><p id="recovery-lead" class="mt-2 mb-0 text-muted">We send you a link to make a new password.</p></div>
+<form id="request-reset" class="m-0 flex flex-col gap-4.5"><label class="m-0 flex flex-col gap-1.5 font-semibold">Work email<input class="input w-full font-normal" name="email" type="email" autocomplete="email" placeholder="you@company.com" required></label>
+<button class="btn btn-primary btn-lg w-full">Send me the link</button></form>
+<form id="set-password" class="m-0 flex flex-col gap-4.5" hidden><div class="relative"><label class="m-0 flex flex-col gap-1.5 font-semibold">New password<input class="input w-full font-normal pr-20" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button class="show btn btn-ghost btn-primary btn-sm absolute top-8.5 right-1.5" type="button" aria-label="Show the password">Show</button><small class="mt-1.5 block text-sm text-muted">12 letters or more. A short sentence works well.</small></div>
+<button class="btn btn-primary btn-lg w-full">Save my new password</button></form><a class="self-start font-semibold no-underline" href="/login">I have an account</a></section>
+<section id="member" class="flex flex-col gap-5" hidden><div><h1 class="m-0 text-title font-bold">Your account</h1><p id="email" class="mt-2 mb-0 text-lg wrap-anywhere"></p><p class="mt-1 mb-0 text-sm text-muted wrap-anywhere">Account number: <code id="user-id"></code></p></div>
+<a class="btn btn-primary btn-lg w-full no-underline" href="/workspace">Open my workspace</a>
+<form id="change-password" class="m-0 flex flex-col gap-4.5 rounded-box bg-base-100 p-panel"><div><h2 class="m-0 text-section">Change your password</h2><p class="mt-1 mb-0 text-muted">We sign you out on your other devices.</p></div>
+<div class="relative"><label class="m-0 flex flex-col gap-1.5 font-semibold">Password now<input class="input w-full font-normal pr-20" name="currentPassword" type="password" autocomplete="current-password" required></label>
+<button class="show btn btn-ghost btn-primary btn-sm absolute top-8.5 right-1.5" type="button" aria-label="Show the password">Show</button></div>
+<div class="relative"><label class="m-0 flex flex-col gap-1.5 font-semibold">New password<input class="input w-full font-normal pr-20" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button class="show btn btn-ghost btn-primary btn-sm absolute top-8.5 right-1.5" type="button" aria-label="Show the password">Show</button><small class="mt-1.5 block text-sm text-muted">12 letters or more. A short sentence works well.</small></div>
+<button class="btn btn-outline btn-primary self-start">Save my new password</button></form><button class="btn btn-link btn-primary self-start px-0 no-underline" id="sign-out" type="button">Sign out</button></section>
+<p id="problem" role="alert" class="alert alert-alarm m-0" hidden></p><p id="status" role="status" class="m-0 font-semibold text-primary"></p></div>
+<p class="m-0 text-sm text-muted">Are you a customer with a question? <a href="/support">Find your support page</a>.</p></main>
+<aside class="on-night flex min-w-0 flex-col justify-end gap-9 bg-night p-[clamp(2.25rem,5vw,4.5rem)] text-night-content max-lg:hidden"><p class="m-0 max-w-[12ch] text-[length:clamp(2.75rem,5.4vw,5rem)] leading-none font-bold tracking-[-.055em]">Say what you need.</p>
+<ul class="m-0 max-w-130 list-none p-0">
+<li class="flex min-h-16 items-center gap-4 border-t border-white/20 text-lg"><span class="shape shape-person shape-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 0 0-16 0"></path></svg></span>Somebody new starts Monday</li>
+<li class="flex min-h-16 items-center gap-4 border-t border-white/20 text-lg"><span class="shape shape-place shape-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"></path><circle cx="12" cy="10" r="3"></circle></svg></span>The kitchen tap drips</li>
+<li class="flex min-h-16 items-center gap-4 border-t border-white/20 text-lg"><span class="shape shape-thing shape-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 22V12"></path></svg></span>I need a second monitor</li>
+<li class="flex min-h-16 items-center gap-4 border-t border-white/20 text-lg"><span class="shape shape-process shape-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></span>I cannot open the budget</li>
+</ul></aside></div></body></html>
