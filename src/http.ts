@@ -6,7 +6,7 @@ import {serveSupport,type supportAuth} from './support-auth.ts';
 import {inboundRequest} from './inbound.ts';
 import { InvalidAnswers } from './intake.ts';
 import { createServer, type ServerResponse } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readdirSync,readFileSync } from 'node:fs';
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node';
 import type { localAuth } from './auth.ts';
 import { InvalidPublication, type Kernel } from './kernel.ts';
@@ -44,6 +44,9 @@ for(const file of ['svg/color/nouniq-symbol-color.svg','svg/color/nouniq-horizon
   const content=name==='site.webmanifest'?Buffer.from(read.toString('utf8').replaceAll('"/android','"/icons/android')):read;
   branding.set((file.startsWith('svg/')?'/branding/':'/icons/')+name,{type,content});
 }
+// Pictures of the app for the website. scripts/site-pictures.mjs makes them.
+const pictureDir=new URL('./pictures/',import.meta.url);
+const pictures=new Map(readdirSync(pictureDir).filter(name=>name.endsWith('.webp')).map(name=>['/pictures/'+name,readFileSync(new URL(name,pictureDir))]));
 // Inter, version 5.3.2 of @fontsource-variable/inter. Few visitors have it installed. The license is beside the files.
 const fonts=new Map(['inter-latin','inter-latin-ext'].map(name=>['/fonts/'+name+'.woff2',readFileSync(new URL('./fonts/'+name+'.woff2',import.meta.url))]));
 const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
@@ -129,6 +132,10 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       if(font){
         // A font never changes under the same name, so the browser keeps it.
         res.writeHead(200,{'Content-Type':'font/woff2','Cache-Control':'public, max-age=31536000, immutable'});return res.end(font);
+      }
+      const picture=req.method==='GET'?pictures.get(path):undefined;
+      if(picture){
+        res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'public, max-age=86400'});return res.end(picture);
       }
       const brand=branding.get(path==='/favicon.ico'?'/icons/favicon.ico':path);
       if(req.method==='GET' && brand){

@@ -15,7 +15,7 @@ Four shapes stand for four kinds of things. A person is a slate arch. A place is
 
 Use flat fills. Do not use gradients, glows, labels in capital letters or invented numbers. The font is Inter. The logos are in `images/NounIQ-Logo-Pack`. Use the color logo on light and the ivory logo on dark. Do not stretch or change it.
 
-The website, support pages and rule pages are always light. The workspace, sign in and the first steps follow the light or dark choice.
+The [website words and pictures](docs/06-brand/SITE-COPY.md) have their own rules. The website, support pages and rule pages are always light. The workspace, sign in and the first steps follow the light or dark choice.
 
 ## SilicaUI first
 

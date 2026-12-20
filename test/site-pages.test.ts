@@ -25,6 +25,9 @@ test('outside pages have their own title, answer HEAD, and say 404 when they are
   }
   const head=await page('/privacy','HEAD');
   assert.equal(head.status,200);assert.equal(await head.text(),'');
+  const picture=await fetch(origin+'/pictures/ask.webp');
+  assert.equal(picture.status,200);assert.equal(picture.headers.get('content-type'),'image/webp');
+  assert.notEqual((await fetch(origin+'/pictures/sizes.json')).status,200);
   const gone=await page('/not-a-page');
   assert.equal(gone.status,404);assert.match(await gone.text(),/noindex/);
   const api=await fetch(origin+'/api/not-a-page');
@@ -39,8 +42,8 @@ test('outside pages have their own title, answer HEAD, and say 404 when they are
 
 test('each part that the footer links to exists on a rule page',()=>{
   const foot=readFileSync(new URL('../src/ui/foot.tsx',import.meta.url),'utf8'),
-    rules=readFileSync(new URL('../src/ui/rules.tsx',import.meta.url),'utf8'),guides=readFileSync(new URL('../src/ui/marketing.tsx',import.meta.url),'utf8');
-  for(const [,path,id] of foot.matchAll(/'(\/[a-z-]+)(?:#([a-z]+))?'/g)){
+    rules=readFileSync(new URL('../src/ui/rules.tsx',import.meta.url),'utf8'),guides=readFileSync(new URL('../src/ui/site-guides.ts',import.meta.url),'utf8');
+  for(const [,path,id] of foot.matchAll(/'(\/[a-z/-]+)(?:#([a-z]+))?'/g)){
     if(path in sitePages&&id)assert.ok((path==='/docs'?guides:rules).includes("{id:'"+id+"'"),path+'#'+id);
   }
 });

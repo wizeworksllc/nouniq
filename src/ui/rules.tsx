@@ -1,3 +1,4 @@
+import {About} from './site-plain.tsx';
 import {Button,Status} from '@wizeworks/silicaui-react';
 import {RefreshCw} from 'lucide-react';
 import type {ReactNode} from 'react';
@@ -240,19 +241,6 @@ const Everybody=()=><Paper title="For everybody." lead="Everybody needs somethin
     'Files that people add can be hard to read with a screen reader. We cannot fix the files of other people.']}</Points>},
   {id:'tell',title:'Is something hard for you?',body:<p>That is our mistake, not yours. <a href="/contact">Tell us</a> which page it is and what you use. We help you to do the work in another way until it is fixed.</p>}]}/>;
 
-const AboutUs=()=><Paper dated={false} title="Work should be easy to ask for." lead={'NounIQ is made by '+company.name+' in '+company.place+'.'}
-  short={[
-    {paint:ink.slate,title:'People',detail:'Who needs it, and who can help.'},
-    {paint:ink.teal,title:'Places',detail:'Where it must go.'},
-    {paint:'bg-warning text-warning-content',title:'Things',detail:'What it is about.'},
-    {paint:ink.plum,title:'Work',detail:'The steps between them.'}]}
-  parts={[
-  {id:'name',title:'Why the name',body:<p>A noun is a word for a person, a place or a thing. Each request at work is made of nouns: “Maya needs a laptop in Denver.” NounIQ starts with that sentence, and not with a long form.</p>},
-  {id:'believe',title:'What we believe',body:<Points>{[
-    'You should not need a course to ask for help.','You should always see who has your request now.','A worker needs one next step, not forty fields.',
-    'A rule should read like a sentence. Then the people who know the work can change it.','We say what does not work yet.']}</Points>},
-  {id:'reach',title:'How to reach us',body:<><p>{company.name}<br/>{company.street}<br/>{company.place} {company.zip}<br/>United States<br/><a href={'mailto:'+company.email}>{company.email}</a></p><div><LinkButton href="/contact" color="primary">Talk to us</LinkButton></div></>}]}/>;
-
 const clock=(at:string)=>new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'});
 function Works(){
   const {health,busy,check}=useHealth(),look=health===undefined,ok=!!health?.works;
@@ -270,4 +258,4 @@ export function Missing(){
     <p className="mt-5 mb-8 max-w-[46ch] text-lead text-muted">Maybe the address is old, or it has a small mistake. Say what you need at the end of this page, and we find it.</p>
     <div className="flex flex-wrap gap-3"><LinkButton href="/" color="primary" size="lg">Go to the front page</LinkButton><LinkButton href="/support" variant="outline" size="lg" className="bg-base-100">Find my support page</LinkButton></div></main>;
 }
-export const rulePages:Record<string,()=>ReactNode>={'/privacy':Privacy,'/terms':Terms,'/data-agreement':DataAgreement,'/subprocessors':Helpers,'/cookies':Cookies,'/security':Safety,'/accessibility':Everybody,'/about':AboutUs,'/status':Works};
+export const rulePages:Record<string,()=>ReactNode>={'/privacy':Privacy,'/terms':Terms,'/data-agreement':DataAgreement,'/subprocessors':Helpers,'/cookies':Cookies,'/security':Safety,'/accessibility':Everybody,'/about':About,'/status':Works};

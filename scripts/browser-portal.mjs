@@ -79,9 +79,10 @@ try{
   const start=admin.getByRole('banner').getByRole('link',exact('Create a workspace'));
   assert.ok(await start.evaluate(el=>getComputedStyle(el).color!==getComputedStyle(el).backgroundColor));
   const menu=admin.getByRole('banner').getByRole('navigation',{name:'Main'});
-  await menu.getByRole('link',exact('Your team')).click();
+  await menu.getByRole('button',exact('Your team')).click();
+  await admin.locator('.navigation-menu-popup a[href="/solutions"]').click();await admin.waitForURL('**/solutions');
   await button(admin,'Facilities').click();
-  await admin.getByText('Fix it, and say when.').waitFor();
+  await admin.getByRole('heading',{name:'The screen in room 4B is dark'}).waitFor();
   await menu.getByRole('link',exact('Guides')).click();
   await admin.getByRole('main').getByText('Make a workflow live').first().waitFor();
   await start.click();
