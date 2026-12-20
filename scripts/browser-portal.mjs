@@ -135,7 +135,7 @@ try{
   // The own address: on this computer the fake edge makes the lock at once, and the worker connects it.
   const own=admin.getByRole('region',exact('Your own address'));
   await own.getByRole('button',exact('Use a test address')).click();
-  assert.equal(await own.getByRole('textbox',exact('Address')).inputValue(),slug+'.localhost');
+  assert.equal(await own.getByRole('textbox',{name:/^Address/}).inputValue(),slug+'.localhost');
   await own.getByRole('button',exact('Use it')).click();
   await admin.getByText('Now add the record.').waitFor();
   await own.getByRole('list',exact('What happens next')).waitFor();
