@@ -2,7 +2,7 @@ import {Badge,Button,SearchInput,Table} from '@wizeworks/silicaui-react';
 import {ArrowLeft,ArrowLeftRight,ChevronRight,MapPin,PackagePlus,Plus,Upload,UserRound,Users,type LucideIcon} from 'lucide-react';
 import {useEffect,useState,type ReactNode} from 'react';
 import type {Found,Job,LookupRole,PersonCard,PersonRow,PlaceCard,PlaceRow,ThingCard,ThingFilter,ThingRow} from '../lookups.ts';
-import {Feedback,useResource} from './common.tsx';
+import {Feedback,pageFrom,useResource} from './common.tsx';
 import {EditRecord,ManyRecords} from './directory-edit.tsx';
 import {EquipmentHistory} from './equipment.tsx';
 import type {Go} from './frame.tsx';
@@ -15,10 +15,10 @@ type Props={base:string;role:LookupRole;initial:string;go:Go;canAsk:boolean};
 const noon=(day:string)=>day+'T12:00:00';
 const size=20;
 
-function useList<T>(base:string,role:LookupRole,kind:string,filter:ThingFilter='all'){
+function useList<T extends {page:number}>(base:string,role:LookupRole,kind:string,filter:ThingFilter='all'){
   const [term,write]=useState(''),[index,turn]=useState(0);
   const list=useResource<T>(base+'lookup/'+role+'/'+kind+'?'+new URLSearchParams({term,page:String(index),filter}),30000,base+kind);
-  return {...list,term,search:(v:string)=>{write(v);turn(0);},turn};
+  return {...list,at:pageFrom(list.data?.page,index,list.updating),term,search:(v:string)=>{write(v);turn(0);},turn};
 }
 // The address of the page names the one that is open, so a link or the Back button can open it again.
 function useChoice(initial:string){
@@ -27,9 +27,9 @@ function useChoice(initial:string){
   useEffect(()=>{if(id)document.getElementById('looked-up')?.focus({preventScroll:matchMedia('(min-width:64rem)').matches});},[id]);
   return [id,choose] as const;
 }
-function Turn<T>({data,turn}:{data?:Found<T>;turn:(page:number)=>void}){
+function Turn<T>({data,at,turn}:{data?:Found<T>;at:number;turn:(page:number)=>void}){
   if(!data||data.matched<=size)return null;
-  return <nav aria-label="More of this list" className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={!data.page} onClick={()=>turn(data.page-1)}>Back</Button><Button variant="outline" disabled={(data.page+1)*size>=data.matched} onClick={()=>turn(data.page+1)}>More</Button>
+  return <nav aria-label="More of this list" className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={!at} onClick={()=>turn(at-1)}>Back</Button><Button variant="outline" disabled={(at+1)*size>=data.matched} onClick={()=>turn(at+1)}>More</Button>
     <span className="text-sm text-muted">{data.page*size+1} to {data.page*size+data.rows.length} of {data.matched}</span></nav>;
 }
 // The list is on the left and the one you picked is on the right. A phone shows one at a time.
@@ -57,7 +57,7 @@ export function People({base,role,initial,go}:Props){
   const card=useResource<PersonCard>(shown?base+'lookup/'+role+'/person?'+new URLSearchParams({id:shown}):null,30000),p=card.data;
   return <TwoSides title="People" open={!!id} close={()=>choose('')} list={<><SearchInput maxLength={100} aria-label="Find a person" placeholder={data?'Find one of '+data.total+(data.total===1?' person':' people'):'Find a person'} value={list.term} onValueChange={list.search}/><Feedback error={list.error}/>
       {data?.matched===0&&<p className="m-0 text-muted">Nobody has this name.</p>}
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{data?.rows.map(r=><Pick key={r.actor} shape={<Face name={r.name}/>} title={r.name} detail={r.teams.join(', ')||(r.manager?'Works with '+r.manager:undefined)} current={r.actor===shown} open={()=>choose(r.actor)}/>)}</ul><Turn data={data} turn={list.turn}/></>}>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{data?.rows.map(r=><Pick key={r.actor} shape={<Face name={r.name}/>} title={r.name} detail={r.teams.join(', ')||(r.manager?'Works with '+r.manager:undefined)} current={r.actor===shown} open={()=>choose(r.actor)}/>)}</ul><Turn data={data} at={list.at} turn={list.turn}/></>}>
     <Missing error={card.error} what="this person"/>{p&&<><header className="flex flex-wrap items-center gap-x-5 gap-y-3"><Face name={p.name} size="xl"/><div className="min-w-0"><h2 className="m-0 text-sheet font-bold wrap-anywhere">{p.name}</h2><p className="m-0 mt-1 text-muted">{p.teams.length?'Does work for others':'Asks for things'}</p></div>{role==='designer'&&<Button variant="outline" className="ml-auto" onClick={()=>go({role,view:'Access',query:p.name})}>What {firstName(p.name)} can do</Button>}</header>
       {(p.manager||p.teams.length>0)&&<div className={facts}>{p.manager&&<Pair shape={<Face name={p.manager}/>} label={p.manager_id?<To onClick={()=>choose(p.manager_id!)}>{p.manager}</To>:p.manager} value="Manager"/>}
         {p.teams.map(t=><Pair key={t} shape={<Shape noun="process"><Users/></Shape>} label={t} value="Team"/>)}</div>}
@@ -73,7 +73,7 @@ export function Places({base,role,initial,go,canAsk}:Props){
   const card=useResource<PlaceCard>(shown?base+'lookup/'+role+'/place?'+new URLSearchParams({id:shown}):null,30000),p=card.data,n=p?.jobs.length??0;
   return <TwoSides title="Places" open={!!id||edit==='add'||edit==='many'} close={()=>{choose('');setEdit(undefined);}} list={<>{role==='designer'&&<div className="flex flex-wrap gap-2"><Button color="primary" size="sm" onClick={()=>{choose('');setEdit('add');}}><Plus size={16}/>Add a place</Button><Button variant="outline" size="sm" onClick={()=>{choose('');setEdit('many');}}><Upload size={16}/>From a file</Button></div>}{!!data&&(data.total>8||list.term)&&<SearchInput maxLength={100} aria-label="Find a place" placeholder={'Find one of '+data.total+' places'} value={list.term} onValueChange={list.search}/>}<Feedback error={list.error}/>
       {data?.matched===0&&<p className="m-0 text-muted">{data.total?'No place has this name.':'There are no places yet. An administrator can add them.'}</p>}
-      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{data?.rows.map(r=><Pick key={r.id} shape={<Pic text={r.title} kind="place"/>} title={r.title} detail={r.reference} current={r.id===shown} open={()=>{setEdit(undefined);choose(r.id);}}>{r.jobs>0&&<Badge color="note" aria-label={r.jobs+(r.jobs===1?' job':' jobs')+' for you'}>{r.jobs}</Badge>}</Pick>)}</ul><Turn data={data} turn={list.turn}/></>}>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{data?.rows.map(r=><Pick key={r.id} shape={<Pic text={r.title} kind="place"/>} title={r.title} detail={r.reference} current={r.id===shown} open={()=>{setEdit(undefined);choose(r.id);}}>{r.jobs>0&&<Badge color="note" aria-label={r.jobs+(r.jobs===1?' job':' jobs')+' for you'}>{r.jobs}</Badge>}</Pick>)}</ul><Turn data={data} at={list.at} turn={list.turn}/></>}>
     {edit==='add'?<EditRecord base={base} kind="place" close={()=>setEdit(undefined)} done={x=>{setEdit(undefined);void list.reload();choose(x);}}/>:edit==='many'?<ManyRecords base={base} close={()=>setEdit(undefined)} done={()=>{setEdit(undefined);void list.reload();}}/>:<><Missing error={card.error} what="this place"/>{p&&<><header className="flex flex-wrap items-center gap-x-5 gap-y-3"><Shape noun="place" size="xl"><MapPin/></Shape><div className="min-w-0 flex-[1_1_12rem]"><h2 className="m-0 text-sheet font-bold wrap-anywhere">{p.title}</h2><p className="m-0 mt-1 text-muted">Number {p.reference}.{role==='provider'?n?' You have '+n+(n===1?' job':' jobs')+' here.':' You have no jobs here.':''}</p></div>
         {role==='designer'&&edit!=='change'&&<Button variant="outline" onClick={()=>setEdit('change')}>Change it</Button>}{canAsk&&role==='provider'&&<Button color="primary" onClick={()=>go({role:'initiator',view:'New Request',query:p.id})}>Report a problem here</Button>}</header>
       {edit==='change'&&<EditRecord key={p.id} base={base} id={p.id} kind="place" close={()=>setEdit(undefined)} done={()=>{setEdit(undefined);void list.reload();void card.reload();}}/>}
@@ -96,7 +96,7 @@ function ThingList({base,role,choose}:Props&{choose:(id:string)=>void}){
     <Feedback error={list.error}/>{data&&<Sheet label="Things">{data.rows.length?<Table stack="2xl" className={tableLook}><thead><tr><th scope="col">Thing</th><th scope="col">Who has it</th><th scope="col">Since</th><th scope="col">Note</th></tr></thead>
       <tbody>{data.rows.map(t=><tr key={t.id}><th scope="row"><span className="flex items-center gap-3.5 text-left"><Pic text={t.title} kind="asset" size="fit"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>choose(t.id)}>{t.title}</To><span className="block text-sm font-normal text-muted">{t.reference}</span></span></span></th>
         <td data-label="Who has it">{t.holder_id?<span className="inline-flex items-center gap-2.5"><Face name={t.holder} size="xs"/>{t.holder??'Somebody'}</span>:<span className="text-muted">On the shelf</span>}</td><td data-label="Since">{t.since?theDay(t.since):''}</td><td>{note(t)}</td></tr>)}</tbody></Table>:
-      <p className="m-0 text-muted">{data.total?'Nothing matches.':'There are no things yet.'}</p>}<Turn data={data} turn={list.turn}/></Sheet>}</div>;
+      <p className="m-0 text-muted">{data.total?'Nothing matches.':'There are no things yet.'}</p>}<Turn data={data} at={list.at} turn={list.turn}/></Sheet>}</div>;
 }
 type Event={id:string;at:string;Icon:LucideIcon;title:string;detail?:string};
 function story(t:ThingCard):Event[]{

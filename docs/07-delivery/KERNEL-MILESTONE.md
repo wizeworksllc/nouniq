@@ -559,3 +559,5 @@ Every page now follows the 58 approved [boards](../03-experience/designs). [ADR-
 **Limits and next work.** nouniq.com still runs r084-01. The contact form has no mail in production. The list before the public pages go live is open in the [release guide](../../deploy/README.md).
 
 **What GitHub found.** The first run on Linux stopped at a phone page that was too wide. The app asked for the Inter font and did not send it, so only computers with Inter saw the approved design. The app now serves Inter from `src/fonts`, with its license. The button that was too long now says "Give it back".
+
+The full command then passed on GitHub. A later run stopped at the pages of a list: two fast clicks on "Older" moved one page, because the second click counted from the old page. Seven lists had this fault. They now count from the page that the person asked for, and the check slows down page 2 so that it finds the fault each time.

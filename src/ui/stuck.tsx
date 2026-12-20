@@ -3,7 +3,7 @@ import {ArrowLeftRight} from 'lucide-react';
 import {useState} from 'react';
 import type {OpenRow,StuckRow} from '../stuck.ts';
 import type {TeamLoad} from '../team-load.ts';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 import {DecisionCard,type Choice} from './decide.tsx';
 import type {Frame} from './frame.tsx';
 import {changed,gaveWords,give,GiveMenu,LoadBar,loadWords,suggest,useLoad} from './give.tsx';
@@ -55,7 +55,7 @@ export function Stuck({base,w,go}:{base:string;w:Frame['w'];go:Frame['go']}){
   const [page,setPage]=useState(0),[all,setAll]=useState(false),[notice,notify]=useState(''),a=useAction();
   const list=useResource<List>(base+'stuck',10000),mine=useResource<Page>(base+'operations-page?'+new URLSearchParams({...none,approvalPage:String(page)}),10000,base),load=useLoad(base),move=useMove(base,load);
   const reload=async()=>{await Promise.all([list.reload(),mine.reload(),load.reload()]);},d=list.data,rows=d?.rows??[],yours=rows.filter(r=>r.reason==='decide').length,others=rows.filter(r=>r.reason!=='decide');
-  const choices=mine.data?.queues.approvals,names=new Map(rows.map(r=>[r.run,r])),look=(run:string)=>go({role:'manager',view:'',query:run});
+  const choices=mine.data?.queues.approvals,at=pageFrom(choices?.page,page,mine.updating),names=new Map(rows.map(r=>[r.run,r])),look=(run:string)=>go({role:'manager',view:'',query:run});
   const title=!d?'What is stuck':!d.total?'Nothing is stuck.':yours===d.total?numberWords(yours)+(yours===1?' request needs':' requests need')+' your yes.':
     numberWords(d.total)+(d.total===1?' request is':' requests are')+' stuck.'+(yours?' '+numberWords(yours)+(yours===1?' needs':' need')+' your yes.':'');
   const moving=d?Math.max(0,d.open-d.total):0,now=new Date().toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -70,7 +70,7 @@ export function Stuck({base,w,go}:{base:string;w:Frame['w'];go:Frame['go']}){
   return <div className="flex flex-col gap-[calc(var(--spacing-stack)*1.35)]"><Heading title={title} lead={d&&(moving?moving+(d.total?' other':'')+(moving===1?' open request is moving. ':' open requests are moving. '):'')+now+'.'}/>
     <Feedback error={list.error||mine.error} message={notice}/>{a.notice}
     {!!choices?.rows.length&&<section aria-label="You decide" className="m-0 flex flex-col gap-4"><div className="grid items-start gap-4 xl:grid-cols-2">{choices.rows.map(r=><DecisionCard key={r.run} base={base} run={{...r,requester:names.get(r.run)?.requester,requester_id:names.get(r.run)?.requester_id}} reload={reload} notify={notify} open={()=>look(r.run)}/>)}</div>
-      {choices.total>10&&<nav aria-label="More decisions" className="flex items-center gap-2"><Button variant="outline" disabled={!choices.page} onClick={()=>setPage(choices.page-1)}>Back</Button><Button variant="outline" disabled={(choices.page+1)*10>=choices.total} onClick={()=>setPage(choices.page+1)}>More</Button></nav>}</section>}
+      {choices.total>10&&<nav aria-label="More decisions" className="flex items-center gap-2"><Button variant="outline" disabled={!at} onClick={()=>setPage(at-1)}>Back</Button><Button variant="outline" disabled={(at+1)*10>=choices.total} onClick={()=>setPage(at+1)}>More</Button></nav>}</section>}
     {!!d?.stops&&<Withdrawals base={base} reload={reload} tell={notify}/>}
     {others.length>0&&<Sheet title="Stuck with someone else" id="stuck-others"><Table stack="2xl" className={tableLook}><thead><tr><th scope="col">What</th><th scope="col">Why it stopped</th><th scope="col">For</th><th scope="col">Who has it</th><th scope="col" className="text-right!">Do something</th></tr></thead>
       <tbody>{(all?others:others.slice(0,8)).map(r=><tr key={r.run}><th scope="row"><span className="flex items-center gap-3.5 text-left"><Pic text={r.title} kind={r.request_type} size="fit"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>look(r.run)}>{r.title}</To>{r.requester&&<span className="block text-sm font-normal text-muted">{r.requester}</span>}</span></span></th>

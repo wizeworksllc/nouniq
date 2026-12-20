@@ -2,7 +2,7 @@ import {Button,NativeSelect,SearchInput} from '@wizeworks/silicaui-react';
 import {Hand} from 'lucide-react';
 import {useEffect,useState} from 'react';
 import {priorityNames} from '../priority.ts';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {dueWords,Heading,isLate,Pic,RowItem,Rows,Sheet,span,Strip,Tag,when} from './parts.tsx';
 import {writeRoute} from './workspace-route.ts';
@@ -20,7 +20,7 @@ function freeWords(minutes:number){
 export function TeamQueue({base,target:linked,go}:{base:string;target:string;go:Go}){
   const [term,setTerm]=useState(''),[urgent,setUrgent]=useState(false),[team,setTeam]=useState(''),[index,setIndex]=useState(0),[target,setTarget]=useState(linked);
   const params=new URLSearchParams({target,page:String(index),term,urgent:String(urgent),team}),a=useAction();
-  const {data,error,reload}=useResource<Queue>(base+'team-page?'+params,true,base);
+  const {data,error,reload,updating}=useResource<Queue>(base+'team-page?'+params,true,base),at=pageFrom(data?.page,index,updating);
   useEffect(()=>{if(linked&&data)document.getElementById('team-queue')?.focus();},[linked,!!data]);
   const take=(t:Job)=>void a.act(async()=>{
     try{await api(base+'team-queue/claim',{run:t.run,node:t.node,revision:t.assignment_revision});}
@@ -35,8 +35,8 @@ export function TeamQueue({base,target:linked,go}:{base:string;target:string;go:
     {(t.priority>=2||isLate(t.due_at))&&<Tag tone={t.priority>2||isLate(t.due_at)?'error':'warning'}>{t.priority>=2?priorityNames[t.priority]:'Late'}</Tag>}
     {t.minutes!==null&&<span className="text-base-content md:min-w-28">{span(t.minutes)}</span>}<span className="max-md:mr-auto md:min-w-28">{when(t.queued_at,true)}</span>
     <Button variant="outline" disabled={a.busy||t.room===0} aria-label={'Take '+t.definition+', number '+t.run.slice(0,8)} onClick={()=>take(t)}>Take it</Button></RowItem>)}</Rows>;
-  const pages=data&&data.matched>10&&<nav className="flex flex-wrap items-center gap-2 pt-2" aria-label="More jobs"><Button variant="outline" disabled={!data.page} onClick={()=>{setIndex(data.page-1);document.getElementById('team-queue')?.focus();}}>Back</Button>
-    <Button variant="outline" disabled={(data.page+1)*10>=data.matched} onClick={()=>{setIndex(data.page+1);document.getElementById('team-queue')?.focus();}}>More</Button><span className="text-sm text-muted">{data.page*10+1} to {data.page*10+data.rows.length} of {data.matched}</span></nav>;
+  const pages=data&&data.matched>10&&<nav className="flex flex-wrap items-center gap-2 pt-2" aria-label="More jobs"><Button variant="outline" disabled={!at} onClick={()=>{setIndex(at-1);document.getElementById('team-queue')?.focus();}}>Back</Button>
+    <Button variant="outline" disabled={(at+1)*10>=data.matched} onClick={()=>{setIndex(at+1);document.getElementById('team-queue')?.focus();}}>More</Button><span className="text-sm text-muted">{data.page*10+1} to {data.page*10+data.rows.length} of {data.matched}</span></nav>;
   return <div className="flex flex-col gap-stack"><Heading id="team-queue" title={title} lead={lead}>
       {data&&data.teams.length>1&&!target&&<NativeSelect aria-label="Team" value={team} onChange={e=>{setTeam(e.target.value);setIndex(0);}}><option value="">All your teams</option>{data.teams.map(n=><option key={n}>{n}</option>)}</NativeSelect>}
       {data?.teams.length===1&&<Tag>{data.teams[0]}</Tag>}</Heading>

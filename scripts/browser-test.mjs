@@ -459,7 +459,11 @@ async function verifyManagerPages(admin,requester,provider,manager,workspace,bas
   await requester.goto(pageUrl(origin,workspace.tenant,'initiator','My requests'));
   const submitted=requester.getByRole('navigation',{name:'More requests'}),mine=requester.getByRole('list',{name:'Open requests'});
   await submitted.getByText('Page 1 of 3',{exact:true}).waitFor();
+  // Two fast clicks while page 2 is still on its way must end on page 3.
+  const slow=url=>url.pathname.endsWith('/request-page')&&url.searchParams.get('page')==='1';
+  await requester.route(slow,async route=>{await new Promise(r=>setTimeout(r,700));await route.continue().catch(()=>{});});
   await button(submitted,'Older').click();await button(submitted,'Older').click();await submitted.getByText('Page 3 of 3',{exact:true}).waitFor();
+  await requester.unroute(slow);
   await waitForCount(mine.getByRole('listitem'),3);
   await accessibility(requester,'Paged request history');
   await row(mine,'Dispatch item 1').last().click();
