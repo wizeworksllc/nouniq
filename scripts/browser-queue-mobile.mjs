@@ -49,6 +49,8 @@ async function scan(name,focus){
       for(const transition of transitions)transition.finish();
       await new Promise(requestAnimationFrame);
     },theme);
+    // The app brings its own font, so a page has the same width on each computer.
+    assert.ok(await page.evaluate(()=>[...document.fonts].some(f=>f.family==='Inter'&&f.status==='loaded')),name+' has no Inter font');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' page overflow');
     const results=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
     assert.deepEqual(results.violations.map(v=>[v.id,v.nodes.map(n=>[n.target,n.failureSummary])]),[],name+' '+theme);

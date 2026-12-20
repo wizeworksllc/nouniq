@@ -557,3 +557,5 @@ Every page now follows the 58 approved [boards](../03-experience/designs). [ADR-
 **Verification.** The complete `npm run test:acceptance` command passed on the merged code with Chrome. All 200 tests passed. The Azure plan for the release identity adds 6 resources, changes 0 and removes 0. The cluster accepts the runtime file in a server dry run. The release workflow has not run yet.
 
 **Limits and next work.** nouniq.com still runs r084-01. The contact form has no mail in production. The list before the public pages go live is open in the [release guide](../../deploy/README.md).
+
+**What GitHub found.** The first run on Linux stopped at a phone page that was too wide. The app asked for the Inter font and did not send it, so only computers with Inter saw the approved design. The app now serves Inter from `src/fonts`, with its license. The button that was too long now says "Give it back".
