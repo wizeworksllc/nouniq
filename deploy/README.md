@@ -102,8 +102,6 @@ The privacy, terms, cookie, safety and data agreement pages make promises.
 A merge to `main` is a release. Finish this list before the merge that shows
 them on nouniq.com:
 
-- The owner confirms the four business choices in
-  [ADR-027](../docs/00-governance/ADR-027-LEGAL-PAGES.md).
 - A person reads legal@wize.works. The legal pages show it.
 - Register a copyright agent at the United States Copyright Office and put the
   name, address, phone and email on `/terms#copyright`. Without it, the law

@@ -43,6 +43,6 @@ A change to a Decided item requires a dated decision record, rationale, affected
 
 **D-017 Decided 2026-12-19.** The app follows the 58 approved [boards](../03-experience/designs), with plain words, SilicaUI controls and every earlier tool. See [ADR-026](ADR-026-REDESIGN.md).
 
-**D-018 Proposed 2026-12-19.** The limit of what we pay, the court, the United States as the only market, and who pays for a claim. See [ADR-027](ADR-027-LEGAL-PAGES.md).
+**D-018 Decided 2026-12-20.** The limit of what we pay, the court, the United States as the only market, and who pays for a claim. See [ADR-027](ADR-027-LEGAL-PAGES.md).
 
 **D-019 Decided 2026-12-19.** A merge to `main` releases NounIQ through GitHub. See [ADR-028](ADR-028-AUTOMATED-RELEASE.md).
