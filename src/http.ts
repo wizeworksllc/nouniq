@@ -4,6 +4,7 @@ import {contact} from './contact.ts';
 import {pageTitle,sitePages} from './company.ts';
 import {serveSupport,type supportAuth} from './support-auth.ts';
 import {portalAddress,zoneLabel,zoneSlug} from './portal-address.ts';
+import {currentSetup} from './address-config.ts';
 import {inboundRequest} from './inbound.ts';
 import { InvalidAnswers } from './intake.ts';
 import { createServer, type ServerResponse } from 'node:http';
@@ -71,7 +72,9 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
 export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='') {
   const handleAuth = toNodeHandler(auth);
   // The settings page shows each support address before it is saved, so it must know the zone.
-  const workspacePage=zone?Buffer.from(workspace.toString().replace('<head>','<head><meta name="support-zone" content="'+zone+'">')):workspace;
+  // It also says if a company can connect its own address yet (ADR-031).
+  const workspacePage=Buffer.from(workspace.toString().replace('<head>','<head>'+(zone?'<meta name="support-zone" content="'+zone+'">':'')+
+    '<meta name="own-address" content="'+(currentSetup().on?'on':'off')+'">'));
   // A page asks for this at the end of each visit, so one answer serves everybody for ten seconds.
   let health={at:0,works:true};
   const status=async()=>{

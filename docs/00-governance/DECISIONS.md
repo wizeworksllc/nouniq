@@ -50,3 +50,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-020 Decided 2026-12-20.** The website shows real screens, says what is missing, and follows a list of words that we do not use. See [ADR-029](ADR-029-WEBSITE.md).
 
 **D-021 Decided 2026-12-20.** Each support page has its own host, `<name>.nouniq.support`. The old path sends people there. See [ADR-030](ADR-030-SUPPORT-ZONE.md).
+
+**D-022 Decided 2026-12-20.** A company connects its own address with one CNAME at any DNS provider. Cloudflare for SaaS makes the certificate. A company on Cloudflare can let NounIQ add the record with a key that NounIQ uses once. See [ADR-031](ADR-031-OWN-ADDRESS.md).

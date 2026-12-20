@@ -129,11 +129,18 @@ try{
   // Nobody outside sees the page before a person turns it on.
   await save('Save it');
   assert.equal((await request(other,'/api/support/'+slug+'/site').catch(()=>({status:404}))).status,404);
-  await button(admin,'Use a test address on this computer').click();
   await save('Save it and turn it on');
   await admin.getByText('It is on the page now.').waitFor();
-  await button(admin,'Check it now').click();
-  await admin.getByText('This address is yours. We checked it.').waitFor();
+  // The own address: on this computer the fake edge makes the lock at once, and the worker connects it.
+  const own=admin.getByRole('region',exact('Your own address'));
+  await own.getByRole('button',exact('Use a test address')).click();
+  assert.equal(await own.getByRole('textbox',exact('Address')).inputValue(),slug+'.localhost');
+  await own.getByRole('button',exact('Use it')).click();
+  await admin.getByText('Now add the record.').waitFor();
+  await own.getByRole('list',exact('What happens next')).waitFor();
+  await scan(admin,'own-address-steps');
+  await own.getByText('Customers open the page at').waitFor({timeout:60000});
+  await scan(admin,'own-address-live');
   const domain='http://'+slug+'.localhost:4321';
   const custom=await fresh();await custom.goto(domain);
   await custom.getByRole('heading',{level:1,name:'Northwind Help Center',exact:true}).waitFor();
@@ -373,7 +380,7 @@ try{
   console.log('Linked customer follow-up and preserved closure passed.');
   const second=(await request(admin,'/api/workspaces',{title:'Second organization',key:randomUUID()})).data;
   const secondBase='/api/tenants/'+second.tenant+'/support-portal';
-  assert.equal((await request(admin,secondBase,{...config,domain:'',revision:0,slug:slug+'-two'})).status,200);
+  assert.equal((await request(admin,secondBase,{...config,revision:0,slug:slug+'-two'})).status,200);
   await p.goto(origin+path+'-two');
   await link(p,'Follow my question').click();await p.getByRole('textbox',exact('Email')).waitFor();
   assert.equal((await request(p,api.slice(0,-1)+'-two/tickets',{})).status,401);
