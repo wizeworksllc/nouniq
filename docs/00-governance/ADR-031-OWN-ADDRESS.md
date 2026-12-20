@@ -26,7 +26,7 @@ Option 1, with a guide for every company and "Do it for me" for companies on Clo
 - **The guide.** The admin types the name. NounIQ reads the name servers and shows the DNS provider, a help link for it, the record with copy buttons and an email with the steps. A list shows each step. The page checks again on its own while a step is open.
 - **Cloudflare "Do it for me".** NounIQ opens a Cloudflare page that makes a key with DNS: Edit and Zone: Read. The admin pastes the key once. NounIQ adds the CNAME as DNS only and then forgets the key. NounIQ does not store, log or audit the key.
 - **The route.** wize-infrastructure sends every name that does not contain `nouniq.support` to Caddy port 8443. That port serves only NounIQ. Its certificate is fixed, because Cloudflare does not check the origin certificate in the SSL mode Full.
-- **Closed until ready.** A release without `NOUNIQ_CLOUDFLARE_TOKEN` and `NOUNIQ_CLOUDFLARE_ZONE` hides the guide. An admin can still see and stop an address that works.
+- **Closed until ready.** A release without `NOUNIQ_CLOUDFLARE_TOKEN` and `NOUNIQ_CLOUDFLARE_ZONE` hides the guide. The release reads them from the Key Vault secrets `nouniq-cloudflare-token` and `nouniq-cloudflare-zone` and writes the cluster secret `nouniq-edge`. An admin can still see and stop an address that works.
 
 ## Consequences
 
