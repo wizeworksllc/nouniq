@@ -20,7 +20,7 @@ export async function contact(req:IncomingMessage,reply:(code:number,data:unknow
   const name=value('name',100),organization=value('organization',120),email=value('email',254),
     topic=value('topic',32),message=value('message',2000);
   if(!/^[-a-z0-9._+%]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email))throw new InputError('Look at your email address again.');
-  if(!['Pricing','Product tour','General inquiry'].includes(topic))throw new InputError('Select a contact topic.');
+  if(!['Pricing','Product tour','Privacy','Security','General inquiry'].includes(topic))throw new InputError('Select a contact topic.');
   const reference=randomUUID();
   try{
     await smtp.sendMail({from,to:process.env.NOUNIQ_CONTACT_TO||'inquiries@nouniq.test',messageId:'<'+reference+'@nouniq.test>',

@@ -2,7 +2,7 @@ import {Alert,Button,Fieldset,FieldsetLegend,Input,NativeSelect,Radio,SearchInpu
 import {ArrowRight,Box,Building2,Check,CircleCheck,Headphones,History,Hourglass,Inbox,Laptop,Layers,Monitor,PackageCheck,Route,UserRound,Users,Wrench,type LucideIcon} from 'lucide-react';
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {Face,field,LinkButton,Pair,Shape} from './parts.tsx';
-import {pages,Pretend,StartBand,Token} from './site.tsx';
+import {Pretend,StartBand,Token} from './site.tsx';
 
 function Title({children,lead,width='max-w-[15ch]'}:{children:ReactNode;lead?:string;width?:string}){
   return <><h1 className={'m-0 text-display font-bold text-balance '+width}>{children}</h1>{lead&&<p className="mt-5 mb-0 max-w-[46ch] text-lead text-muted">{lead}</p>}</>;
@@ -84,15 +84,15 @@ function Guides(){
         <div className={'flex flex-wrap items-center gap-x-4 gap-y-2.5 '+(now?'mt-9 border-t border-base-300 pt-5.5':'')}><span className="text-muted">Still not clear?</span><LinkButton href="/contact" variant="outline">Talk to us</LinkButton></div></article></div></section>;
 }
 
-// The server knows these three names. People read the words beside them.
-const topics=[['Pricing','The price'],['Product tour','Seeing it live'],['General inquiry','Something else']] as const;
+// The server knows these names. People read the words beside them.
+const topics=[['Pricing','The price'],['Product tour','Seeing it live'],['Privacy','My privacy'],['Security','A security problem'],['General inquiry','Something else']] as const;
 function asked(query:URLSearchParams){
   const team=query.get('team')?.toLowerCase(),volume=query.get('volume')?.toLowerCase();
   if(query.get('topic')!=='pricing'||!team||!volume)return '';
   return 'We are '+team+' people who help others. '+(/not sure|unsure/.test(volume)?'We are not sure how many requests we get.':'We get '+volume+' requests a month.')+' What is the price?';
 }
 function Contact(){
-  const query=new URLSearchParams(location.search),about=query.get('topic')==='pricing'?0:query.get('topic')==='tour'?1:2;
+  const query=new URLSearchParams(location.search),about=query.get('topic')==='pricing'?0:query.get('topic')==='tour'?1:query.get('topic')==='privacy'?2:query.get('topic')==='security'?3:4;
   const [reference,done]=useState(''),[error,warn]=useState(''),[busy,lock]=useState(false);
   async function send(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(busy)return;
@@ -110,11 +110,10 @@ function Contact(){
       <form onSubmit={send} className={'m-0 '+card}><Fieldset className="m-0 min-w-0 border-0 p-0"><FieldsetLegend className="mb-2 font-semibold">It is about</FieldsetLegend><div className="flex flex-wrap gap-2">{topics.map(([value,words],i)=><label key={value} className="inline-flex min-h-12 cursor-pointer items-center gap-2.5 rounded-field bg-base-200 px-4 font-semibold"><Radio name="topic" color="primary" value={value} defaultChecked={i===about}/>{words}</label>)}</div></Fieldset>
         <div className="grid gap-4.5 sm:grid-cols-2"><label className={field}>Your name<Input name="name" required maxLength={100} autoComplete="name"/></label><label className={field}>Company<Input name="organization" required maxLength={120} autoComplete="organization"/></label></div>
         <label className={field}>Work email<Input type="email" name="email" required maxLength={254} autoComplete="email"/></label><label className={field}>Your message<Textarea className="w-full" rows={4} required name="message" maxLength={2000} defaultValue={asked(query)}/></label>
-        {error&&<Alert color="alarm" role="alert" className="m-0">{error}</Alert>}<Button type="submit" size="lg" color="primary" className="self-start" disabled={busy}>{busy?'We send it…':'Send it'}</Button></form>}</section>;
+        {error&&<Alert color="alarm" role="alert" className="m-0">{error}</Alert>}<Button type="submit" size="lg" color="primary" className="self-start" disabled={busy}>{busy?'We send it…':'Send it'}</Button><p className="m-0 text-sm text-muted">We use this only to answer you. <a href="/privacy">How we keep your data</a></p></form>}</section>;
 }
 const views:Record<string,()=>ReactNode>={'/product':Product,'/solutions':Teams,'/pricing':Price,'/docs':Guides,'/contact':Contact};
 export function Marketing({path}:{path:string}){
   const View=views[path];
-  useEffect(()=>{document.title=(pages.find(p=>p[0]===path)?.[1]??'NounIQ')+' | NounIQ';},[path]);
   return <main><View/></main>;
 }

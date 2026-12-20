@@ -1,6 +1,9 @@
 import {createRoot} from 'react-dom/client';
+import {sitePages} from '../company.ts';
 import {Marketing} from './marketing.tsx';
-import {Home,SiteFoot,SiteTop} from './site.tsx';
+import {SiteFoot} from './foot.tsx';
+import {Missing,rulePages} from './rules.tsx';
+import {Home,SiteTop} from './site.tsx';
 import {Finder,Portal} from './support-view.tsx';
 
 const path=location.pathname.replace(/(.)\/$/,'$1');
@@ -8,5 +11,6 @@ const path=location.pathname.replace(/(.)\/$/,'$1');
 const slug=document.querySelector<HTMLMetaElement>('meta[name="portal"]')?.content||(path.startsWith('/support/')?path.split('/')[2]:'');
 // The old front page had questions at the end. They are guides now.
 if(!slug&&path==='/'&&location.hash==='#questions')location.replace('/docs');
+const Rule=Object.hasOwn(rulePages,path)?rulePages[path]:undefined;
 createRoot(document.getElementById('app')!).render(slug?<Portal slug={slug}/>:
-  <div className="flex min-h-dvh flex-col [&>main]:flex-1"><SiteTop path={path}/>{path==='/'?<Home/>:path==='/support'?<Finder/>:<Marketing path={path}/>}<SiteFoot/></div>);
+  <div className="flex min-h-dvh flex-col [&>main]:flex-1"><SiteTop path={path}/>{path==='/'?<Home/>:path==='/support'?<Finder/>:Rule?<Rule/>:Object.hasOwn(sitePages,path)?<Marketing path={path}/>:<Missing/>}<SiteFoot/></div>);

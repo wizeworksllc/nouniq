@@ -36,7 +36,7 @@ export function PortalTop({slug,site,children,onBrand}:{slug:string;site?:Site;c
 const platform=()=>document.querySelector<HTMLMetaElement>('meta[name="platform"]')?.content??'';
 export function PortalFoot({site}:{site?:Site}){
   return <footer className="flex flex-wrap items-center gap-x-6 gap-y-1 px-page pb-8 text-sm text-muted">{site?.footer&&<span className="basis-full text-base">{site.footer}</span>}<span>Support page by NounIQ</span>
-    {[['/support','Find another support page'],['/login','Do you work here? Sign in']].map(([href,name])=><a key={href} href={platform()+href} className="inline-flex min-h-11 items-center text-muted">{name}</a>)}</footer>;
+    {[['/support','Find another support page'],['/login','Do you work here? Sign in'],['/privacy','Privacy']].map(([href,name])=><a key={href} href={platform()+href} className="inline-flex min-h-11 items-center text-muted">{name}</a>)}</footer>;
 }
 export function News({error,notice}:{error:string;notice:string}){
   return <>{error&&<Alert color="alarm" role="alert" className="m-0">{error}</Alert>}<div role="status">{notice&&<Alert color="calm" role="none" className="m-0"><CircleCheck aria-hidden="true"/>{notice}</Alert>}</div></>;

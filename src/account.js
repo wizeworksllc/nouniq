@@ -49,6 +49,7 @@ document.querySelector('#switch').addEventListener('click', event => {
   document.querySelector('#name-field').hidden = !creating;
   form.elements.name.required = creating;
   document.querySelector('#signup-tip').hidden = !creating;
+  document.querySelector('#agree').hidden = !creating;
   form.elements.password.minLength = creating ? 12 : 1;
   form.elements.password.autocomplete = creating ? 'new-password' : 'current-password';
   document.title = (creating ? 'Make an account' : 'Sign in') + ' | NounIQ';

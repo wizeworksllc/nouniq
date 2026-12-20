@@ -14,10 +14,6 @@ export function SiteTop({path}:{path:string}){
         {pages.map(([href,name])=><DropdownMenuItem key={href} render={<a href={href} aria-current={href===path?'page':undefined}/>} className="text-base-content no-underline">{name}</DropdownMenuItem>)}<DropdownMenuSeparator/>
         {[['/login','Sign in'],['/signup','Create a workspace']].map(([href,name])=><DropdownMenuItem key={href} render={<a href={href}/>} className="text-base-content no-underline">{name}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu></NavbarEnd></Navbar>;
 }
-export function SiteFoot(){
-  return <footer className="flex flex-wrap items-center gap-x-8 gap-y-4 bg-night px-page py-9 text-night-content"><img className="h-8.5" src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"/><span className="flex-[1_1_12rem] opacity-85">People, places, things and the work between them.</span>
-    {[['/login','Sign in'],['/support','Get support']].map(([href,name])=><a key={href} href={href} className="inline-flex min-h-11 items-center text-night-content no-underline hover:underline">{name}</a>)}</footer>;
-}
 export function StartBand(){
   return <section className="flex flex-wrap items-center justify-between gap-6 bg-primary px-page py-16 text-white"><h2 className="m-0 text-shout">Start with one real request.</h2><LinkButton href="/signup" color="paper" size="lg">Create a workspace</LinkButton></section>;
 }

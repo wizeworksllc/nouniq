@@ -79,6 +79,22 @@ against the restored database in isolation, then switch connections and
 restart both Deployments under a reviewed recovery plan. The automated
 Docker recovery rehearsals do not exercise Azure point-in-time restore.
 
+## Before the public pages go live
+
+The privacy, terms, cookie, safety and data agreement pages make promises.
+Finish this list before a release shows them on nouniq.com:
+
+- A lawyer reads `src/ui/rules.tsx`. The text is a plain-word draft.
+- A person reads the mail. nouniq.com has no mailbox and production has no
+  SMTP, so the contact form answers 503. Each rule page sends people to that
+  form, and `/.well-known/security.txt` names it. Set `NOUNIQ_SMTP` and
+  `NOUNIQ_CONTACT_TO`, send one test message, then release.
+- Somebody can delete an account and make a copy of its data in 30 days. The
+  app has no button for this. It is work by hand.
+- Compare `src/ui/rules.tsx` with the servers: companies that get data, the
+  region, the backup days, the cookies. Set `rulesDate` in `src/company.ts`
+  to the day of the release.
+
 ## Current boundaries
 
 - Interactive accounts use Better Auth email and password. No Entra setup.
