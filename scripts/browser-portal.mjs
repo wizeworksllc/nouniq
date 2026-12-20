@@ -129,7 +129,8 @@ try{
   // Nobody outside sees the page before a person turns it on.
   await save('Save it');
   assert.equal((await request(other,'/api/support/'+slug+'/site').catch(()=>({status:404}))).status,404);
-  await save('Save it and turn it on');
+  // Nothing is changed now, so the page goes on from the note at the top.
+  await button(admin,'Turn it on').click();
   await admin.getByText('It is on the page now.').waitFor();
   // The own address: on this computer the fake edge makes the lock at once, and the worker connects it.
   const own=admin.getByRole('region',exact('Your own address'));
