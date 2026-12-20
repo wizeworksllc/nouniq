@@ -28,7 +28,7 @@ import {timeReport} from './time-report.ts';
 import {teamLoad} from './team-load.ts';
 import {accessPage,adminNames,auditRows,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
-import {requestStages} from './request-progress.ts';
+import {requestStages,sourceStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
 import {saveType,saveNoun,readNoun,type NounInput} from './noun-records.ts';
 import type {ExecutionFilter} from './execution-filter.ts';
@@ -2121,8 +2121,8 @@ export class Kernel {
       if(!run)throw Error('Run unavailable');
       const {rows}=await cmd.db.query(`SELECT seq,event,occurred_at,
         CASE WHEN event IN ('source.event_linked','requester.update') THEN cause END AS message FROM kernel.events
-        WHERE tenant=$1 AND run=$2 AND event=ANY($3::text[]) AND seq>$4::bigint ORDER BY seq LIMIT 51`,[who.tenant,run,Object.keys(requestStages),after]);
-      const events=rows.slice(0,50).map(e=>({cursor:e.seq,event:e.event,occurredAt:e.occurred_at,summary:e.message||requestStages[e.event]}));
+        WHERE tenant=$1 AND run=$2 AND event=ANY($3::text[]) AND seq>$4::bigint ORDER BY seq LIMIT 51`,[who.tenant,run,Object.keys(sourceStages),after]);
+      const events=rows.slice(0,50).map(e=>({cursor:e.seq,event:e.event,occurredAt:e.occurred_at,summary:e.message||sourceStages[e.event]}));
       return {run,events,next:events.at(-1)?.cursor??after,more:rows.length>50};
     });
   }

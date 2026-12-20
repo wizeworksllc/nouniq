@@ -20,7 +20,7 @@ data.channel=channel;data.engine=browser.browserType().name();data.version=brows
 const page=await browser.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>data.errors.push(e.message));
 for(const width of [1440,390]){
  await page.setViewportSize({width,height:910});
- for(const path of ['/','/product','/solutions','/pricing','/docs','/contact','/support','/support/delivery-lab','/login']){
+ for(const path of ['/','/product','/solutions','/pricing','/docs','/contact','/support','/support/delivery-lab','/login','/signup','/about','/status','/security','/accessibility','/privacy','/cookies','/terms','/data-agreement','/subprocessors']){
  const res=await page.goto(origin+path);assert.equal(res.status(),200);
  if(path==='/support/delivery-lab')await page.getByRole('heading',{name:'How can we help?'}).waitFor();
  await page.locator('h1').first().waitFor();await page.evaluate(()=>document.fonts.ready);

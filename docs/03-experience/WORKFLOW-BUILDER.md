@@ -4,7 +4,9 @@
 
 A process owner should be able to describe a process using understandable blocks, drag them on a canvas, connect them, configure them with clear language, test realistic branches, and safely publish.
 
-## Layout (proposed)
+## Layout
+
+**Built, 2026-12-19.** The editor is one list of sentences, not a canvas. Each step opens in its place. "Find a step" replaces the map, and a step moves with the mouse or with its menu. [ADR-026](../00-governance/ADR-026-REDESIGN.md) records this choice. The canvas below was the earlier proposal.
 
 **Left:** categorized block library and reusable templates. **Center:** pan/zoom graph canvas with alignment guides and minimap. **Right:** selected step configuration in human language. **Top:** workflow title/version, validation, simulate, publish, history. **Bottom/side drawer:** run traces and diagnostics when invoked.
 

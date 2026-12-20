@@ -1,5 +1,7 @@
 # Documentation index
 
+[The new screens](07-delivery/OPERATIONS-086.md) tells where each thing is after the redesign, with migrations 085 and 086. See [ADR-026](00-governance/ADR-026-REDESIGN.md).
+
 [Operations through migration 084](07-delivery/OPERATIONS-084.md) covers requester and customer ratings, draft activity, first responses and follow-ups. See [ADR-024](00-governance/ADR-024-REQUEST-EXPERIENCE.md).
 
 [Operations through migration 081](07-delivery/OPERATIONS-081.md) covers service incidents, maintenance, guides and suggested intake. See [ADR-023](00-governance/ADR-023-SERVICE-UPDATES.md).

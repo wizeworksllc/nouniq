@@ -76,12 +76,12 @@ try{
   compose(clone,'up','-d','--no-build','api');
   await waitFor(async()=>{try{return (await fetch(origin(clonePort))).ok;}catch{return false;}});
   await page.goto(origin(clonePort)+'/workspace?'+new URLSearchParams({workspace:tenant,role:'provider',q:run}));
-  const detail=page.getByRole('region',{name:'Task details'});await detail.getByRole('heading',{name:definition}).waitFor();
+  const detail=page.getByRole('region',{name:'This job'});await detail.getByRole('heading',{name:definition}).waitFor();
   assert.equal((await api('/api/auth/get-session')).user.id,actor);
   assert.equal(backup(clone,'verify').verified,1);
   assert.equal((await api(base+'retention/backups',{page:0})).items[0].id,copy.id);
   console.log('Verified the restored managed backup against the copied workspace inventory and checksum.');
-  await detail.getByRole('region',{name:'Shared messages'}).getByText(update.body,{exact:true}).waitFor();
+  await detail.getByRole('region',{name:'Messages and notes'}).getByText(update.body,{exact:true}).waitFor();
   assert.equal((await api(base+'updates/initiator/'+run,update)).rows.length,1);
   assert.deepEqual((await api(base+'records/initiator')).find(r=>r.id===equipment.id),equipment);
   assert.deepEqual(await api(base+'noun/initiator/'+record),custom);
@@ -90,7 +90,7 @@ try{
   const reread=compose(clone,'exec','-T','worker','node','--input-type=module','-e',
     "import {sendReceipt} from './src/send-receipt.ts';const r=await sendReceipt({id:process.argv[1],scenario:'normal'}); console.log(r.receipt??'missing');",receipt.id).trim();
   assert.equal(reread,receipt.receipt);
-  await detail.getByRole('button',{name:'Complete task',exact:true}).click();
+  await detail.getByRole('button',{name:'Mark it done',exact:true}).click();
   await waitFor(async()=>(await api(base+'history/'+run)).state==='completed');
   await page.goto(origin(sourcePort)+'/workspace');assert.equal((await api(base+'history/'+run)).state,'waiting');
   const seconds=ms=>(ms/1000).toFixed(1);

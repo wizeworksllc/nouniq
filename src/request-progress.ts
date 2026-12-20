@@ -18,3 +18,28 @@ export const requestStages: Record<string,string> = {
   'equipment.terms_withdraw':'You do not need more time','equipment.terms_approve':'You have more time','equipment.terms_decline':'There is no more time',
   'source.event_linked':'The same report came again','source.false_alarm_reported':'Maybe this is a false alarm. A manager looks','source.false_alarm_confirmed':'It was a false alarm'
 };
+// Connected systems read these summaries in a timeline. They are a contract, so the words stay as they were.
+export const sourceStages: Record<string,string> = {
+  'resolution.proposed':'Resolution sent for confirmation','resolution.confirmed':'Requester confirmed the resolution','resolution.needs_work':'Requester reported that more work is needed',
+  'source.false_alarm_reported':'Responder reported a possible false alarm','source.false_alarm_confirmed':'Manager confirmed a false alarm',
+  'source.event_linked':'Related event received','equipment.return_requested':'Equipment return requested','equipment.terms_schedule':'Return date set','equipment.terms_extend':'Extension requested',
+  'equipment.terms_withdraw':'Extension withdrawn','equipment.terms_approve':'Extension approved','equipment.terms_decline':'Extension declined',
+  'equipment.issued':'Equipment issued','equipment.returned':'Equipment returned',
+  'withdrawal.requested':'Withdrawal sent for review','withdrawal.declined':'Request continues after withdrawal review','run.cancelled':'Work closed after review',
+  'provisioning.queued':'Checking directory access','provisioning.confirmed':'Directory membership verified','provisioning.manual':'Provider verification required',
+  'timer.rescheduled':'Scheduled continuation time changed','timer.started':'Timer started','timer.resumed':'Timer completed','signal.waiting':'Waiting for confirmation','signal.received':'Confirmation received',
+  'children.started':'Related workflows started','children.completed':'Related workflows completed','children.declined':'Related work declined',
+  'children.blocked':'Related work needs attention','requester.update':'Workflow update',
+  'provider.message':'Provider shared an update','requester.message':'Requester sent a message',
+  'task.unrouted':'Waiting for a provider assignment','task.queued':'Waiting for a provider to claim the task','task.claimed':'Provider claimed the task','task.released':'Returned to the team queue',
+  'approval.unrouted':'A reporting manager needs to be assigned','approval.bypassed':'Approval was not required',
+  'condition.matched':'Request routed according to the service rule','condition.otherwise':'Request followed the default route',
+  'information.reminded':'Provider sent a reminder','information.withdrawn':'Provider withdrew a question',
+  'information.requested':'Provider asked for information', 'information.received':'Requester replied',
+  'task.escalated':'Workspace managers notified of an overdue task', 'run.started':'Request submitted', 'task.opened':'Assigned to a provider', 'task.reassigned':'Assigned to a different provider', 'task.completed':'Provider finished the task',
+  'provisioning.unavailable':'The provider could not grant access',
+  'approval.timed_out':'The approval deadline passed and the request was declined automatically',
+  'approval.delegated':'Approval delegated','approval.requested':'Sent for approval', 'approval.approved':'Approved', 'approval.rejected':'Declined',
+  'delivery.queued':'Delivery requested', 'delivery.blocked':'Delivery needs attention',
+  'delivery.confirmed':'Receipt confirmed', 'run.completed':'Workflow completed'
+};

@@ -1,5 +1,7 @@
 # Production asset checklist
 
+The owner supplied `images/NounIQ-Logo-Pack` on 2026-12-19 and asked to use it. It has the color, ivory, white and slate logos, the icons and a web manifest. Its own README says that it is a redraw and not the first vector file.
+
 ## Source validation
 
 - [ ] Obtain or approve an editable vector master recreating the exact four unique silhouettes of the original #8 mark.
