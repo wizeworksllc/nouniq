@@ -582,4 +582,6 @@ The next run on GitHub found a second fault of this kind. In the workflow builde
 
 **Verification.** The test image passed the type check and the build. All 204 tests passed. The new [test](../../test/portal-address.test.ts) checks the order of addresses, the redirect, the page on its own host, and the refusal of other hosts, deeper names and kept names.
 
-**Limits and next work.** Production does not set `NOUNIQ_SUPPORT_DOMAIN` yet. The owner must buy `nouniq.support` and add it to Cloudflare first. Then the wildcard DNS and the Caddy block in wize-infrastructure go live. The browser walkthrough did not run with the zone on. The Caddy certificate is from Caddy's own CA, so the zone uses the Cloudflare SSL mode Full and not Full (strict).
+**Production.** The owner bought `nouniq.support` and added it to Cloudflare. wize-infrastructure pull request 28 added the apex and wildcard records and the Caddy block. Before NounIQ set the zone, `https://nouniq.support/` answered 308 to `nouniq.com/support`, and a page host passed the Cloudflare TLS handshake and reached NounIQ (403, because the zone was off). Production now sets `NOUNIQ_SUPPORT_DOMAIN=nouniq.support` for the API and the worker.
+
+**Limits and next work.** The browser walkthrough did not run with the zone on. The Caddy certificate is from Caddy's own CA, so the zone uses the Cloudflare SSL mode Full and not Full (strict).
