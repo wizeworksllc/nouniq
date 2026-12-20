@@ -11,6 +11,8 @@ The workflow graph is the **center of configuration and execution**, not a diagr
 | Manager | Team outcomes | Bottlenecks, approvals | Capacity, trends, exceptions |
 | Administrator | Workflow / service | Workflows, services | Teams, policies, integrations, audit |
 
+The pages that exist now are in [the new screens](../07-delivery/OPERATIONS-086.md).
+
 ## Information hierarchy
 
 1. Current responsibility and next action.

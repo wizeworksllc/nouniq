@@ -1,59 +1,25 @@
-import {DisplaySwitch,ReportData} from './display.tsx';
-import { Button, Collapse, CollapseContent, CollapseTitle, NativeSelect } from '@wizeworks/silicaui-react';
-import { useState } from 'react';
-import type { Definition, Step } from '../definition.ts';
-import { compareSteps, orderedSteps } from '../version-comparison.ts';
-import { Feedback, useResource, type Person } from './common.tsx';
+import type {Step} from '../definition.ts';
+import type {compareSteps} from '../version-comparison.ts';
+import {Tag} from './parts.tsx';
+import {labelOf,type Names} from './steps.tsx';
 
-type Publication={version:number;graph:Definition};
-type Props={
-  base:string;title:string;published?:number|null;steps:Step[];people:Person[];
-  restore:(steps:Step[])=>void;
-};
-
-export function VersionHistory({base,title,published,steps,people,restore}:Props) {
-  const versions=useResource<Publication[]>(base+'versions?definition='+encodeURIComponent(title)+'&published='+(published??0));
-  const [from,setFrom]=useState<number>(),[to,setTo]=useState('draft');
-  const original=versions.data?.find(v=>v.version===from);
-  const target=versions.data?.find(v=>String(v.version)===to);
-  const changes=original && compareSteps(orderedSteps(original.graph),target?orderedSteps(target.graph):steps);
-  const targetLabel=target?'Version '+target.version:'Current draft';
-  return <Collapse ghost className="version-history"><CollapseTitle>Published versions</CollapseTitle><CollapseContent>
-    <Feedback error={versions.error}/>
-    {versions.data?.length===0 && <p>Publish the first version to start its history.</p>}
-    {versions.data?.map(v=><div className="row" key={v.version}>
-      <span>Version {v.version} · {v.graph.nodes.length} steps</span>
-      <div className="buttons"><Button color="primary" variant="outline" aria-pressed={from===v.version}
-        onClick={()=>{setFrom(v.version);setTo('draft');}}>Compare version {v.version}</Button>
-        <Button color="primary" variant="outline" onClick={()=>restore(orderedSteps(v.graph))}>Use version {v.version} in draft</Button></div>
-    </div>)}
-    {original && changes && <section className="data-panel version-comparison" aria-label="Version comparison">
-      <h2>Compare version {original.version}</h2>
-      <label>Compare with<NativeSelect value={to} onChange={e=>setTo(e.target.value)}>
-        <option value="draft">Current draft (including unsaved edits)</option>
-        {versions.data?.filter(v=>v.version!==original.version).map(v=><option key={v.version} value={v.version}>Version {v.version}</option>)}
-      </NativeSelect></label>
-      <StepDifferences changes={changes} people={people} before={'Version '+original.version} after={targetLabel}/>
-    </section>}
-  </CollapseContent></Collapse>;
+export type Change=ReturnType<typeof compareSteps>[number];
+type Field=Change['fields'][number];
+const labels:Record<string,string>={'Step type':'Step','Group object ID':'Microsoft group','Fallback provider':'Who does it by hand','Wait in minutes':'Wait, in minutes','Child workflow versions':'Workflows','Requester update':'Message','Intake question':'Question','Matches':'Answer','Match destination':'Goes to',
+  'Match policy':'How many rules must match','Owner team':'Who looks after it','Service description':'Short line','Search phrases':'Other words','Assignment method':'How we pick the person','Required skills':'Skills','Approval bypass condition':'Answer that skips it','Assigned to':'Who',
+  'Instructions':'What to do','Time allowed':'Time','Work calendar':'The clock runs','Default hours':'Working hours','Holidays':'Free days','Automatic decline at deadline':'Text when nobody answers in time','Pause deadline':'The clock stops','Outcome if declined':'Text after a no','Receiver behavior':'Receipt service','Successful outcome':'Text at the end','Step position':'Place in the list'};
+const values:Record<string,string>={team:'A team',triage:'A manager picks',requesterManager:'Their manager',approvalGroup:'A group',Weekdays:'Only in working hours','Around the clock':'All day and night','All comparisons':'All of them','Any comparison':'One of them','While waiting for requester':'When we wait for an answer'};
+export const labelOfField=(f:Field)=>f.key.startsWith('child/')?'An answer for “'+f.key.split('/')[1]+'”':labels[f.label]??f.label.replace('Comparison ','Rule ').replace('Group ','Group ');
+export function valueOfField(f:Field,value:string|undefined,names:Names,steps:Step[]=[]){
+  if(value===undefined)return 'Nothing';
+  if(f.key.startsWith('child/'))return value==='No answer'?value:labelOf(steps,value);
+  return values[value]??names.people.find(p=>p.actor===value)?.name??names.teams.find(t=>t.id===value)?.name??names.groups.find(g=>g.id===value)?.name??value;
 }
-
-export function StepDifferences({changes,people,before,after}:{
-  changes:ReturnType<typeof compareSteps>;people:Person[];before:string;after:string;
-}) {
-  function display(key:string,value?:string) {
-    if(value===undefined) return '—';
-    if(key!=='Assigned to') return value;
-    const person=people.find(p=>p.actor===value);
-    if(!person) return value;
-    return people.some(p=>p.actor!==value && p.name===person.name)?person.name+' ('+value+')':person.name;
-  }
-  return <>
-    <p role="status">{changes.length?changes.length+' '+(changes.length===1?'step differs':'steps differ'):'No differences'}</p>
-    {changes.length>0&&<DisplaySwitch/>}
-    {changes.map(s=><div className="step-comparison" key={s.id}><h3>{s.status} · Step {s.position} · {s.name}</h3>
-      <ReportData columns={['Setting',before,after]} rows={s.fields.map(f=>({
-        key:f.key,cells:[f.label,display(f.key,f.before),display(f.key,f.after)]}))}/>
-    </div>)}
-  </>;
+export const stateWords={Added:'New',Removed:'Taken out',Changed:'Changed'} as const;
+// A short list of everything that is different. Used when two copies of one workflow are next to each other.
+export function Differences({changes,names,before,after}:{changes:Change[];names:Names;before:string;after:string}){
+  if(!changes.length)return <p role="status" className="m-0 text-muted">There is no difference.</p>;
+  return <ul className="m-0 flex list-none flex-col gap-4 p-0" aria-label="What is different">{changes.map(c=><li key={c.id} className="flex flex-col gap-1.5 rounded-2xl border border-base-300 p-4 wrap-anywhere">
+    <span className="flex flex-wrap items-center gap-3 font-semibold">Step {c.position}<Tag tone={c.status==='Added'?'primary':c.status==='Removed'?'error':'warning'}>{stateWords[c.status]}</Tag></span>
+    {c.fields.filter(f=>f.label!=='Step type').map(f=><span key={f.key} className="block"><span className="text-muted">{labelOfField(f)}. </span>{c.status==='Changed'&&<>{before}: {valueOfField(f,f.before,names).replace(/\.$/,'')}. {after}: </>}{valueOfField(f,c.status==='Removed'?f.before:f.after,names)}</span>)}</li>)}</ul>;
 }

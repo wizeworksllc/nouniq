@@ -1,5 +1,13 @@
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { Pool } from 'pg';
+import { rulesDate } from './company.ts';
+
+// An old sign-in keeps an internet address and a browser name. The privacy page says that they go away within a day.
+export async function forgetOldSignIns(accounts:Pool){
+  for(const table of ['session','verification','support_session','support_verification'])
+    await accounts.query('DELETE FROM '+table+' WHERE "expiresAt"<now()');
+}
 
 export function localAuth(database: Pool, baseURL: string, secret: string, sendResetLink?:(email:string,url:string)=>Promise<void>) {
   return betterAuth({
@@ -13,6 +21,12 @@ export function localAuth(database: Pool, baseURL: string, secret: string, sendR
       ...(sendResetLink?{sendResetPassword:async({user,url}:{user:{email:string};url:string})=>{
         void sendResetLink(user.email,url).catch(()=>console.error('Account recovery email delivery failed'));
       }}:{}) },
+    // Nobody gets an account without a yes to the terms. We keep which version it was. The time is the creation time of the account.
+    user: { additionalFields: { termsVersion: { type: 'string', required: false, input: false, returned: false } } },
+    hooks: { before: createAuthMiddleware(async ctx => {
+      if (ctx.path === '/sign-up/email' && ctx.body?.terms !== true) throw new APIError('BAD_REQUEST', { message: 'Say yes to the terms first.' });
+    }) },
+    databaseHooks: { user: { create: { before: async user => ({ data: { ...user, termsVersion: rulesDate } }) } } },
     session: { cookieCache: { enabled: false } },
     rateLimit: { enabled: true },
     telemetry: { enabled: false },

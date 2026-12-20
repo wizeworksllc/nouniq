@@ -1,80 +1,27 @@
 import {DisplayProvider} from './display.tsx';
-import { AppShell, AppShellMain, Avatar, Button, Input } from '@wizeworks/silicaui-react';
-import {currentRoute,writeRoute} from './workspace-route.ts';
-import { useEffect, useState, useRef } from 'react';
+import {Button} from '@wizeworks/silicaui-react';
+import {currentRoute,queryOf,viewOf,writeRoute} from './workspace-route.ts';
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import { createRoot } from 'react-dom/client';
-import { ChevronDown, Menu, X } from 'lucide-react';
 import {
-  api,
   Feedback,
   labels,
-  roleNames,
-  useAction,
   useResource,
   type Role,
   type Workspace,
 } from './common.tsx';
-import { Requests, Provider, Operations } from './work.tsx';
-import { AppBar, WorkspaceNav, type Destination } from './app-navigation.tsx';
-import { Studio } from './studio.tsx';
+import {Requests} from './ask.tsx';
+import {Lead} from './lead.tsx';
+import {Guides} from './guides.tsx';
+import {People,Places,Things} from './lookup.tsx';
+import {MyWork} from './my-work.tsx';
+import {TeamQueue} from './team-queue.tsx';
+import {currentEntry,Dock,Finder,lastJob,rememberJob,SideNav,TopBar,useCounts,type Destination,type Frame} from './frame.tsx';
+import {NewsPage} from './news.tsx';
+import {YouPage} from './you.tsx';
+import {Admin} from './admin.tsx';
+import {NoAccess,Start} from './start.tsx';
 
-function Setup({ onDone, cancel }: { onDone: (id: string) => Promise<void>; cancel?: () => void }) {
-  const [mode, setMode] = useState<'create' | 'join'>('create'),
-    [value, setValue] = useState('');
-  const a = useAction();
-  const pending = useRef({ title: '', key: '' });
-  return (
-    <section className="card setup panel">
-      <h1>{mode === 'create' ? 'Create a workspace' : 'Join a workspace'}</h1>
-      <p>
-        {mode === 'create'
-          ? 'You’ll be the administrator and can request, manage and deliver work. Invite your team next.'
-          : 'Ask your administrator for a single-use code. If it has expired, ask for a new invitation.'}
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void a.act(async () => {
-            if (pending.current.title !== value)
-              pending.current = { title: value, key: crypto.randomUUID() };
-            const w = await api<{ tenant: string }>(
-              mode === 'create' ? '/api/workspaces' : '/api/workspaces/join',
-              mode === 'create' ? pending.current : { code: value }
-            );
-            await onDone(w.tenant);
-          });
-        }}
-      >
-        <label>
-          {mode === 'create' ? 'Workspace name' : 'Invitation code'}
-          <Input
-            required
-            maxLength={100}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            autoComplete="off"
-          />
-        </label>
-        <Button color="primary" type="submit" disabled={a.busy}>{mode === 'create' ? 'Create workspace' : 'Join workspace'}</Button>
-      </form>
-      {a.notice}
-      <Button color="primary"
-        variant="link"
-        onClick={() => {
-          setValue('');
-          setMode(mode === 'create' ? 'join' : 'create');
-        }}
-      >
-        {mode === 'create' ? 'I have an invitation' : 'Create a new workspace'}
-      </Button>
-      {cancel && (
-        <Button color="primary" variant="link" onClick={cancel}>
-          Back
-        </Button>
-      )}
-    </section>
-  );
-}
 function App() {
   const [retrying,setRetrying]=useState(false);
   const session = useResource<{ user: { id: string; name: string } } | null>('/api/auth/get-session');
@@ -87,11 +34,11 @@ function App() {
   if (!session.data)
     return (
       <main>
-        <Feedback error={session.error} message={!session.error ? 'Opening your workspace…' : ''} />
+        <Feedback error={session.error} message={!session.error ? 'We open your workspace…' : ''} />
         {session.error&&<Button color="primary" disabled={retrying} onClick={async()=>{
           setRetrying(true);
           try{await session.reload();}finally{setRetrying(false);}
-        }}>{retrying?'Retrying…':'Retry opening workspace'}</Button>}
+        }}>{retrying?'One moment…':'Try again'}</Button>}
       </main>
     );
   return <Shell user={session.data.user} />;
@@ -104,14 +51,14 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     return ()=>{window.removeEventListener('workspace-access-review',refresh);window.removeEventListener('focus',refresh);};
   },[list.reload]);
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('workspace') || localStorage.getItem('nouniq.workspace.' + user.id) || '');
-  const [menu,toggleMenu]=useState(false);
   const [setup, setSetup] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // Not state: a page that just saved can leave at once, before the next draw.
+  const dirty = useRef(false), setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   const params=new URLSearchParams(location.search);
-  const [view,setView]=useState(()=>params.get('view') ?? (params.get('role') && params.get('role')!=='designer'?'':'Overview'));
-  const [query,setQuery]=useState(()=>params.get('q') ?? '');
+  const [view,setView]=useState(()=>viewOf(params));
+  const [query,setQuery]=useState(()=>queryOf(params));
   const [revision,setRevision]=useState(0);
-  const canLeave = () => !dirty || window.confirm('Leave with unsaved changes?');
+  const canLeave = () => !dirty.current || window.confirm('Leave with unsaved changes?');
   const [choice, setChoice] = useState<Role | undefined>(() => {
     const value=new URLSearchParams(location.search).get('role');
     return value && Object.hasOwn(labels,value) ? value as Role : undefined;
@@ -120,9 +67,10 @@ function Shell({ user }: { user: { id: string; name: string } }) {
   const role =
     choice && w?.roles.includes(choice)
       ? choice
-      : w?.roles.includes('designer')
-        ? 'designer'
-        : w?.roles[0];
+      : w
+        ? lastJob(w,w.roles)
+        : undefined;
+  useEffect(()=>{if(w&&role)rememberJob(w,role);},[w?.tenant,role]);
   function select(id: string) {
     localStorage.setItem('nouniq.workspace.' + user.id, id);
     writeRoute('/workspace',true);
@@ -137,85 +85,83 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     const restore=()=>{
       const route=location.pathname+location.search;
       if(route===currentRoute.path)return;
-      if(dirty && !window.confirm('Leave with unsaved changes?')){writeRoute(currentRoute.path);return;}
+      if(dirty.current && !window.confirm('Leave with unsaved changes?')){writeRoute(currentRoute.path);return;}
       const args=new URLSearchParams(location.search),r=args.get('role');
       currentRoute.path=route;setSelected(args.get('workspace')||'');
       setChoice(r && Object.hasOwn(labels,r)?r as Role:undefined);
-      setView(args.get('view')??(r && r!=='designer'?'':'Overview'));setQuery(args.get('q')??'');setDirty(false);setSetup(false);setRevision(n=>n+1);
+      setView(viewOf(args));setQuery(queryOf(args));setDirty(false);setSetup(false);setRevision(n=>n+1);
     };
     window.addEventListener('popstate',restore);return ()=>window.removeEventListener('popstate',restore);
   });
   const base = '/api/tenants/' + w?.tenant + '/';
   function navigate({role:r,view:v,query:q=''}:Destination) {
     if (!w || !w.roles.includes(r) || !canLeave()) return;
-    toggleMenu(false);
     const url=new URLSearchParams({workspace:w.tenant,role:r});
     if(v) url.set('view',v);
     if(q && r==='initiator' && !v) url.set('request',q);else if(q) url.set('q',q);
     if(location.search!=='?'+url)writeRoute('/workspace?'+url);
     setChoice(r);setView(v);setQuery(q);setRevision(n=>n+1);setSetup(false);
   }
-  function studioTab(v:string,q='') {
-    setView(v);setQuery(q);
-    if(w){
-      const target='/workspace?'+new URLSearchParams({workspace:w.tenant,role:'designer',view:v,...(q?{q}:{})});
-      if(location.pathname+location.search!==target)writeRoute(target);
-    }
-  }
   return (
     <>
       <a className="skip" href="#content">
         Skip to content
       </a>
-      <AppShell className="layout">
-          <aside className="rail app-shell-sidebar" data-expanded={menu} onKeyDown={e=>{if(e.key==='Escape'&&menu){toggleMenu(false);document.getElementById('rail-toggle')?.focus();}}}>
-            {w&&<Button id="rail-toggle" variant="ghost" className="rail-toggle" aria-expanded={menu} aria-label="Navigation menu" onClick={()=>toggleMenu(!menu)}>{menu?<X/>:<Menu/>}</Button>}
-            <div className="brand"><img className="brand-lockup" src="/branding/nouniq-horizontal-ivory.svg" alt="NounIQ"/></div>
-            {w && <WorkspaceNav w={w} role={role} view={setup?'':view} go={navigate}/>}
-            <a aria-label={"Account settings for "+user.name} className="account" href="/?account"><Avatar color="primary" aria-hidden="true">{user.name.trim().slice(0,1).toUpperCase()}</Avatar>
-              <span><strong>{user.name}</strong><small>{role ? roleNames[role] : 'Account settings'}</small></span><ChevronDown size={16} aria-hidden="true"/></a>
-          </aside>
-        <div className="workspace-body">
-        {w && role && <AppBar key={w.tenant} w={w} workspaces={list.data??[]} role={role} base={base} go={navigate}
-          select={id=>{if(canLeave())select(id);}} setup={()=>{if(canLeave())setSetup(true);}}/>}
-        <AppShellMain id="content" tabIndex={-1}>
+      <Chrome f={w&&role?{w,workspaces:list.data??[],role,view:setup?'Setup':view,base,name:user.name,go:navigate,select:id=>{if(canLeave())select(id);},setup:()=>{if(canLeave())setSetup(true);}}:undefined}>
           <Feedback error={list.error} />
           {!list.data ? (
-            <p>Loading workspaces…</p>
+            <p>We open your workspace…</p>
           ) : selected && !w && !setup ? (
-            <section className="data-panel"><h1>Workspace access unavailable</h1><p>Your account is signed in. An administrator can review your access to this workspace.</p>
-              {list.data.map(other=><Button key={other.tenant} onClick={()=>select(other.tenant)}>{other.title}</Button>)}
-              <Button variant="outline" onClick={()=>setSetup(true)}>Create or join a workspace</Button></section>
+            <NoAccess others={list.data} open={select} start={()=>setSetup(true)}/>
           ) : setup || !w ? (
-            <Setup
+            <Start
               cancel={w ? () => setSetup(false) : undefined}
-              onDone={async (id) => {
+              done={async (id) => {
                 await list.reload();
                 select(id);
               }}
             />
           ) : (
-            <div key={w.tenant + '/' + role + '/' + revision}>
+            <div key={w.tenant + '/' + role + '/' + revision} className="contents">
               <DisplayProvider scope={[user.id,w.tenant,role??'',view]}>
-              {(role!=='designer' || view!=='Overview') && <div className="context">{role && roleNames[role]}</div>}
-              {role === 'designer' ? (
-                <Studio initialMember={view==='People'||view==='Administration'?query:''} historyFilter={view==='History'?query:''} initialDefinition={view==='Workflows'?query:''} base={base} actor={user.id} name={user.name} tab={view || 'Overview'} setTab={studioTab} onDirty={setDirty}
-                  openService={w.roles.includes('initiator')?(q=>navigate({role:'initiator',view:'Services',query:q})):undefined}
-                  openQueue={w.roles.includes('provider')?(run=>navigate({role:'provider',view:'',query:run})):undefined}/>
+              {view==='Inbox'&&role ? <NewsPage base={base} role={role} go={navigate}/> : view==='You' ? <YouPage base={base} w={w} name={user.name} user={user.id} role={role??'initiator'} go={navigate}/> :
+              role === 'designer' ? (
+                <Admin base={base} view={view} query={query} go={navigate} actor={user.id} w={w} onDirty={setDirty}/>
               ) : role === 'provider' ? (
-                <Provider changeView={setView} base={base} assignedFirst={view===''} initialSelection={view==='Team queue'?'':query} teamRun={view==='Team queue'?query:undefined} />
+                <Work base={base} view={view} query={query} name={user.name} w={w} go={navigate}/>
               ) : role === 'manager' ? (
-                <Operations base={base} showReport={view==='Reports'} selection={view==='Withdrawal review'?'':query} withdrawalRun={view==='Withdrawal review'?query:undefined}/>
+                <Lead base={base} view={view} query={query} section={params.get('section')??''} name={user.name} w={w} go={navigate}/>
               ) : (
-                <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Administration',query:'Directory'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} tenant={w.tenant} name={user.name} initialSearch={query} section={view} onDirty={setDirty} />
+                <Requests manageDirectory={w.roles.includes('designer')?()=>navigate({role:'designer',view:'Places'}):undefined} changeView={setView} navigate={(v,q)=>navigate({role:"initiator",view:v,query:q})} base={base} actor={user.id} tenant={w.tenant} initialSearch={query} section={view} onDirty={setDirty} />
               )}
               </DisplayProvider>
             </div>
           )}
-        </AppShellMain>
-        </div>
-      </AppShell>
+      </Chrome>
     </>
   );
+}
+// One page for each line of the menu. An address without a page opens My work.
+const lookups={People,Places,Things};
+function Work({base,view,query,name,w,go}:{base:string;view:string;query:string;name:string;w:Workspace;go:Frame['go']}){
+  if(view==='Team queue')return <TeamQueue base={base} target={query} go={go}/>;
+  if(view==='Guides')return <Guides base={base} initial={query} canWrite={w.roles.includes('manager')}/>;
+  const Look=lookups[view as keyof typeof lookups];
+  return Look?<Look base={base} role="provider" initial={query} go={go} canAsk={w.roles.includes('initiator')}/>:<MyWork base={base} initial={query} me={name} go={go}/>;
+}
+const bare=(f:Frame)=>f.role==='designer'&&f.view==='Build';
+// People who ask get a bar at the top. People who do the work get a menu at the side.
+function Chrome({f,children}:{f?:Frame;children:ReactNode}){
+  // Ask and one request draw their own bands from edge to edge. Every other page gets the page margins here.
+  const asks=f?.role==='initiator',own=asks&&!['Setup','Inbox','You'].includes(f.view),desk=f?.role==='provider'&&currentEntry(f.role,f.view)?.view==='';
+  const main=<main id="content" tabIndex={-1} className={'layout w-full min-w-0 flex-1 outline-none '+(f&&bare(f)?'flex min-h-dvh flex-col':own?'flex flex-col':desk?'':asks||!f?'flex flex-col px-page pt-5 pb-28 md:pt-7 md:pb-16':'px-page pt-6 pb-28 md:px-[clamp(1rem,4vw,3.5rem)] md:pt-10 md:pb-12')}>{children}</main>;
+  return f?<Framed f={f}>{main}</Framed>:main;
+}
+function Framed({f,children}:{f:Frame;children:ReactNode}){
+  const [find,setFind]=useState(false),counts=useCounts(f.base,f.role),open=()=>setFind(true);
+  // The builder has its own bar and uses the whole screen.
+  if(bare(f))return <>{children}<Finder f={f} open={find} change={setFind}/></>;
+  return <><div className={f.role==='initiator'?'flex min-h-dvh flex-col':'flex min-h-dvh'}>{f.role==='initiator'?<TopBar f={f} counts={counts} find={open}/>:<SideNav f={f} counts={counts} find={open}/>}{children}</div>
+    <Dock f={f} counts={counts} find={open}/><Finder f={f} open={find} change={setFind}/></>;
 }
 createRoot(document.querySelector('#app')!).render(<App />);

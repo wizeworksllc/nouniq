@@ -7,5 +7,5 @@ export function canReconcile(effect:{kind:string;state:string;attempts:number}){
   return effect.kind==='directory membership'&&(effect.state==='confirmed'||effect.state==='manual'||effect.attempts>0&&effect.state==='queued');
 }
 
-export const dispositions:Record<Disposition,string>={reversed:'Effect reversed',retained:'Effect retained',no_effect:'No effect found'};
+export const dispositions:Record<Disposition,string>={reversed:'It is undone',retained:'It stays as it is',no_effect:'Nothing had happened'};
 export type FollowupReport={disposition:Disposition;evidence:string};

@@ -1,3 +1,7 @@
+import {workOrders,workStates} from './work-filter.ts';
+import {thingFilters} from './lookups.ts';
+import {isAuditKind} from './admin-page.ts';
+import {isFirst} from './first-workflows.ts';
 import {resolveTxt} from 'node:dns/promises';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {dispositions,type Disposition,type FollowupAssignment,type FollowupReport} from './reconciliation.ts';
@@ -66,7 +70,9 @@ export async function workspaceRequest(
     if (post) {
       const key = word(data, 'key');
       if (!runId.test(key)) throw new InputError('Invalid workspace creation key');
-      return k.createWorkspace(user.id, user.name, word(data, 'title'), key);
+      const first=(data as Record<string,unknown>).first??[];
+      if(!isFirst(first))throw new InputError('Pick from the list of things that people ask for.');
+      return k.createWorkspace(user.id, user.name, word(data, 'title'), key, first);
     }
     if (req.method === 'GET') return k.workspaces(user.id);
   }
@@ -104,6 +110,38 @@ export async function workspaceRequest(
     if(!runId.test(id))throw new InputError('Choose a service to review.');
     return k.serviceReviews(who,role,{id,revision:integer(data,'revision',1),version:integer(data,'version',1),next:word(data,'next',10),note:word(data,'note',500)});
   }
+  if(action.startsWith('nav-counts/')&&req.method==='GET'){
+    const role=action.slice('nav-counts/'.length);
+    if(role!=='initiator'&&role!=='provider'&&role!=='manager'&&role!=='designer')throw new InputError('Choose a workspace role');
+    return k.navCounts(who,role);
+  }
+  if(action==='stuck'&&req.method==='GET')return k.stuck(who);
+  if(action==='open-work'&&req.method==='GET'){
+    const params=new URL(req.url!,'http://localhost').searchParams,text=(name:string)=>(params.get(name)??'').trim();
+    const state=workStates.find(s=>s===text('state')),order=workOrders.find(o=>o===(text('order')||'due')),page=Number(params.get('page')??0);
+    if(state===undefined||!order||text('term').length>256||text('owner').length>256||text('service').length>100||!Number.isSafeInteger(page)||page<0||page>1000000)throw new InputError('Check the filters and the page.');
+    return state==='done'?k.finishedWork(who,text('term'),page):k.openWork(who,{term:text('term'),state,order,owner:text('owner'),service:text('service'),page});
+  }
+  if(action.startsWith('open-work/')&&req.method==='GET'){
+    const run=action.slice('open-work/'.length);
+    if(!runId.test(run))throw new InputError('Choose a request.');
+    return k.openRequest(who,run);
+  }
+  if(action==='look-alike'&&req.method==='GET')return k.lookAlike(who);
+  if(action==='workflow-list'&&req.method==='GET')return k.workflowList(who);
+  if(action==='settings'&&req.method==='GET')return k.settingsPage(who);
+  if(action==='admin-names'&&req.method==='GET')return k.adminNames(who);
+  if(action==='access-page'&&req.method==='GET'){
+    const params=new URL(req.url!,'http://localhost').searchParams,term=(params.get('term')??'').trim(),page=Number(params.get('page')??0);
+    if(term.length>100||!Number.isSafeInteger(page)||page<0||page>1000000)throw new InputError('Check the search and the page.');
+    return k.accessPage(who,term,page);
+  }
+  if(action==='service-owner'&&post){
+    const id=word(data,'id');
+    if(!runId.test(id))throw new InputError('Choose a service.');
+    return k.ownService(who,id,integer(data,'revision',1));
+  }
+  if(action==='team-load'&&req.method==='GET')return k.teamLoad(who);
   if(action.startsWith('inbox-count/')&&req.method==='GET'){
     const role=action.slice('inbox-count/'.length);
     if(role!=='initiator'&&role!=='provider'&&role!=='manager'&&role!=='designer')throw new InputError('Choose a workspace role');
@@ -127,6 +165,8 @@ export async function workspaceRequest(
   if (req.method === 'GET') {
     if(/^flow-report\/(7|14|30|90)$/.test(action))return k.flowReport(who,Number(action.split('/')[1]));
     if(/^draft-activity\/(7|14|30|90)$/.test(action))return k.draftActivity(who,Number(action.split('/')[1]));
+    if(/^time-report\/(7|14|30|90)$/.test(action))return k.timeReport(who,Number(action.split('/')[1]));
+    if(/^ratings\/(7|14|30|90)$/.test(action))return k.ratingSummary(who,Number(action.split('/')[1]));
     if(/^experience\/(7|14|30|90)$/.test(action))return k.experience(who,Number(action.split('/')[1]));
     if(/^reply-report\/(7|14|30|90)$/.test(action))return k.replyReport(who,Number(action.split('/')[1]));
     if(/^service-targets\/(7|14|30|90)$/.test(action))return k.serviceTargets(who,Number(action.split('/')[1]));
@@ -158,7 +198,7 @@ export async function workspaceRequest(
       const term=(params.get('term')??'').trim(),service=params.get('service')??'',selected=params.get('selected')||null,
         filter=params.get('filter')??'All work',order=params.get('order')??'Due soonest',zone=params.get('zone')??'UTC',page=Number(params.get('page')??0);
       if(term.length>256||service.length>100||selected && !runId.test(selected)||!Number.isSafeInteger(page)||page<0||page>10000000||
-         !['All work','Due today','Overdue','Awaiting reply','High or urgent'].includes(filter)||!['Highest priority','Due soonest','Oldest step','Service name'].includes(order)||zone.length>80)
+         !['All work','Due today','Overdue','Awaiting reply','High or urgent'].includes(filter)||!['Do first','Highest priority','Due soonest','Oldest step','Service name'].includes(order)||zone.length>80)
         throw new InputError('Check the assigned work filters');
       try{new Intl.DateTimeFormat('en',{timeZone:zone});}catch{throw new InputError('Choose a valid time zone');}
       return k.taskPage(who,{term,service,selected,filter,order,zone,page});
@@ -223,8 +263,25 @@ export async function workspaceRequest(
       const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),target=params.get('target')||null;
       if(term.length>256||!Number.isSafeInteger(page)||page<0||page>10000000||target&&!runId.test(target))
         throw new InputError('Check the team search, page and task reference.');
-      return k.teamPage(who,term,params.get('urgent')==='true',page,target);
+      const team=params.get('team')??'';
+      if(team.length>100)throw new InputError('Choose one of your teams.');
+      return k.teamPage(who,term,params.get('urgent')==='true',page,target,team);
     }
+    const look=action.split('/');
+    if(look[0]==='lookup'&&look.length===3&&(look[1]==='provider'||look[1]==='designer')){
+      const params=new URL(req.url!,'http://localhost').searchParams,[,role,kind]=look;
+      if(kind==='person'||kind==='place'||kind==='thing'){
+        const id=params.get('id')??'';
+        if(kind==='person'?!id||id.length>256:!runId.test(id))throw new InputError('Choose a person, a place or a thing.');
+        return k.lookupOne(who,role,kind,id);
+      }
+      if(kind==='people'||kind==='places'||kind==='things'){
+        const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),filter=thingFilters.find(f=>f===(params.get('filter')??'all'));
+        if(term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||!filter)throw new InputError('Check the search and the page.');
+        return k.lookup(who,role,kind,{term,page,filter});
+      }
+    }
+    if(action==='guides')return k.guides(who);
     if(action==='retention')return k.retention(who);
     if(action==='files/restricted')return k.restrictedFiles(who,Number(new URL(req.url!,'http://localhost').searchParams.get('page')??0));
     if(action==='queue-health')return k.queueSnapshot(who);
@@ -298,6 +355,7 @@ export async function workspaceRequest(
     if (action === 'service-report') return k.serviceReport(who);
     const id = action.split('/');
     if (id.length===2 && id[0]==='intake' && runId.test(id[1])) return k.requestDraft(who,id[1]);
+    if (id.length===3 && id[0]==='intake' && runId.test(id[1]) && id[2]==='path') return k.requestDraftPath(who,id[1]);
     if (id.length===3 && id[0]==='files' && runId.test(id[1]) && (id[2]==='initiator' || id[2]==='manager' || id[2]==='provider'))
       return k.listFiles(who,id[1],id[2]);
     if (id.length === 2 && id[0] === 'request-detail' && runId.test(id[1])) return k.requestDetail(who, id[1]);
@@ -438,7 +496,15 @@ export async function workspaceRequest(
       const {search,before,exportPage}=data;
       if(typeof search!=='string' || search.length>180 || search.includes('\0') || typeof exportPage!=='boolean' ||
         before!==null && (typeof before!=='string'|| !/^[1-9][0-9]{0,17}$/.test(before))) throw new InputError('Check the audit search fields');
-      return k.auditPage(who,search.trim(),before,exportPage);
+      const {kind,person,days}=data;
+      if(kind!==undefined&&!isAuditKind(kind)||person!==undefined&&(typeof person!=='string'||person.length>256)||days!==undefined&&![1,7,30,90].includes(days as number))
+        throw new InputError('Check the audit filters.');
+      return k.auditPage(who,search.trim(),before,exportPage,{kind,person,days:days as number|undefined});
+    }
+    case 'look-alike/dismiss': {
+      const runs=data.runs;
+      if(!Array.isArray(runs)||runs.length>10||runs.some(r=>typeof r!=='string'||!runId.test(r)))throw new InputError('Choose valid request IDs.');
+      return k.dismissAlike(who,runs.map(r=>String(r).toLowerCase()));
     }
     case 'duplicate-review': {
       const run=word(data,'run'),id=word(data,'id'),primary=data.primary;

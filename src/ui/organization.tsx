@@ -1,108 +1,57 @@
-import { Fieldset, FieldsetLegend, Button, Checkbox, Input, NativeSelect, SearchInput } from '@wizeworks/silicaui-react';
-import {priorityNames} from '../priority.ts';
-import { useEffect,useRef,useState } from 'react';
-import { api, Feedback, RequestReference, time, useAction, useResource, type Person } from './common.tsx';
-
-import {SharedLimits} from './workload.tsx';
+import {Button,Checkbox,Fieldset,FieldsetLegend,Input,NativeSelect,SearchInput} from '@wizeworks/silicaui-react';
+import {Plus,Users} from 'lucide-react';
+import {useState} from 'react';
 import {ApprovalGroups,type Group} from './approval-groups.tsx';
-type Unit={id:string;name:string};
+import {api,Feedback,useAction,useResource,type Person} from './common.tsx';
+import type {Go} from './frame.tsx';
+import {changed} from './give.tsx';
+import {Face,field,listOf,RowItem,Rows,Shape,Sheet,Tag,tick} from './parts.tsx';
+import {Fold} from './service-report.tsx';
+import {row as line,SettingPage,wide} from './setting-page.tsx';
 import {StaffEditor,type Staff} from './staffing.tsx';
+import {SharedLimits} from './workload.tsx';
+
+type Unit={id:string;name:string};
 type Allocation=Staff&{occupied:number;daily:number;concurrent:number|null;limit_revision:number;team:string;allocation_revision:string};
-export type Organization={approvalGroups:Group[];staffing:Allocation[];departments:Unit[]; teams:(Unit & {department:string|null;members:string[]})[]; lines:{actor:string;manager:string}[]};
+export type Organization={approvalGroups:Group[];staffing:Allocation[];departments:Unit[];teams:(Unit&{department:string|null;members:string[]})[];lines:{actor:string;manager:string}[]};
 
-function AllocationEditor({row,name,base,reload}:{row:Allocation;name:string;base:string;reload:()=>Promise<void>}){
-  const [skills,setSkills]=useState(row.skills.join(', '));
-  const [plan,setPlan]=useState(row.staffing);
-  const tags=[...new Set(skills.split(',').map(v=>v.trim().replace(/\s+/g,' ').toLowerCase()).filter(Boolean))];
-  const expires=Object.fromEntries(Object.entries(plan.expires).filter(([s])=>tags.includes(s)));
-  const [value,setValue]=useState(row.work_slots?.toString()??'');
-  const a=useAction();
-  return <form className="triage-controls" onSubmit={e=>{e.preventDefault();void a.act(async()=>{
-    try{await api(base+'organization/capacity',{team:row.team,actor:row.actor,skills:tags,staffing:{...plan,expires},slots:value===''?null:Number(value),revision:row.allocation_revision});}
-    finally{await reload();}
-  });}}><label>{name}<Input type="number" min={0} max={1000} value={value} aria-label={'Concurrent tasks for '+name}
-    placeholder="Unset" onChange={e=>setValue(e.target.value)}/></label>
-    <label>Team skills<Input aria-label={'Team skills for '+name} value={skills} maxLength={800} placeholder="Networking, hardware" onChange={e=>setSkills(e.target.value)}/></label>
-    <StaffEditor name={name} row={row} skills={tags} plan={plan} change={setPlan}/>
-    <Button type="submit" variant="outline" aria-label={'Save capacity for '+name} disabled={a.busy||JSON.stringify(plan)===JSON.stringify(row.staffing)&&value===(row.work_slots?.toString()??'')&&skills===row.skills.join(', ')}>Save capacity</Button>{a.notice}</form>;
+export function Teams({base,people,go}:{base:string;people:Person[];go:Go}){
+  const {data,error,reload}=useResource<Organization>(base+'organization'),[open,setOpen]=useState(''),[adding,setAdding]=useState(false),name=(id:string)=>people.find(p=>p.actor===id)?.name??'somebody who left';
+  const fresh=async()=>{await reload();changed();};
+  return <SettingPage go={go} title="Teams" lead="A job goes to a team. One person of the team takes it." actions={!adding&&<Button color="primary" onClick={()=>setAdding(true)}><Plus size={18}/>Make a team</Button>}><Feedback error={error}/>
+    {data&&<>{(adding||!data.teams.length)&&<NewTeam base={base} data={data} close={()=>setAdding(false)} done={async id=>{await fresh();setAdding(false);if(id)setOpen(id);}}/>}
+      {data.teams.length>0&&<Sheet label="Teams"><Rows>{data.teams.map(t=>{const staff=data.staffing.filter(s=>s.team===t.id),unset=staff.filter(s=>s.work_slots===null).length,department=data.departments.find(d=>d.id===t.department)?.name;
+        return <RowItem key={t.id} shape={<Shape noun="person"><Users/></Shape>} title={t.name} detail={[department,t.members.length?listOf(t.members.map(name)):'Nobody is in it yet'].filter(Boolean).join('. ')} open={()=>setOpen(open===t.id?'':t.id)} label={'Change the team '+t.name} below={open===t.id&&<Team base={base} team={t} staff={staff} people={people} reload={fresh}/>}>
+          {!staff.length?<Tag tone="warning">Nobody can do the work</Tag>:unset>0&&<Tag>{unset===staff.length?'No limits yet':unset+' without a limit'}</Tag>}</RowItem>;})}</Rows></Sheet>}
+      <SharedLimits base={base} people={people} data={data} reload={fresh}/><ApprovalGroups base={base} people={people} groups={data.approvalGroups} reload={fresh}/><Lines base={base} people={people} lines={data.lines} reload={fresh}/></>}</SettingPage>;
 }
-
-export function OrganizationSettings({base,people}:{base:string;people:Person[]}) {
-  const {data,error,reload}=useResource<Organization>(base+'organization');
-  const action=useAction();
-  const [name,setName]=useState(''),[kind,setKind]=useState('team'),[department,setDepartment]=useState('');
-  const [teamId,setTeam]=useState(''),[employee,setEmployee]=useState(''),[manager,setManager]=useState('');
-  const [pendingMember,setPendingMember]=useState<{team:string;actor:string;enabled:boolean}>();
-  const team=data?.teams.find(t=>t.id===teamId);
-  const personOptions=(persons:Person[])=>persons.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>);
-  async function update(route:string,body:unknown){await api(base+'organization/'+route,body);await reload();}
-  return <section className="data-panel"><h2>Organization</h2><Feedback error={error}/>
-    <form onSubmit={e=>{e.preventDefault();void action.act(async()=>{
-      const unit=await api<Unit>(base+'organization/'+kind,{name,department:kind==='team' && department?department:null});
-      setName('');if(kind==='team') setTeam(unit.id);else setDepartment(unit.id);await reload();return 'Created.';
-    });}}><h3>Departments and teams</h3><div className="triage-controls">
-      <label>Create<NativeSelect aria-label="Create" value={kind} onChange={e=>setKind(e.target.value)}><option value="team">Team</option><option value="department">Department</option></NativeSelect></label>
-      <label>Name<Input required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
-      {kind==='team' && <label>Department<NativeSelect aria-label="Department" value={department} onChange={e=>setDepartment(e.target.value)}><option value="">No department</option>{data?.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</NativeSelect></label>}
-      <Button type="submit" disabled={action.busy || !name.trim()}>Create {kind}</Button></div></form>
-    <h3>Team members</h3><label>Team<NativeSelect aria-label="Team" value={teamId} onChange={e=>setTeam(e.target.value)}><option value="">Choose a team</option>{data?.teams.map(t=><option key={t.id} value={t.id}>{t.name}{t.department?' · '+data.departments.find(d=>d.id===t.department)?.name:''}</option>)}</NativeSelect></label>
-    {team && <Fieldset><FieldsetLegend>Members of {team.name}</FieldsetLegend>{people.map(p=><label key={p.actor}><Checkbox color="primary" disabled={action.busy} checked={pendingMember?.team===team.id && pendingMember.actor===p.actor?pendingMember.enabled:team.members.includes(p.actor)} onChange={e=>{
-      const enabled=e.target.checked;void action.act(async()=>{
-        setPendingMember({team:team.id,actor:p.actor,enabled});
-        try {await update('member',{team:team.id,actor:p.actor,enabled});return 'Membership updated.';}
-        finally {setPendingMember(undefined);}
-      });
-    }}/>{p.name}</label>)}</Fieldset>}
-    {team && <section><h3>Provider capacity</h3><p>Enter the number of tasks each provider can handle concurrently for {team.name}. Enter up to 16 comma-separated skills per team. Save capacity to update slots, skills, shifts and credential dates. Shift changes affect new assignments.</p>
-      {data?.staffing.filter(s=>s.team===team.id).map(s=><AllocationEditor key={s.actor+s.allocation_revision} row={s} base={base} reload={reload} name={people.find(p=>p.actor===s.actor)?.name??s.actor}/>)}
-      {!data?.staffing.some(s=>s.team===team.id)&&<p>Add a provider to configure capacity.</p>}</section>}
-    {data&&<SharedLimits base={base} people={people} data={data} reload={reload}/>}
-    {data&&<ApprovalGroups base={base} people={people} groups={data.approvalGroups} reload={reload}/>}
-    <h3>Reporting lines</h3><div className="triage-controls">
-      <label>Employee<NativeSelect aria-label="Employee" value={employee} onChange={e=>{setEmployee(e.target.value);setManager(data?.lines.find(l=>l.actor===e.target.value)?.manager??'');}}><option value="">Choose a person</option>{personOptions(people)}</NativeSelect></label>
-      <label>Reporting manager<NativeSelect aria-label="Reporting manager" disabled={!employee} value={manager} onChange={e=>setManager(e.target.value)}><option value="">No manager</option>{personOptions(people.filter(p=>p.actor!==employee && p.roles.includes('manager')))}</NativeSelect></label>
-      <Button disabled={!employee || action.busy} onClick={()=>void action.act(async()=>{await update('manager',{actor:employee,manager:manager||null});return 'Reporting line saved.';})}>Save reporting line</Button></div>
-    {action.notice}</section>;
+function NewTeam({base,data,close,done}:{base:string;data:Organization;close:()=>void;done:(team?:string)=>Promise<void>}){
+  const [kind,setKind]=useState('team'),[name,setName]=useState(''),[department,setDepartment]=useState(''),a=useAction();
+  return <Sheet label="Make a team"><form className={'m-0 '+line} onSubmit={e=>{e.preventDefault();void a.act(async()=>{const unit=await api<Unit>(base+'organization/'+kind,{name:name.trim(),department:kind==='team'&&department?department:null});setName('');await done(kind==='team'?unit.id:undefined);});}}>
+    <label className={field}>Make<NativeSelect value={kind} onChange={e=>setKind(e.target.value)}><option value="team">a team</option><option value="department">a department (a group of teams)</option></NativeSelect></label><label className={field+wide}>Name<Input autoFocus required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
+    {kind==='team'&&data.departments.length>0&&<label className={field}>Department<NativeSelect value={department} onChange={e=>setDepartment(e.target.value)}><option value="">None</option>{data.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</NativeSelect></label>}
+    <Button type="submit" color="primary" disabled={a.busy||!name.trim()}>Make it</Button>{data.teams.length>0&&<Button variant="ghost" onClick={close}>Cancel</Button>}</form>{a.notice}</Sheet>;
 }
-
-type TeamTask={room:number|null;run:string;node:string;assignment_revision:number;priority:number;team:string;definition:string;due_at:string|null};
-export function TeamQueue({base,target,showAll,refresh,setClaiming,queueRevision}:{queueRevision:number;setClaiming:(busy:boolean)=>void;base:string;target?:string;showAll:()=>void;refresh:(run:string)=>Promise<void>}) {
-  const [term,setTerm]=useState(''),[urgent,setUrgent]=useState(false),[index,setIndex]=useState(0);
-  const params=new URLSearchParams({target:target??'',page:String(index),term,urgent:String(urgent)});
-  const {data,error,reload}=useResource<{rows:TeamTask[];page:number;matched:number;total:number}>(base+'team-page?'+params,true);
-  const action=useAction();
-  const lastRevision=useRef(queueRevision);
-  useEffect(()=>{
-    if(lastRevision.current!==queueRevision){lastRevision.current=queueRevision;void reload();}
-  },[queueRevision,reload]);
-  const heading=useRef<HTMLHeadingElement>(null),focused=useRef(false);
-  useEffect(()=>{if(target!==undefined&&data&&!focused.current){heading.current?.focus();focused.current=true;}},[data,target]);
-  return <section className="data-panel" aria-label="Team queue"><h2 id="team-queue" ref={heading} tabIndex={-1}>Team queue</h2><Feedback error={error}/>
-    {target?<Button variant="link" onClick={showAll}>Show all team tasks</Button>:<div className="triage-controls">
-      <label>Search team queue<SearchInput maxLength={256} value={term} placeholder="Team, service or reference" onValueChange={value=>{setTerm(value);setIndex(0);}}/></label>
-      <label>Team task priority<NativeSelect value={urgent?'urgent':'all'} onChange={e=>{setUrgent(e.target.value==='urgent');setIndex(0);}}>
-        <option value="all">All priorities</option><option value="urgent">High or urgent</option>
-      </NativeSelect></label>
-      {(term||urgent)&&<Button variant="link" onClick={()=>{setIndex(0);setUrgent(false);setTerm('');}}>Clear team filters</Button>}
-    </div>}
-    {data&&data.matched===0&&<p>{target?'The linked task is no longer in your unclaimed queue.':data.total?'No team tasks match these filters.':'No unclaimed tasks in your teams.'}</p>}
-    {data&&data.matched>0&&!target&&<small role="status">{data.matched} of {data.total} unclaimed tasks</small>}
-    {data?.rows[0]?.room===0&&<p role="status">Your shared team limit is reached. Complete or release work to claim another task.</p>}
-    {data?.rows.map(t=><div key={t.run} className="row team-task"><div><strong>{t.definition}</strong><p>{t.team} · {priorityNames[t.priority]} priority</p><RequestReference run={t.run}/>
-      {t.due_at&&<small>Due {time(t.due_at)}</small>}</div>
-      <Button disabled={action.busy||t.room===0} onClick={()=>void action.act(async()=>{
-        // Do not allow a message or completion on the previous selection while switching tickets.
-        setClaiming(true);
-        try{
-          await api(base+'team-queue/claim',{run:t.run,node:t.node,revision:t.assignment_revision});
-          await refresh(t.run);
-          await reload();
-        }finally{setClaiming(false);}
-      })}>Claim task</Button></div>)}
-    {data&&data.matched>10&&<nav className="buttons" aria-label="Team queue pages">
-      <Button variant="outline" disabled={data.page===0} onClick={()=>{setIndex(data.page-1);heading.current?.focus();}}>Previous</Button>
-      <span>{data.page*10+1}–{data.page*10+data.rows.length} of {data.matched}</span>
-      <Button variant="outline" disabled={(data.page+1)*10>=data.matched} onClick={()=>{setIndex(data.page+1);heading.current?.focus();}}>Next</Button>
-    </nav>}
-    {action.notice}</section>;
+function Team({base,team,staff,people,reload}:{base:string;team:Organization['teams'][number];staff:Allocation[];people:Person[];reload:()=>Promise<void>}){
+  const [term,setTerm]=useState(''),[moving,setMoving]=useState<{actor:string;on:boolean}>(),a=useAction(),able=people.filter(p=>p.roles.includes('provider')||team.members.includes(p.actor)),shown=able.filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase()));
+  const member=(actor:string,enabled:boolean)=>void a.act(async()=>{setMoving({actor,on:enabled});try{await api(base+'organization/member',{team:team.id,actor,enabled});await reload();}finally{setMoving(undefined);}});
+  return <div className="flex flex-col gap-5 rounded-2xl bg-shell p-4"><Fieldset className="m-0 flex flex-col gap-2.5"><FieldsetLegend>Who is in it</FieldsetLegend>{able.length>12&&<SearchInput aria-label={'Find a person for '+team.name} placeholder="Find a person" value={term} onValueChange={setTerm}/>}
+      <div className="grid max-h-80 gap-2.5 overflow-y-auto p-1 sm:grid-cols-2">{shown.map(p=><label key={p.actor} className={tick}><Checkbox color="primary" disabled={a.busy} checked={moving?.actor===p.actor?moving.on:team.members.includes(p.actor)} onChange={e=>member(p.actor,e.target.checked)}/><span>{p.name}{!p.roles.includes('provider')&&<span className="block text-sm text-muted">Cannot do the work</span>}</span></label>)}</div></Fieldset>{able.length<people.length&&<p className="m-0 text-sm text-muted">You see the people who can do the work. Let more people do it in “Who can do what”.</p>}{a.notice}
+    {staff.length>0&&<div className="flex flex-col gap-3"><p className="m-0 font-semibold">How much each person can have</p>{staff.map(s=><Capacity key={s.actor+s.allocation_revision} r={s} base={base} reload={reload} name={people.find(p=>p.actor===s.actor)?.name??'Somebody'}/>)}</div>}</div>;
+}
+function Capacity({r,name,base,reload}:{r:Allocation;name:string;base:string;reload:()=>Promise<void>}){
+  const [skills,setSkills]=useState(r.skills.join(', ')),[plan,setPlan]=useState(r.staffing),[slots,setSlots]=useState(r.work_slots?.toString()??''),a=useAction();
+  const tags=[...new Set(skills.split(',').map(v=>v.trim().replace(/\s+/g,' ').toLowerCase()).filter(Boolean))],expires=Object.fromEntries(Object.entries(plan.expires).filter(([s])=>tags.includes(s))),old=r.skills.filter(s=>Object.hasOwn(r.staffing.expires,s)&&r.staffing.expires[s]<r.today);
+  const same=JSON.stringify(plan)===JSON.stringify(r.staffing)&&slots===(r.work_slots?.toString()??'')&&skills===r.skills.join(', ');
+  return <form className="m-0 flex flex-col gap-3 rounded-2xl border border-base-300 p-4" onSubmit={e=>{e.preventDefault();void a.act(async()=>{try{await api(base+'organization/capacity',{team:r.team,actor:r.actor,skills:tags,staffing:{...plan,expires},slots:slots===''?null:Number(slots),revision:r.allocation_revision});}finally{await reload();}});}}>
+    <div className="flex flex-wrap items-center gap-3"><Face name={name} size="sm"/><span className="min-w-0 flex-1 font-semibold">{name}</span><Tag tone={r.on_shift?'primary':'neutral'}>{r.on_shift?'Works now':'Does not work now'}</Tag>{old.length>0&&<Tag tone="error">{listOf(old)}: too old</Tag>}</div>
+    <div className={line}><label className={field}>Jobs at the same time<Input type="number" min={0} max={1000} placeholder="Not set" aria-label={'Jobs at the same time for '+name} value={slots} onChange={e=>setSlots(e.target.value)}/></label><label className={field+wide}>Skills<Input maxLength={800} placeholder="network, laptops" aria-label={'Skills of '+name} value={skills} onChange={e=>setSkills(e.target.value)}/></label></div>
+    <Fold title="Hours, days off and dates"><StaffEditor name={name} row={r} skills={tags} plan={plan} change={setPlan}/></Fold>{!same&&<Button type="submit" color="primary" className="self-start" aria-label={'Save the limits of '+name} disabled={a.busy}>Save it</Button>}{a.notice}</form>;
+}
+// The manager in this list decides when a step says "the manager of the person who asks".
+function Lines({base,people,lines,reload}:{base:string;people:Person[];lines:Organization['lines'];reload:()=>Promise<void>}){
+  const [term,setTerm]=useState(''),[all,setAll]=useState(false),a=useAction(),managers=people.filter(p=>p.roles.includes('manager')),found=people.filter(p=>p.name.toLowerCase().includes(term.trim().toLowerCase())),none=people.filter(p=>!lines.some(l=>l.actor===p.actor)).length;
+  return <Sheet title="Who is whose manager" id="reporting" lead={'This manager says yes or no when a step needs “their manager”.'+(none?' '+none+(none===1?' person has':' people have')+' no manager here.':'')}>{people.length>8&&<SearchInput className="w-full sm:w-72" aria-label="Find a person" placeholder="Find a person" value={term} onValueChange={setTerm}/>}<Rows>{(all||term?found:found.slice(0,8)).map(p=><RowItem key={p.actor} shape={<Face name={p.name} size="sm"/>} title={p.name} wide>
+      <NativeSelect className="w-full md:w-60" aria-label={'Manager of '+p.name} disabled={a.busy} value={lines.find(l=>l.actor===p.actor)?.manager??''} onChange={e=>{const manager=e.target.value||null;void a.act(async()=>{await api(base+'organization/manager',{actor:p.actor,manager});await reload();return 'Saved.';});}}><option value="">No manager</option>{managers.filter(m=>m.actor!==p.actor).map(m=><option key={m.actor} value={m.actor}>{m.name}</option>)}</NativeSelect></RowItem>)}</Rows>
+    {!all&&!term&&found.length>8&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>setAll(true)}>Show {found.length-8} more</Button>}{a.notice}</Sheet>;
 }

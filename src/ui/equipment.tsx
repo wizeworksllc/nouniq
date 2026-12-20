@@ -1,95 +1,71 @@
-import { Alert,Button, NativeSelect,Input,Badge,Collapse,CollapseTitle,CollapseContent } from '@wizeworks/silicaui-react';
-import {Package} from 'lucide-react';
-import {Collection} from './collection.tsx';
+import {Button,NativeSelect,Input,SearchInput,Collapse,CollapseTitle,CollapseContent} from '@wizeworks/silicaui-react';
+import {Heading,numberWords,Pic,RowItem,Rows,Sheet,sinceDay,Tag,when} from './parts.tsx';
 import type {TermAction} from '../equipment.ts';
+import {Turns} from './setting-page.tsx';
 import {useState} from 'react';
-import {api,Feedback,time,useAction,useResource} from './common.tsx';
+import {api,Feedback,useAction,useResource} from './common.tsx';
 
 type Option={id:string;title:string;reference:string;loan:string|null};
-export function EquipmentWork({base,run,node,reloadTask}:{base:string;run:string;node:string;reloadTask:()=>Promise<void>}){
+export function EquipmentWork({base,run,node,reloadTask,who}:{who:string;base:string;run:string;node:string;reloadTask:()=>Promise<void>}){
   const options=useResource<{rows:Option[]}>(base+'equipment/work?'+new URLSearchParams({run,node}),true);
   const [asset,setAsset]=useState(''),[key,setKey]=useState(()=>crypto.randomUUID()),a=useAction();
   const [due,schedule]=useState('');
   const item=options.data?.rows.find(r=>r.id===asset);
-  return <section aria-label="Equipment handoff"><h3>Equipment handoff</h3><Feedback error={options.error}/>
-    {options.data?.rows.length===0?<p>No equipment is available for this handoff.</p>:<><label>Inventory item<NativeSelect value={item?.id??''}
-      onChange={e=>{setAsset(e.target.value);schedule('');setKey(crypto.randomUUID());}}><option value="">Choose equipment</option>
-      {options.data?.rows.map(r=><option key={r.id} value={r.id}>{r.reference} · {r.title}{r.loan?' · On loan':' · Available'}</option>)}</NativeSelect></label>
-      {item&&!item.loan&&<label>Return by (optional, UTC)<Input type="date" value={due} min={new Date().toISOString().slice(0,10)} onChange={e=>schedule(e.target.value)}/></label>}
+  return <section aria-label="The thing" className="m-0 flex flex-col items-start gap-3"><Feedback error={options.error}/>
+    {options.data?.rows.length===0?<p className="m-0">There is no thing on the shelf that fits.</p>:<><label className="w-full max-w-md">Which thing?<NativeSelect value={item?.id??''}
+      onChange={e=>{setAsset(e.target.value);schedule('');setKey(crypto.randomUUID());}}><option value="">Pick a thing</option>
+      {options.data?.rows.map(r=><option key={r.id} value={r.id}>{r.title}, {r.reference}{r.loan?', '+who+' has it':''}</option>)}</NativeSelect></label>
+      {item&&!item.loan&&<label>Back by (you can leave this empty)<Input type="date" value={due} min={new Date().toISOString().slice(0,10)} onChange={e=>schedule(e.target.value)}/></label>}
       <Button variant="outline" disabled={!item||a.busy} onClick={()=>void a.act(async()=>{
         if(!item)return;
         try{await api(base+'equipment/work',{run,node,asset:item.id,loan:item.loan||key,due:!item.loan&&due?due:undefined,action:item.loan?'return':'issue'});}
         catch(e){setAsset('');await options.reload();throw e;}
         setAsset('');setKey(crypto.randomUUID());await Promise.all([options.reload(),reloadTask()]);
-        return item.loan?'Equipment return recorded.':'Equipment issued to the requester.';
-      })}>{item?.loan?'Record equipment return':'Issue equipment'}</Button></>}{a.notice}</section>;
+        return item.loan?'It is back on the shelf.':who+' has it now.';
+      })}>{item?.loan?'It came back':'Give it to '+who}</Button></>}{a.notice}</section>;
 }
 
-function RequestReturn({base,loan,open,openRequest}:{base:string;loan:string;open:string|null;openRequest:(run:string)=>void}){
+export function RequestReturn({base,loan,open,openRequest}:{base:string;loan:string;open:string|null;openRequest:(run:string)=>void}){
   const [id]=useState(()=>crypto.randomUUID()),action=useAction();
-  if(open)return <Button variant="link" onClick={()=>openRequest(open)}>View return request</Button>;
+  if(open)return <Button variant="link" onClick={()=>openRequest(open)}>See the return</Button>;
   return <><Button variant="outline" disabled={action.busy} onClick={()=>void action.act(async()=>{
     const result=await api<{run:string}>(base+'equipment/return-request',{loan,id});openRequest(result.run);
-  })}>Submit return request</Button>{action.notice}</>;
+  })}>Give it back now</Button>{action.notice}</>;
 }
-export function EquipmentHistory({base,asset,openRequest}:{base:string;asset?:string;openRequest?:(run:string)=>void}){
-  const [page,setPage]=useState(0),[returned,view]=useState(false);
-  const list=useResource<Loan[]>(
-    base+(asset?'equipment/history?asset='+asset+'&':'equipment/mine?returned='+returned+'&')+'page='+page,true);
-  return <section aria-label={asset?'Equipment loan history':'Equipment issued to me'}><h3>{asset?'Equipment loan history':'Equipment issued to me'}</h3>
-    {!asset&&<label>My equipment<NativeSelect value={returned?'returned':'active'} onChange={e=>{view(e.target.value==='returned');setPage(0);}}>
-      <option value="active">Currently issued</option><option value="returned">Past returns</option></NativeSelect></label>}
-    <Feedback error={list.error}/>{list.data?.length===0&&<p>{asset?'No equipment loans on this page.':returned?'No past returns on this page.':'No current equipment loans on this page.'}</p>}
-    {list.data?.map(r=><div key={r.loan}><p><strong>{r.reference} · {r.title}</strong>{asset?' · '+(r.borrower??'Workspace member'):''}<br/>
-      Issued {time(r.issued_at)} · {r.returned_at?'Returned '+time(r.returned_at):'On loan'}</p>
-      <Dates row={r}/>
-      {openRequest&&r.revision>0&&<ExtensionHistory key={r.loan+r.revision} row={r} base={base}/>}
-      {openRequest&&r.returned_at&&<div className="buttons">
-        <Button variant="outline" onClick={()=>receipt(r)}>Download return receipt</Button>
-        <Button variant="link" onClick={()=>openRequest(r.issue_run!)}>View original request</Button></div>}
-      {openRequest&&!r.returned_at&&!r.open_return&&r.due&&<LoanActions row={r} base={base} reload={list.reload} key={r.revision}/>}
-      {openRequest&&r.requested&&<small>Submitting a return withdraws the pending extension.</small>}
-      {openRequest&&!r.returned_at&&<RequestReturn base={base} loan={r.loan} open={r.open_return??null} openRequest={openRequest}/>}</div>)}
-    {(page>0||list.data?.length===50)&&<nav aria-label="Equipment history pages"><Button disabled={!page} onClick={()=>setPage(page-1)}>Previous</Button>
-      <Button disabled={list.data?.length!==50} onClick={()=>setPage(page+1)}>Next</Button></nav>}</section>;
+// Each loan of one thing, also the very old ones. NounIQ writes down who looks.
+export function EquipmentHistory({base,asset}:{base:string;asset:string}){
+  const [page,setPage]=useState(0),{data,error}=useResource<Loan[]>(base+'equipment/history?asset='+asset+'&page='+page);
+  return <><Feedback error={error}/>{data?.length===0&&<p className="m-0 text-muted">There are no more loans.</p>}<Rows>{data?.map(r=><RowItem key={r.loan} title={r.borrower??'Somebody who left'} detail={'Got it '+when(r.issued_at,true)+(r.returned_at?'. Gave it back '+when(r.returned_at,true):r.due?'. Must bring it back by '+sinceDay(r.due+'T12:00:00'):'')+'.'}/>)}</Rows><Turns page={page} more={data?.length===50} turn={setPage} label="More loans"/></>;
 }
 
-type Loan={loan:string;initial_due?:string|null;issue_run?:string;open_return?:string|null;reference:string;title:string;borrower:string|null;issued_at:string;
+export type Loan={loan:string;asset?:string;initial_due?:string|null;issue_run?:string;open_return?:string|null;reference:string;title:string;borrower:string|null;issued_at:string;
   returned_at?:string|null;revision:number;due:string|null;requested:string|null;today:string;own?:boolean;returning?:boolean;last_action?:TermAction};
 
-function Dates({row:r}:{row:Loan}){
-  if(!r.due)return <small>No due date</small>;
-  const late=!r.returned_at&&r.due<r.today;
-  return <div><Badge color={late?'warning':'neutral'} variant="soft">{late?'Overdue since':'Due'} {r.due}</Badge>
-    {!r.returned_at&&(r.requested?<p>Extension requested through {r.requested}</p>:
-      r.last_action==='approve'?<p>Extension approved</p>:r.last_action==='decline'?<p>Extension declined</p>:null)}</div>;
-}
-
-function LoanActions({base,row,reload,manager=false,notify}:{notify?:(message:string)=>void;base:string;row:Loan;reload:()=>Promise<void>;manager?:boolean}){
+export function LoanActions({base,row,reload,manager=false,notify}:{notify?:(message:string)=>void;base:string;row:Loan;reload:()=>Promise<void>;manager?:boolean}){
   const [day,pick]=useState(''),a=useAction();
   function send(action:TermAction){
     void a.act(async()=>{
       await api(base+'equipment/terms',{loan:row.loan,revision:row.revision,action,day:action==='schedule'||action==='extend'?day:undefined});
-      notify?.(row.reference+' / '+({approve:'Extension approved',decline:'Extension declined',schedule:'Return date set',extend:'Extension requested',withdraw:'Extension withdrawn'})[action]);
+      notify?.(row.title+': '+({approve:'they can keep it longer',decline:'it must come back on the old day',schedule:'the day is set',extend:'we asked for more time',withdraw:'you do not ask for more time'})[action]);
       await reload();
     });
   }
-  if(row.returning)return <small>Return in progress</small>;
-  if(manager&&row.own)return <small>Another manager must review your loan.</small>;
+  if(row.returning)return <small>On the way back</small>;
+  if(manager&&row.own)return <small>Another manager must decide about your loan.</small>;
   if(row.requested)return <div className="buttons">
-    {manager?<><Button color="primary" disabled={a.busy||row.requested<row.today} onClick={()=>send('approve')}>Approve extension</Button>
-      <Button variant="outline" disabled={a.busy} onClick={()=>send('decline')}>Decline extension</Button>
-      {row.requested<row.today&&<small>The requested date has passed.</small>}</>:
-      <Button variant="outline" disabled={a.busy} onClick={()=>send('withdraw')}>Withdraw extension</Button>}
+    {manager?<><Button color="primary" disabled={a.busy||row.requested<row.today} onClick={()=>send('approve')}>Yes, keep it longer</Button>
+      <Button variant="outline" disabled={a.busy} onClick={()=>send('decline')}>No</Button>
+      {row.requested<row.today&&<small>That day is over already.</small>}</>:
+      <Button variant="outline" disabled={a.busy} onClick={()=>send('withdraw')}>Do not ask for more time</Button>}
     {a.notice}</div>;
-  if(manager&&row.due)return <small>On loan</small>;
-  const label=manager?'Set return date':'Request extension';
-  if(row.due==='9999-12-31')return <small>Latest supported return date</small>;
+  if(manager&&row.due)return null;
+  const label=manager?'Set a day':'Keep it longer';
+  if(row.due==='9999-12-31')return <small>No later day is possible</small>;
   const min=row.due&&row.due>=row.today?new Date(Date.parse(row.due)+86400000).toISOString().slice(0,10):row.today;
   return <Collapse ghost><CollapseTitle>{label}</CollapseTitle><CollapseContent>
     <form onSubmit={e=>{e.preventDefault();send(manager?'schedule':'extend');}}>
-      <label>{manager?'Return date (UTC)':'New return date (UTC)'}<Input type="date" required min={min} max="9999-12-31" value={day} onChange={e=>pick(e.target.value)}/></label>
-      <Button type="submit" disabled={!day||day<min||a.busy} color="primary">{manager?'Save return date':'Submit extension'}</Button>
+      <label>{manager?'Back on':'Keep it until'}<Input type="date" required min={min} max="9999-12-31" value={day} onChange={e=>pick(e.target.value)}/></label>
+      <Button type="submit" disabled={!day||day<min||a.busy} color="primary">{manager?'Save the day':'Ask for more time'}</Button>
       {a.notice}
     </form>
   </CollapseContent></Collapse>;
@@ -97,50 +73,24 @@ function LoanActions({base,row,reload,manager=false,notify}:{notify?:(message:st
 
 type Reminders={overdue:number;soon:number;pending:number};
 
-export function BorrowerReminders({base,show}:{base:string;show:()=>void}){
-  const {data}=useResource<Reminders>(base+'equipment/my-reminders',60000);
-  if(!data||!data.overdue&&!data.soon)return null;
-  return <Alert color={data.overdue?'warning':'info'} variant="soft">
-    <div><strong>Equipment returns</strong><p>{data.overdue} overdue · {data.soon} due in the next seven days</p></div>
-    <Button variant="outline" onClick={show}>Review my equipment</Button>
-  </Alert>;
-}
-
+const loanFilters=[['all','Everything'],['pending','They want more time'],['overdue','Late'],['week','Back in 7 days'],['unset','No date'],['returning','On the way back']];
+// Things that people borrowed. A manager sets the day, and says yes or no to more time.
 export function LoanReview({base}:{base:string}){
-  const [open,toggle]=useState(false),[filter,choose]=useState('all'),[term,search]=useState(''),[page,go]=useState(0);
-  const [notice,notify]=useState('');
-  const summary=useResource<Reminders>(base+'equipment/team-reminders',30000);
-  const params=new URLSearchParams({filter,term,page:String(page)});
-  const list=useResource<{rows:Loan[];more:boolean}>(open?base+'equipment/review?'+params:null,30000);
-  return <section className="data-panel" id="equipment-loans" tabIndex={-1} aria-label="Equipment returns">
-    {summary.data&&!!(summary.data.overdue+summary.data.soon+summary.data.pending)&&
-      <p>Equipment awaiting return / {summary.data.overdue} overdue · {summary.data.soon} due within seven days · {summary.data.pending} pending extensions</p>}
-    <Collapse onToggle={e=>toggle(e.currentTarget.open)}><CollapseTitle>Equipment loans and extensions</CollapseTitle>
-      <CollapseContent>
-        <div className="triage-controls"><p>Dates use UTC. The borrower keeps the equipment until a provider records its return.</p></div>
-        {notice&&<p role="status">{notice}</p>}
-        <div className="triage-controls">
-          <label>Loan status<NativeSelect value={filter} onChange={e=>{choose(e.target.value);go(0);}}>
-            <option value="all">All current loans</option><option value="pending">Extension requested</option>
-            <option value="overdue">Overdue</option><option value="week">Due within seven days</option>
-            <option value="unset">No due date</option><option value="returning">Return in progress</option>
-          </NativeSelect></label>
-          <Button variant="outline" disabled={list.updating} onClick={()=>void Promise.all([list.reload(),summary.reload()])}>Refresh loans</Button>
-        </div>
-        <Collection title="Current loans" label="Equipment" column="Return date" searchLabel="Equipment or borrower"
-          search={{value:term,change:v=>{search(v.slice(0,100));go(0);}}} error={list.error}
-          empty="No loans on this page." rows={list.data?.rows.map(r=>({id:r.loan,name:r.title,icon:Package,
-            detail:<>{r.reference} / {r.borrower}<div>Issued {time(r.issued_at)}</div></>,value:<Dates row={r}/>,
-            actions:<LoanActions key={r.loan+r.revision} row={r} base={base} notify={notify} reload={async()=>{await Promise.all([list.reload(),summary.reload()]);}} manager/>}))}/>
-        {(page>0||list.data?.more)&&<nav aria-label="Loan review pages">
-          <Button disabled={!page} onClick={()=>go(page-1)}>Previous loans</Button> Page {page+1} <Button disabled={!list.data?.more} onClick={()=>go(page+1)}>Next loans</Button>
-        </nav>}
-      </CollapseContent>
-    </Collapse>
-  </section>;
+  const [filter,choose]=useState('all'),[term,search]=useState(''),[page,go]=useState(0),[notice,notify]=useState('');
+  const summary=useResource<Reminders>(base+'equipment/team-reminders',30000),s=summary.data,params=new URLSearchParams({filter,term,page:String(page)});
+  const list=useResource<{rows:Loan[];more:boolean}>(base+'equipment/review?'+params,30000),things=(n:number)=>n===1?'One thing':numberWords(n)+' things';
+  const title=!s?'Things on loan':s.pending?(s.pending===1?'One person wants':numberWords(s.pending)+' people want')+' more time.':s.overdue?things(s.overdue)+(s.overdue===1?' is':' are')+' late.':s.soon?things(s.soon)+' must come back this week.':'No thing is late.';
+  return <div className="flex flex-col gap-stack"><Heading title={title} lead="A person keeps the thing until your team writes down that it came back."/><Feedback error={list.error||summary.error} message={notice}/>
+    <Sheet title="On loan now" id="equipment-loans"><div className="flex flex-wrap items-center gap-2.5"><SearchInput className="min-w-0 flex-[1_1_14rem] sm:max-w-md" aria-label="Find a thing or a person" placeholder="Find a thing or a person" maxLength={100} value={term} onValueChange={v=>{search(v.slice(0,100));go(0);}}/>
+      <NativeSelect className="w-auto" aria-label="Show" value={filter} onChange={e=>{choose(e.target.value);go(0);}}>{loanFilters.map(([v,name])=><option key={v} value={v}>{name}</option>)}</NativeSelect></div>
+      {!list.data?!list.error&&<p role="status" className="m-0">One moment…</p>:!list.data.rows.length?<p role="status" className="m-0 text-muted">{term||filter!=='all'||page?'Nothing matches.':'Nobody has a thing on loan.'}</p>:<Rows>{list.data.rows.map(r=>{
+        const late=!!r.due&&r.due<r.today;return <RowItem key={r.loan+r.revision} shape={<Pic text={r.title} kind="asset"/>} title={r.title} detail={(r.borrower??'Somebody')+' has it since '+sinceDay(r.issued_at)+'. Number '+r.reference+'.'+(r.requested?' They want it until '+sinceDay(r.requested+'T12:00:00')+'.':'')}>
+          <Tag tone={late?'error':r.requested?'warning':'neutral'}>{r.returning?'On the way back':!r.due?'No date':(late?'Late since ':'Back by ')+sinceDay(r.due+'T12:00:00')}</Tag>
+          <LoanActions row={r} base={base} notify={notify} manager reload={async()=>{await Promise.all([list.reload(),summary.reload()]);}}/></RowItem>;})}</Rows>}
+      {(page>0||list.data?.more)&&<nav aria-label="More things on loan" className="flex gap-2"><Button variant="outline" disabled={!page} onClick={()=>go(page-1)}>Back</Button><Button variant="outline" disabled={!list.data?.more} onClick={()=>go(page+1)}>More</Button></nav>}</Sheet></div>;
 }
 
-function receipt(row:Loan){
+export function receipt(row:Loan){
   if(!row.returned_at)return;
   const lines=['NounIQ equipment return receipt','Loan ID / '+row.loan,'Issue request / '+row.issue_run,
     'Reference / '+row.reference.replace(/[\r\n]+/g,' '),'Item / '+row.title.replace(/[\r\n]+/g,' '),
@@ -151,20 +101,20 @@ function receipt(row:Loan){
   const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}));
   link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-const descriptions={schedule:'Date set',extend:'Extension requested',approve:'Extension approved',decline:'Extension declined',withdraw:'Extension withdrawn'};
+const descriptions={schedule:'A manager set the day',extend:'You asked for more time',approve:'A manager said yes',decline:'A manager said no',withdraw:'You did not need more time'};
 type Term={revision:number;action:TermAction;due:string;requested:string|null;recorded_at:string};
-function ExtensionHistory({row,base}:{row:Loan;base:string}){
+export function ExtensionHistory({row,base}:{row:Loan;base:string}){
   const [page,go]=useState(0),[open,toggle]=useState(false);
   const list=useResource<{rows:Term[];more:boolean}>(open?base+'equipment/timeline?loan='+row.loan+'&page='+page:null);
-  return <Collapse ghost onToggle={e=>toggle(e.currentTarget.open)}><CollapseTitle>Return date history</CollapseTitle>
+  return <Collapse ghost onToggle={e=>toggle(e.currentTarget.open)}><CollapseTitle>How the day changed</CollapseTitle>
     <CollapseContent>
-      <p>Original date / {row.initial_due??'No due date'}</p><Feedback error={list.error}/>
+      <p>At the start: {row.initial_due?when(row.initial_due+'T12:00:00'):'no date'}</p><Feedback error={list.error}/>
       <ol>{list.data?.rows.map(change=><li key={change.revision}>
-        {descriptions[change.action]} / {change.requested??change.due} <small>({time(change.recorded_at)})</small>
+        {descriptions[change.action]}: {when((change.requested??change.due)+'T12:00:00')}. <small>{when(change.recorded_at,true)}</small>
       </li>)}</ol>
       {(page>0||list.data?.more)&&<div className="buttons">
-        <Button disabled={!page} onClick={()=>go(page-1)}>Newer decisions</Button>
-        <Button disabled={!list.data?.more} onClick={()=>go(page+1)}>Older decisions</Button>
+        <Button disabled={!page} onClick={()=>go(page-1)}>Newer</Button>
+        <Button disabled={!list.data?.more} onClick={()=>go(page+1)}>Older</Button>
       </div>}
     </CollapseContent>
   </Collapse>;

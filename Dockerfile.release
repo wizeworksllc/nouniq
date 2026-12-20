@@ -24,7 +24,8 @@ CMD ["node","src/server.ts"]
 
 FROM runtime AS migration
 COPY db ./db
-COPY scripts/kernel-migrations.ts scripts/migrate-release.ts ./scripts/
+# The last two do the copy and delete work of operator runbook 16.
+COPY scripts/kernel-migrations.ts scripts/migrate-release.ts scripts/workspace-archive.ts scripts/personal-data.ts ./scripts/
 CMD ["node","scripts/migrate-release.ts"]
 
 FROM runtime AS app

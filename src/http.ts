@@ -1,6 +1,7 @@
 import {isIP} from 'node:net';
 import {checkDownload} from './scan-download.ts';
 import {contact} from './contact.ts';
+import {pageTitle,sitePages} from './company.ts';
 import {serveSupport,type supportAuth} from './support-auth.ts';
 import {inboundRequest} from './inbound.ts';
 import { InvalidAnswers } from './intake.ts';
@@ -13,6 +14,14 @@ import { workspaceRequest, taskReport, InputError, uuidPattern } from './workspa
 
 const sourceContract = readFileSync(new URL('./source-api.openapi.json', import.meta.url));
 const site = readFileSync(new URL('./public.html',import.meta.url));
+const safe=(text:string)=>text.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+// Each page has its own title and description, also before the script runs.
+function sitePage(path:string,origin:string){
+  const about=sitePages[path]?.[1];
+  return site.toString().replace(/<title>.*<\/title>/,()=>'<title>'+safe(pageTitle(path))+'</title>'+(about?'':'\n  <meta name="robots" content="noindex">'))
+    .replace(/(<meta name="description" content=")[^"]*/,(_,tag)=>tag+safe(about??'This page is not here.'))
+    .replace('</head>',()=>about?'  <link rel="canonical" href="'+origin+path+'">\n</head>':'</head>');
+}
 const siteStyle = readFileSync(new URL('./public.css',import.meta.url));
 const siteBundle = readFileSync(new URL('../dist/public.js',import.meta.url));
 const home = readFileSync(new URL('./account.html', import.meta.url));
@@ -26,14 +35,15 @@ const bundle = readFileSync(new URL('../dist/workspace.js', import.meta.url));
 const design = readFileSync(new URL('./workspace.css', import.meta.url));
 const dashboardStyle = readFileSync(new URL('./dashboard.css', import.meta.url));
 const branding = new Map<string,{type:string;content:Buffer}>();
-for(const name of ['nouniq-horizontal-full.svg','nouniq-horizontal-ivory.svg','favicon.ico','favicon-32x32.png',
-  'apple-touch-icon.png','site.webmanifest','android-chrome-192x192.png','android-chrome-512x512.png']){
-  const svg=name.endsWith('.svg');
-  const type=svg?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.webmanifest')?'application/manifest+json':'image/png';
-  const content=readFileSync(new URL('../images/NounIQ-Brand-Assets/'+(svg?'svg/':'icons/')+name,import.meta.url));
-  branding.set((svg?'/branding/':'/icons/')+name,{type,content});
+for(const file of ['svg/color/nouniq-symbol-color.svg','svg/color/nouniq-horizontal-color.svg','svg/mono/nouniq-horizontal-ivory.svg','favicons/favicon.svg','favicons/favicon.ico',
+  'favicons/favicon-32x32.png','favicons/apple-touch-icon.png','favicons/site.webmanifest','favicons/android-chrome-192x192.png','favicons/android-chrome-512x512.png']){
+  const name=file.slice(file.lastIndexOf('/')+1);
+  const type=name.endsWith('.svg')?'image/svg+xml':name.endsWith('.ico')?'image/x-icon':name.endsWith('.webmanifest')?'application/manifest+json':'image/png';
+  const read=readFileSync(new URL('../images/NounIQ-Logo-Pack/'+file,import.meta.url));
+  // The list of icons in the logo pack points at the top of the site. Here the icons are under /icons.
+  const content=name==='site.webmanifest'?Buffer.from(read.toString('utf8').replaceAll('"/android','"/icons/android')):read;
+  branding.set((file.startsWith('svg/')?'/branding/':'/icons/')+name,{type,content});
 }
-const campus = readFileSync(new URL('./campus.jpg', import.meta.url));
 const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
 const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + tenantId + ')/files/([1-9][0-9]{0,9})/(' + tenantId + ')$', 'i');
 const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
@@ -53,6 +63,15 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
 
 export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>) {
   const handleAuth = toNodeHandler(auth);
+  // A page asks for this at the end of each visit, so one answer serves everybody for ten seconds.
+  let health={at:0,works:true};
+  const status=async()=>{
+    if(Date.now()-health.at>10000){
+      health={...health,at:Date.now()};
+      try{await ready?.();health={at:Date.now(),works:true};}catch{health={at:Date.now(),works:false};}
+    }
+    return {works:health.works,at:new Date(health.at).toISOString()};
+  };
   return createServer(async (req, res) => {
     const reply = (status: number, value: unknown) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -73,6 +92,8 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       const platform=new URL(origin);
       const host=req.headers.host?.toLowerCase()??'';
       const path=new URL(req.url??'/',origin).pathname;
+      // Link checkers ask for the head of a page. Node sends no body for them.
+      if(req.method==='HEAD'&&!path.startsWith('/api/'))req.method='GET';
       let portalOrigin=origin;
       if(host!==platform.host){
         const hostname=host.split(':')[0];
@@ -85,8 +106,15 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
           return res.end(site.toString().replace('<head>','<head><meta name="portal" content="'+slug+'"><meta name="platform" content="'+platform.origin+'">'));
         }
         if(!path.startsWith('/api/support/'+slug+'/')&&
-          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-full.svg','/icons/favicon.ico','/favicon.ico'].includes(path)))
+          !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-color.svg','/icons/favicon.ico','/icons/favicon.svg','/favicon.ico'].includes(path)))
           return reply(404,{error:'Unknown portal page.'});
+      }
+      if(req.method==='GET'&&path==='/api/status')return reply(200,await status());
+      if(req.method==='GET'&&['/robots.txt','/sitemap.xml','/.well-known/security.txt'].includes(path)){
+        res.writeHead(200,{'Content-Type':(path==='/sitemap.xml'?'application/xml':'text/plain')+'; charset=utf-8'});
+        return res.end(path==='/robots.txt'?['User-agent: *','Disallow: /workspace','Disallow: /api/','Sitemap: '+origin+'/sitemap.xml',''].join('\n'):
+          path==='/sitemap.xml'?'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+Object.keys(sitePages).map(p=>'<url><loc>'+origin+p+'</loc></url>').join('')+'</urlset>\n':
+          ['Contact: '+origin+'/contact?topic=security','Expires: '+new Date(Date.now()+180*86400000).toISOString(),'Preferred-Languages: en','Canonical: '+origin+path,'Policy: '+origin+'/security',''].join('\n'));
       }
       if(path==='/api/contact'&&req.method==='POST'){
         if(req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
@@ -94,9 +122,6 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       }
       if (req.method === 'GET' && path === '/appearance.js') {
         res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(appearance);
-      }
-      if (req.method==='GET' && path==='/campus.jpg') {
-        res.writeHead(200,{'Content-Type':'image/jpeg'});return res.end(campus);
       }
       const brand=branding.get(path==='/favicon.ico'?'/icons/favicon.ico':path);
       if(req.method==='GET' && brand){
@@ -114,9 +139,10 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       }
       if(req.method==='GET'){
         const params=new URL(req.url!,origin).searchParams;
+        const page=path.replace(/(.)\/$/,'$1');
         const account=path==='/login'||path==='/signup'||path==='/'&&(params.has('account')||params.has('recovery'));
         const asset=account?home:path==='/account.js'?script:path==='/public.js'?siteBundle:path==='/public.css'?siteStyle:
-          ['/', '/product','/solutions','/pricing','/docs','/contact'].includes(path)||/^\/support(?:\/[a-z0-9-]+)?\/?$/.test(path)?site:null;
+          Object.hasOwn(sitePages,page)?sitePage(page,origin):/^\/support\/(?:[a-z0-9-]+\/?)?$/.test(path)?site:null;
         if(asset){
           const mime=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html';
           res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});
@@ -144,7 +170,10 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         return;
       }
       const match = req.method === 'GET' ? queue.exec(path) : req.method === 'POST' ? completion.exec(path) : null;
-      if (!match && !path.startsWith('/api/tenants/') && !path.startsWith('/api/workspaces')) return reply(404, { error: 'Unknown endpoint' });
+      if (!match && !path.startsWith('/api/tenants/') && !path.startsWith('/api/workspaces')) {
+        if(req.method!=='GET'||path.startsWith('/api/')||!req.headers.accept?.includes('text/html'))return reply(404, { error: 'Unknown endpoint' });
+        res.writeHead(404,{'Content-Type':'text/html; charset=utf-8'});return res.end(sitePage(path,origin));
+      }
       if (req.method === 'POST' && req.headers.origin !== origin) return reply(403, { error: 'Same-origin request required' });
       const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
       if (!session) return reply(401, { error: 'Sign in to continue' });

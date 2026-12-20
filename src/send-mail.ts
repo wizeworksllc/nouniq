@@ -12,20 +12,20 @@ export async function sendMail(claim:MailClaim,origin:string):Promise<'sent'|'su
   link.searchParams.set(claim.required_role==='initiator'?'request':'q',claim.run);
   const view=notificationView(claim.event);
   if(view)link.searchParams.set('view',view);
-  const title=claim.confirmation?'Please confirm your request resolution':mailSubjects[claim.event];
+  const title=claim.confirmation?'Does it work now? Please tell us':mailSubjects[claim.event];
   try {
     if(claim.portal){
       const portal=new URL('/support/'+claim.portal,origin);
       if(claim.domain)portal.hostname=claim.domain;
       await capture.smtp.sendMail({from:capture.from,to:{name:'',address:claim.recipient_email},
         messageId:'<'+claim.id+'@nouniq.test>',subject:title,
-        text:[title,'Ticket #'+claim.run.slice(0,8),'','Verify your email at your support portal to see this ticket.',portal.href].join('\n')});
+        text:[title,'Number '+claim.run.slice(0,8),'','Open your question here. We send you a code by email, so nobody else can read it.',portal.href].join('\n')});
       return 'sent';
     }
     const replyTo=process.env.NOUNIQ_REPLY_ADDRESS;
     await smtp.sendMail({replyTo:(claim.event==='information.requested'||claim.event==='information.reminded')&&!claim.confirmation?replyTo:undefined,from,to:{name:'',address:claim.recipient_email},
       messageId:'<'+claim.id+'@nouniq.test>',subject:title,
-      text:[title,claim.definition,...(claim.question?[claim.question]:[]),...(claim.confirmation?['Choose Confirm resolution or Still needs work in your request.']:[]),'','Open your NounIQ workspace:',link.href].join('\n') });
+      text:[title,claim.definition,...(claim.question?[claim.question]:[]),...(claim.confirmation?['Open your request and tap “Yes, it works” or “No, something is wrong”.']:[]),'','Open NounIQ:',link.href].join('\n') });
     return 'sent';
   } catch { return 'failed'; }
 }

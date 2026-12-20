@@ -41,6 +41,18 @@ export async function board(cmd:Command){
   return {services:await services(cmd),rows};
 }
 
+// What a worker may read: the posts of the services this person can use, with the feedback of the readers.
+export type Guide=Current & {author:string;followers:number;helpful:number;negative:number};
+export async function library({db,who}:Command,allowed:string[]):Promise<Guide[]>{
+  return (await db.query(latest+'SELECT '+fields+`,u.name AS author,
+    (SELECT count(*)::int FROM responses r WHERE r.id=p.id AND following) AS followers,
+    (SELECT count(*)::int FROM responses r WHERE r.id=p.id AND r.revision=p.revision AND helpful) AS helpful,
+    (SELECT count(*)::int FROM responses r WHERE r.id=p.id AND r.revision=p.revision AND NOT helpful) AS negative
+    FROM current_posts p JOIN kernel.people u ON (u.tenant,u.actor)=(p.tenant,p.author)
+    WHERE p.definition=ANY($2::text[]) AND p.phase NOT IN ('withdrawn','ended') AND (p.state<>'resolved' OR p.created_at>now()-interval '7 days')
+    ORDER BY (p.kind='guide'),p.created_at DESC,p.id`,[who.tenant,allowed])).rows;
+}
+
 export async function notices({db,who}:Command,allowed:string[]){
   return (await db.query(latest+'SELECT '+fields+`,
     coalesce(r.sequence,0) AS sequence,coalesce(r.following,false) AS following,

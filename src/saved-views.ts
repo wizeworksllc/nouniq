@@ -3,9 +3,9 @@ import {InvalidPublication,record,type Command} from './kernel.ts';
 
 const fields:Record<string,Record<string,number|string[]>>={
   initiator:{status:['All requests','Open requests','Closed requests','Waiting for me','Failed fulfillment','Closed without reply','Withdrawn requests'],term:256},
-  provider:{filter:['All work','Due today','Overdue','Awaiting reply','High or urgent'],order:['Highest priority','Due soonest','Oldest step','Service name'],term:256,service:100},
+  provider:{filter:['All work','Due today','Overdue','Awaiting reply','High or urgent'],order:['Do first','Highest priority','Due soonest','Oldest step','Service name'],term:256,service:100},
   forecast:{minutes:8,productive:8,growth:8,extra:8,include:['true','false']},
-  manager:{owner:256,service:100,state:['','approval','reply','escalated'],term:256,approvalTerm:256,systemTerm:256},
+  manager:{owner:256,service:100,state:['','approval','reply','escalated','stuck','nobody','system','done'],term:256,approvalTerm:256,systemTerm:256},
   designer:{filter:Object.keys(historyFilters)}
 };
 export type ViewRole='forecast'|'initiator'|'provider'|'manager'|'designer';

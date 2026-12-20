@@ -1,7 +1,8 @@
+// What the person who asked reads when a worker could not give the access.
 export const accessOutcomes={
-  license:'No license is available. Contact the service owner to discuss alternatives.',
-  budget:'Funding is unavailable for this request. Contact your manager to review the budget.',
-  eligibility:'This account is ineligible for the requested access. Contact the service owner for details.',
-  unavailable:'The requested service is unavailable. Contact support for alternatives.'
+  license:'There is no free license now. Ask the person who looks after this service what else is possible.',
+  budget:'There is no money for this now. Ask your manager about the budget.',
+  eligibility:'Your account may not have this access. Ask the person who looks after this service why.',
+  unavailable:'The service does not work now. Ask for help if you need something else.'
 };
 export type AccessFailure=keyof typeof accessOutcomes;

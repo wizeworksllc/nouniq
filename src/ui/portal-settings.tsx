@@ -1,163 +1,93 @@
-import {Button,Checkbox,Collapse,CollapseContent,CollapseTitle,Fieldset,FieldsetLegend,Input,NativeSelect,Textarea} from '@wizeworks/silicaui-react';
-import {FileInput} from '@wizeworks/silicaui-react';
-import {Questions} from './intake.tsx';
-import {encodeFile} from './files.tsx';
+import {Button,Card,CardBody,Checkbox,FileInput,Input,NativeSelect,Switch,Textarea} from '@wizeworks/silicaui-react';
+import {ChevronRight,ExternalLink,Plus,Search} from 'lucide-react';
 import {useState} from 'react';
-import {api,Feedback,useAction,useResource,type Person} from './common.tsx';
 import type {PortalService,PortalSettings,SupportForm} from '../support.ts';
+import {api,Feedback,useAction,useResource,type Person} from './common.tsx';
+import {encodeFile} from './files.tsx';
+import type {Go} from './frame.tsx';
+import {changed} from './give.tsx';
+import {Questions} from './intake.tsx';
+import type {Organization} from './organization.tsx';
+import {field,firstName,pictureFor,RowItem,Rows,Sheet,Strip,Tag,tick} from './parts.tsx';
+import {Fold} from './service-report.tsx';
+import {row,SettingPage,wide} from './setting-page.tsx';
 
-const defaults:PortalSettings={slug:'',title:'',intro:'Tell us what happened or check the progress of a ticket.',
-  enabled:false,revision:0,accent:'teal',forms:[
-    {topic:'Report a problem',prompt:'What did you expect to happen, and what happened instead?',provider:''},
-    {topic:'Ask a question',prompt:'What can we help you with?',provider:''}
-  ]};
+const fresh:PortalSettings={slug:'',title:'How can we help you?',intro:'Tell us what is wrong, or look at your request.',enabled:false,revision:0,accent:'teal',forms:[
+  {topic:'Something is wrong',prompt:'What did you expect, and what happened?',provider:''},{topic:'I have a question',prompt:'What do you want to know?',provider:''}]};
+const colors=[['teal','Teal'],['plum','Plum'],['slate','Slate']];
+type Routes={services?:PortalService[];org?:Organization;workers:Person[]};
 
-export function PortalAdmin({base,people}:{base:string;people:Person[]}){
-  const url=base+'support-portal';
-  const {data,reload,error}=useResource<PortalSettings|null>(url);
-  const routes=useResource<PortalService[]>(url+'/routes');
-  const org=useResource<import('./organization.tsx').Organization>(base+'organization');
-  const [draft,set]=useState<PortalSettings>(),action=useAction();
-  const value=draft??data??defaults;
-  const change=(patch:Partial<PortalSettings>)=>set({...value,...patch});
-  const form=(index:number,patch:Partial<SupportForm>)=>change({forms:value.forms.map((f,i)=>i===index?{...f,...patch}:f)});
-  const [part,selectPart]=useState('Branding');
-  const articles=value.articles??[];
-  const [uploading,upload]=useState(false),[fileError,fileWarning]=useState('');
-  const domainUrl=data?.verified&&data.domain?location.protocol+'//'+data.domain+(location.port?':'+location.port:''):'';
-  const providers=people.filter(p=>p.roles.includes('provider'));
-  return <Collapse><CollapseTitle>Public support portal</CollapseTitle><CollapseContent>
-    <Feedback error={error}/>
-    {data?.enabled&&<p>Share <a href={'/support/'+data.slug} target="_blank" rel="noopener">{location.origin+'/support/'+data.slug}</a></p>}
-    {data?.domain&&<section className="portal-domain">
-      <h3>Custom domain</h3>
-      {data.verified?<p>{data.enabled?<a target="_blank" rel="noopener" href={domainUrl}>{domainUrl}</a>:'Verified while offline'}</p>:<>
-        {data.domain.endsWith('.localhost')?<p>Connect this browser preview without changing public DNS.</p>:<>
-          <p>Publish a TXT record at <strong>_nouniq.{data.domain}</strong> with the following value.</p>
-          <code>nouniq-verification={data.challenge}</code>
-          <p>Route this host to the application separately. Verification checks ownership only.</p>
-        </>}
-        <Button type="button" color="primary" variant="outline" disabled={!!draft||action.busy}
-          onClick={()=>void action.act(async()=>{await api(url+'/verify',{revision:data.revision});await reload();return 'Domain connected.';})}>
-          Verify domain</Button>
-      </>}
-    </section>}
-    {data!==undefined&&<form className="intake-form portal-editor" noValidate onSubmit={e=>{
-      e.preventDefault();
-      const first=e.currentTarget.querySelector<HTMLInputElement>('input:invalid,textarea:invalid,select:invalid');
-      if(first){
-        const target=first.closest<HTMLElement>('[data-part]')?.dataset.part;
-        if(target)selectPart(target);
-        requestAnimationFrame(()=>first.reportValidity());return;
-      }
-      void action.act(async()=>{
-      await api(url,value);await reload();set(undefined);
-      return value.enabled?'Support portal published.':'Support portal is offline.';
-    });}}>
-      <label><Checkbox color="primary" checked={value.enabled} onChange={e=>change({enabled:e.target.checked})}/>Enable public support portal</label>
-      <small>Branding, published articles and questions are public. Routing stays private. Customers verify their email before submitting or tracking tickets.</small>
-      <div className="buttons" role="group" aria-label="Portal sections">
-        {['Branding','Intake','Knowledge','Preview'].map(name=><Button key={name} type="button" variant={name===part?'solid':'outline'} color="primary"
-          aria-pressed={name===part} onClick={()=>selectPart(name)}>{name}</Button>)}
-      </div>
-      <div hidden={part!=='Branding'} data-part="Branding">
-      <label>Saved draft lifetime<NativeSelect value={value.draftDays??''} onChange={e=>change({draftDays:Number(e.target.value)||null})}>
-        <option value="">Until submitted or discarded</option>
-        {[7,30,90,180,365].map(n=><option value={n} key={n}>{n} days after last save</option>)}
-      </NativeSelect></label>
-      <small>Applies to new saves. Existing drafts keep their expiry. Submitted tickets and files are unaffected.</small>
-      <label>Portal address<Input required pattern="[a-z0-9][a-z0-9\-]{1,38}[a-z0-9]" readOnly={!!data} maxLength={40} value={value.slug}
-        onChange={e=>change({slug:e.target.value.toLowerCase()})} placeholder="your-organization"/></label>
-      <small>{location.origin}/support/{value.slug||'your-organization'} &middot; Permanent after saving. Use 3 to 40 lowercase letters, numbers or hyphens.</small>
-      <label>Portal title<Input required maxLength={80} value={value.title} onChange={e=>change({title:e.target.value})}/></label>
-      <label>Portal introduction<Textarea required maxLength={240} value={value.intro} onChange={e=>change({intro:e.target.value})}/></label>
-      <label>Accent color<NativeSelect value={value.accent} onChange={e=>change({accent:e.target.value})}>
-        <option value="teal">Teal</option><option value="plum">Plum</option><option value="slate">Slate</option>
-      </NativeSelect></label>
-      <Fieldset><FieldsetLegend>Brand and address</FieldsetLegend>
-        <label>Organization name<Input value={value.identityLabel??''} maxLength={60} onChange={e=>change({identityLabel:e.target.value})}/></label>
-        <label>Support hours or footer<Input value={value.footer??''} maxLength={180} onChange={e=>change({footer:e.target.value})}/></label>
-        <label>Organization logo<FileInput accept=".png,.jpg,.jpeg" disabled={uploading||action.busy} onChange={async e=>{
-          const file=e.target.files?.[0];if(!file)return;
-          fileWarning('');upload(true);
-          try{
-            if(!file.size||file.size>262144||!/\.(png|jpe?g)$/i.test(file.name))throw Error('Choose a PNG or JPEG up to 256 KiB.');
-            const logo=await encodeFile({file,id:crypto.randomUUID()});
-            set(previous=>({...(previous??value),logo}));
-          }catch(err){fileWarning((err as Error).message);}
-          finally{upload(false);}
-        }}/></label><small>PNG or JPEG, up to 256 KiB. Use a logo designed for a light background.</small>
-        <Feedback error={fileError}/>
-        {value.logo&&<div><span>{value.logo.name}</span> <Button type="button" variant="outline" onClick={()=>change({logo:null})}>Remove logo</Button></div>}
-        <label>Custom domain<Input maxLength={240} value={value.domain??''} placeholder="help.example.com"
-          onChange={e=>change({domain:e.target.value.toLowerCase()})}/></label>
-        <small>Save the hostname, then verify ownership above. Clear the field and save to disconnect it.</small>
-        <Button type="button" variant="outline" disabled={!value.slug} onClick={()=>change({domain:value.slug+'.localhost'})}>Use local preview domain</Button>
-      </Fieldset>
-      </div>
-      <div hidden={part!=='Intake'} data-part="Intake">
-      {value.forms.map((f,i)=><Fieldset key={i}><FieldsetLegend>Support form {i+1}</FieldsetLegend>
-        <label>Topic<Input required maxLength={48} value={f.topic} onChange={e=>form(i,{topic:e.target.value})}/></label>
-        <label>Question for the customer<Input required maxLength={160} value={f.prompt} onChange={e=>form(i,{prompt:e.target.value})}/></label>
-        <label>Route tickets to<NativeSelect value={f.team?'team/'+f.team:f.service?'service/'+f.service:f.provider} onChange={e=>{
-          const v=e.target.value;
-          form(i,{provider:v.startsWith('team/')||v.startsWith('service/')?'':v,team:v.startsWith('team/')?v.slice(5):undefined,
-            includeService:false,service:v.startsWith('service/')?v.slice(8):undefined});
-        }}>
-          <option value="">Manager triage</option>
-          {f.team&&!org.data?.teams.some(t=>t.id===f.team)&&<option value={'team/'+f.team}>Unavailable team</option>}
-          {org.data?.teams.map(t=><option key={t.id} value={'team/'+t.id}>Team - {t.name}</option>)}
-          {f.service&&!routes.data?.some(s=>s.key===f.service)&&<option value={'service/'+f.service}>Service changed - select a version</option>}
-          {routes.data?.map(s=><option key={s.key} value={'service/'+s.key}>Service - {s.definition} v{s.version}</option>)}
-          {f.provider&&!providers.some(p=>p.actor===f.provider)&&<option value={f.provider}>Unavailable provider</option>}
-          {providers.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}
-        </NativeSelect></label>
-        <Feedback error={routes.error||org.error}/>
-        {f.service?<ServiceFields route={routes.data?.find(s=>s.key===f.service)} form={f} approve={includeService=>form(i,{includeService})}/>:
-          <small>Eligible services start with subject and details, use only human work and have no team audience restriction.</small>}
-        <Questions external questions={f.questions??[]} change={questions=>form(i,{questions})}/>
-        {value.forms.length>1&&<Button type="button" variant="outline" onClick={()=>change({forms:value.forms.filter((_,n)=>n!==i)})}>Remove form {i+1}</Button>}
-      </Fieldset>)}
-      {value.forms.length<8&&<Button type="button" variant="outline" onClick={()=>change({forms:[...value.forms,{topic:'',prompt:'',provider:''}]})}>Add support form</Button>}
-      </div>
-      <div hidden={part!=='Knowledge'} data-part="Knowledge">
-      <Fieldset><FieldsetLegend>Knowledge base</FieldsetLegend>
-        <small>Published articles are visible to everyone who opens this portal. Save settings to apply changes.</small>
-        {articles.map((a,i)=>{
-          const edit=(patch:Partial<typeof a>)=>change({articles:articles.map(item=>item.id===a.id?{...item,...patch}:item)});
-          return <Fieldset key={a.id}><FieldsetLegend>Article {i+1}</FieldsetLegend>
-            <label>Article title<Input required value={a.title} maxLength={120} onChange={e=>edit({title:e.target.value})}/></label>
-            <label>Category<Input required value={a.category} maxLength={60} onChange={e=>edit({category:e.target.value})}/></label>
-            <label>Article content<Textarea required rows={6} value={a.body} maxLength={6000} onChange={e=>edit({body:e.target.value})}/></label>
-            <label><Checkbox color="primary" checked={a.published} onChange={e=>edit({published:e.target.checked})}/>Publish article</label>
-            <Button type="button" variant="outline" onClick={()=>change({articles:articles.filter(item=>item.id!==a.id)})}>Remove article {i+1}</Button>
-          </Fieldset>;
-        })}
-        <Button type="button" variant="outline" disabled={articles.length>=30}
-          onClick={()=>change({articles:[...articles,{id:crypto.randomUUID(),title:'',body:'',category:'General',published:false}]})}>Add article</Button>
-      </Fieldset>
-      </div>
-      {part==='Preview'&&<section className="data-panel"><h2>{value.title||'Support portal'}</h2>
-        <p>{value.intro}</p><h3>How can we help?</h3>
-        {value.forms.map((f,i)=><p key={i}><strong>{f.topic}</strong> · {f.prompt}</p>)}
-        <h3>Published guides</h3>{articles.filter(a=>a.published).map(a=><p key={a.id}>{a.title} · {a.category}</p>)}
-        <p>{value.footer}</p>
-      </section>}
-      <div className="buttons portal-save"><Button color="primary" type="submit" disabled={uploading||action.busy}>Save portal settings</Button>
-        <small>{value.enabled?'Saves all sections and publishes changes.':'Saves all sections and keeps the portal offline.'}</small></div>
-    </form>}{action.notice}
-  </CollapseContent></Collapse>;
+export function PortalPage({base,title,people,go}:{base:string;title:string;people:Person[];go:Go}){
+  const url=base+'support-portal',saved=useResource<PortalSettings|null>(url),services=useResource<PortalService[]>(url+'/routes'),org=useResource<Organization>(base+'organization');
+  const [draft,setDraft]=useState<PortalSettings>(),[open,setOpen]=useState(-1),[guide,setGuide]=useState(''),a=useAction();
+  const now=draft??saved.data??fresh,change=(patch:Partial<PortalSettings>)=>setDraft({...now,...patch}),form=(i:number,patch:Partial<SupportForm>)=>change({forms:now.forms.map((f,n)=>n===i?{...f,...patch}:f)});
+  const routes={services:services.data,org:org.data,workers:people.filter(p=>p.roles.includes('provider'))},guides=now.articles??[],isNew=saved.data===null,live=!!saved.data?.enabled,home=saved.data?.verified&&saved.data.domain?location.protocol+'//'+saved.data.domain+(location.port?':'+location.port:''):'/support/'+saved.data?.slug;
+  const save=(next:PortalSettings)=>void a.act(async()=>{await api(url,next);await saved.reload();setDraft(undefined);changed();return next.enabled?'It is on the page now.':'Saved. The page is off.';});
+  if(saved.data===undefined)return <SettingPage go={go} title="Support page for customers"><Feedback error={saved.error}/></SettingPage>;
+  return <SettingPage go={go} title="Support page for customers" lead="People outside the company ask here. They need no account." actions={live&&<Button variant="outline" className="no-underline" render={<a href={home} target="_blank" rel="noopener"/>}><ExternalLink size={18}/>Open the page</Button>}>
+    <Feedback error={services.error||org.error}/>{!draft&&a.notice}
+    {!draft&&!live&&!isNew&&<Strip actions={<Button color="primary" disabled={a.busy} onClick={()=>save({...now,enabled:true})}>Turn it on</Button>}><strong>The page is off.</strong> Only you see what is here.</Strip>}
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]"><div className="flex min-w-0 flex-col gap-4">
+      <Sheet label="How it looks"><div className="flex flex-col gap-5">
+        {isNew&&<label className={field}>Short name in the web address<Input required maxLength={40} placeholder="kestrel-foods" value={now.slug} onChange={e=>change({slug:e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'-')})}/><small>The page is at {location.host}/support/{now.slug||'your-name'}. You cannot change this name later.</small></label>}
+        <label className={field}>Title<Input required maxLength={80} value={now.title} onChange={e=>change({title:e.target.value})}/></label>
+        <div role="group" aria-labelledby="page-color" className="flex flex-col gap-1.5"><span id="page-color" className="font-semibold">Color</span><div className="flex flex-wrap gap-3.5 p-1">{colors.map(([id,name])=><Button key={id} color="primary" data-accent={id} aria-label={name} aria-pressed={now.accent===id} className={'btn-square '+(now.accent===id?'outline-2 outline-offset-3 outline-base-content':'')} onClick={()=>change({accent:id})}/>)}</div></div>
+        <Address now={now} saved={saved.data} change={change} url={url} reload={saved.reload} dirty={!!draft}/></div></Sheet>
+      <Sheet title="What they can ask about" id="portal-topics"><Rows>{now.forms.map((f,i)=><RowItem key={i} title={f.topic||'A new topic'} detail={goesTo(f,routes)} label={'Change the topic '+(f.topic||'without a name')} open={()=>setOpen(open===i?-1:i)} below={open===i&&<Topic f={f} routes={routes} change={patch=>form(i,patch)} remove={now.forms.length>1?()=>{change({forms:now.forms.filter((_,n)=>n!==i)});setOpen(-1);}:undefined}/>}>
+          <Switch color="primary" className="relative z-1" aria-label={'Customers can ask about '+(f.topic||'this topic')} checked={!f.off} onCheckedChange={on=>form(i,{off:on?undefined:true})}/></RowItem>)}</Rows>
+        {now.forms.length<8&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>{change({forms:[...now.forms,{topic:'',prompt:'What can we do for you?',provider:''}]});setOpen(now.forms.length);}}><Plus size={18}/>Add a topic</Button>}</Sheet>
+      <Sheet title="Guides for customers" id="portal-guides" lead={guides.length?undefined:'A good guide answers the question before somebody asks.'}><Rows>{guides.map(g=>{const edit=(patch:Partial<typeof g>)=>change({articles:guides.map(x=>x.id===g.id?{...x,...patch}:x)});return <RowItem key={g.id} title={g.title||'A new guide'} detail={g.category} label={'Change the guide '+(g.title||'without a title')} open={()=>setGuide(guide===g.id?'':g.id)}
+          below={guide===g.id&&<div className="flex flex-col gap-4 rounded-2xl bg-shell p-4"><div className={row}><label className={field+wide}>Title<Input autoFocus maxLength={120} value={g.title} onChange={e=>edit({title:e.target.value})}/></label><label className={field+wide}>Subject<Input maxLength={60} value={g.category} onChange={e=>edit({category:e.target.value})}/></label></div>
+            <label className={field}>Text<Textarea className="w-full" rows={6} maxLength={6000} value={g.body} onChange={e=>edit({body:e.target.value})}/></label><Button variant="ghost" size="sm" color="error" className="self-end" onClick={()=>change({articles:guides.filter(x=>x.id!==g.id)})}>Take it out</Button></div>}>
+          <Switch color="primary" className="relative z-1" aria-label={'Customers can read '+(g.title||'this guide')} checked={g.published} onCheckedChange={on=>edit({published:on})}/></RowItem>;})}</Rows>
+        {guides.length<30&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>{const id=crypto.randomUUID();change({articles:[...guides,{id,title:'',body:'',category:'Help',published:false}]});setGuide(id);}}><Plus size={18}/>Write a guide</Button>}</Sheet>
+      <Sheet label="More about the page"><Fold title="Company name, logo and small text"><More now={now} change={change}/></Fold></Sheet></div>
+    <Preview now={now} title={title}/></div>
+    {draft&&<div role="region" aria-label="Save your changes" className="sticky bottom-20 z-10 md:bottom-4"><Strip tone="primary" actions={<><Button variant="ghost" disabled={a.busy} onClick={()=>setDraft(undefined)}>Throw it away</Button>{!now.enabled&&<Button variant="outline" disabled={a.busy} onClick={()=>save(now)}>Save it</Button>}<Button color="primary" disabled={a.busy} onClick={()=>save({...now,enabled:true})}>{now.enabled?'Save it':'Save it and turn it on'}</Button></>}>
+      {a.error?<span role="alert">{a.error}</span>:now.enabled?'Customers see the change after you save it.':'Customers do not see the page yet.'}</Strip></div>}
+    {live&&!draft&&<Button variant="ghost" color="error" className="self-start" disabled={a.busy} onClick={()=>save({...now,enabled:false})}>Turn the page off</Button>}</SettingPage>;
 }
 
-function ServiceFields({route,form,approve}:{route?:PortalService;form:SupportForm;approve:(value:boolean)=>void}){
-  if(!route)return <p>Choose a current version before publishing.</p>;
-  return <>
-    <p>Subject and details fill {route.labels[0]} and {route.labels[1]} in this version.</p>
-    {!!route.extra.length&&<Fieldset><FieldsetLegend>Additional service questions</FieldsetLegend>
-      <p>Review these labels and choices before sharing them on the public portal.</p>
-      <ul>{route.extra.map(q=><li key={q.id}>{q.label}{q.providerOnly?' (restricted answer)':''} / {q.kind??'text'} / {q.required?'required':'optional'}
-        {q.options&&' / '+q.options.join(', ')}{q.when&&' / shown when '+route.extra.find(p=>p.id===q.when?.question)?.label+' is '+q.when.equals}</li>)}</ul>
-      <label><Checkbox color="primary" checked={!!form.includeService} onChange={e=>approve(e.target.checked)}/>Publish service questions for {form.topic}</label>
-    </Fieldset>}
-  </>;
+function goesTo(f:SupportForm,{services,org,workers}:Routes){
+  if(f.team)return org?'Goes to '+(org.teams.find(t=>t.id===f.team)?.name??'a team that is gone'):'';
+  if(f.service){const s=services?.find(x=>x.key===f.service);return services?s?'Starts “'+s.definition+'”':'The workflow changed. Pick it again.':'';}
+  const person=workers.find(p=>p.actor===f.provider);
+  return f.provider?person?'Goes to '+firstName(person.name):'Goes to a person who cannot do the work now':'A manager sees it first';
+}
+function Topic({f,routes:{services,org,workers},change,remove}:{f:SupportForm;routes:Routes;change:(patch:Partial<SupportForm>)=>void;remove?:()=>void}){
+  const service=services?.find(s=>s.key===f.service);
+  return <div className="flex flex-col gap-4 rounded-2xl bg-shell p-4"><div className={row}><label className={field+wide}>Topic<Input autoFocus maxLength={48} value={f.topic} onChange={e=>change({topic:e.target.value})}/></label>
+      <label className={field+wide}>Who gets it<NativeSelect value={f.team?'team/'+f.team:f.service?'service/'+f.service:f.provider} onChange={e=>{const v=e.target.value,[kind]=v.split('/');change({provider:kind==='team'||kind==='service'?'':v,team:kind==='team'?v.slice(5):undefined,service:kind==='service'?v.slice(8):undefined,includeService:false});}}>
+        <option value="">A manager sees it first</option>{f.team&&!org?.teams.some(t=>t.id===f.team)&&<option value={'team/'+f.team}>A team that is gone</option>}{org?.teams.map(t=><option key={t.id} value={'team/'+t.id}>Team: {t.name}</option>)}
+        {f.service&&!service&&<option value={'service/'+f.service}>A workflow that changed</option>}{services?.map(s=><option key={s.key} value={'service/'+s.key}>Workflow: {s.definition}</option>)}
+        {f.provider&&!workers.some(p=>p.actor===f.provider)&&<option value={f.provider}>A person who cannot do the work now</option>}{workers.map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</NativeSelect></label></div>
+    <label className={field}>What we ask first<Input maxLength={160} value={f.prompt} onChange={e=>change({prompt:e.target.value})}/></label>
+    {service?.extra.length?<div className="flex flex-col gap-2"><p className="m-0">This workflow has more questions. Everybody can read them on the page:</p><ul className="m-0 pl-5">{service.extra.map(q=><li key={q.id}>{q.label}{q.options&&' ('+q.options.join(', ')+')'}{q.providerOnly&&' – the answer is private'}</li>)}</ul>
+      <label className={tick}><Checkbox color="primary" checked={!!f.includeService} onChange={e=>change({includeService:e.target.checked})}/>Customers can see these questions</label></div>:null}
+    <Questions external questions={f.questions??[]} change={questions=>change({questions})}/>{remove&&<Button variant="ghost" size="sm" color="error" className="self-end" onClick={remove}>Take the topic out</Button>}</div>;
+}
+
+function Address({now,saved,change,url,reload,dirty}:{now:PortalSettings;saved:PortalSettings|null;change:(patch:Partial<PortalSettings>)=>void;url:string;reload:()=>Promise<void>;dirty:boolean}){
+  const a=useAction(),same=!!saved?.domain&&saved.domain===(now.domain??''),local=!!now.domain?.endsWith('.localhost');
+  return <div className="flex flex-col gap-2"><label className={field}>Web address<Input maxLength={240} placeholder="help.example.com" value={now.domain??''} onChange={e=>change({domain:e.target.value.trim().toLowerCase()})}/>
+      <small>{same&&saved.verified?'This address is yours. We checked it.':!now.domain?saved?'The page is at '+location.host+'/support/'+saved.slug+'. You can use your own address too.':'You can add your own address later.':same?'We did not check this address yet.':'Save it first. Then we check that it is yours.'}</small></label>
+    {!now.domain&&saved&&['localhost','127.0.0.1'].includes(location.hostname)&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>change({domain:saved.slug+'.localhost'})}>Use a test address on this computer</Button>}
+    {same&&!saved.verified&&<div className="flex flex-col items-start gap-3 rounded-2xl bg-shell p-4">{!local&&<><p className="m-0">Ask the person who looks after your web address to add this TXT record (a small text that shows that it is yours):</p><p className="m-0 text-sm wrap-anywhere"><strong>_nouniq.{saved.domain}</strong><br/>nouniq-verification={saved.challenge}</p></>}
+      <Button color="primary" disabled={dirty||a.busy} onClick={()=>void a.act(async()=>{await api(url+'/verify',{revision:saved.revision});await reload();changed();return 'This address is yours.';})}>Check it now</Button></div>}{a.notice}</div>;
+}
+function More({now,change}:{now:PortalSettings;change:(patch:Partial<PortalSettings>)=>void}){
+  const a=useAction();
+  return <div className="flex flex-col gap-5 pt-3"><label className={field}>Company name<Input maxLength={60} value={now.identityLabel??''} onChange={e=>change({identityLabel:e.target.value})}/></label>
+    <label className={field}>Words under the title<Textarea className="w-full" rows={2} maxLength={240} value={now.intro} onChange={e=>change({intro:e.target.value})}/></label><label className={field}>Words at the end of the page<Input maxLength={180} placeholder="We are here Monday to Friday, 9 to 5." value={now.footer??''} onChange={e=>change({footer:e.target.value})}/></label>
+    <label className={field}>Logo<FileInput className="w-full" accept=".png,.jpg,.jpeg" disabled={a.busy} onChange={e=>{const file=e.target.files?.[0];if(file)void a.act(async()=>{if(!file.size||file.size>262144||!/\.(png|jpe?g)$/i.test(file.name))throw Error('Pick a PNG or JPEG picture up to 256 KB.');change({logo:await encodeFile({file,id:crypto.randomUUID()})});});}}/><small>PNG or JPEG, up to 256 KB. It stands on a light color.</small></label>
+    {now.logo&&<div className="flex flex-wrap items-center gap-3"><Tag>{now.logo.name}</Tag><Button variant="ghost" size="sm" color="error" onClick={()=>change({logo:null})}>Take it out</Button></div>}{a.notice}
+    <label className={field}>We keep a text that nobody sent<NativeSelect value={now.draftDays??''} onChange={e=>change({draftDays:Number(e.target.value)||null})}><option value="">Until the customer deletes it</option>{[7,30,90,180,365].map(n=><option key={n} value={n}>{n} days</option>)}</NativeSelect></label></div>;
+}
+
+// What a customer sees, with the changes that are not saved yet. It is a picture, not a page you can use.
+function Preview({now,title}:{now:PortalSettings;title:string}){
+  return <Card role="img" aria-label={'The page: '+now.title+'. Topics: '+now.forms.filter(f=>!f.off).map(f=>f.topic).join(', ')} data-theme="light" data-accent={now.accent} className="overflow-hidden border-base-300 bg-base-100 bg-none lg:sticky lg:top-4"><div className="flex flex-col gap-4 bg-primary px-page py-8 text-primary-content md:px-8 md:py-9"><p className="m-0 font-semibold">{now.identityLabel||title}</p><p className="m-0 text-sheet font-bold text-balance wrap-anywhere">{now.title||'…'}</p>
+      {(now.articles??[]).some(g=>g.published)?<span className="flex items-center gap-3 rounded-field bg-base-100 px-4 py-3 text-muted"><Search size={20}/>Search the guides</span>:<p className="m-0">{now.intro}</p>}</div>
+    <CardBody className="gap-2.5 px-page py-6 md:px-8">{now.forms.filter(f=>!f.off).map((f,i)=>{const {Icon}=pictureFor(f.topic,'general');return <span key={i} className="flex items-center gap-4 rounded-field bg-base-200 px-4 py-4"><Icon size={22} className="flex-none text-muted"/><span className="min-w-0 flex-1 font-semibold wrap-anywhere">{f.topic||'A new topic'}</span><ChevronRight size={18} className="flex-none text-muted"/></span>;})}
+      {now.footer&&<p className="mt-2 mb-0 text-sm text-muted">{now.footer}</p>}</CardBody></Card>;
 }

@@ -1,25 +1,40 @@
 # Workspace design
 
-Use the owner’s workflow operations dashboard as the reference for Home and the shared application frame. The other mockups guide the role-specific work areas. The shared workspace has a slate navigation rail, an ivory working surface and a teal selection state. Use ochre for time and attention and aubergine for approvals and process. SilicaUI supplies interactive controls. The official SVGs and icons live in `images/NounIQ-Brand-Assets`. Use the transparent ivory horizontal lockup on the slate rail and dark account screen, and the full-color horizontal lockup on the light account screen. The campus illustration comes from the supplied Home reference.
+The 58 approved [boards](docs/03-experience/designs) are the reference for each page. [ADR-026](docs/00-governance/ADR-026-REDESIGN.md) records the choices. Put the board and the page side by side before you call a page done.
 
-The requester home centers service search, actionable service cards and request history. Home pairs request activity with the member’s assignments or recent executions. Quick Actions opens service discovery and workflow authoring. Active Workflows lists published definitions and run totals. My work keeps the filtered assignment queue beside the selected task. Manager insights shows workload, volume and decisions. The builder places its step library, ordered canvas and editable inspector side by side when space allows.
+## What each page must do
 
-Use the same actions on narrow screens in reading order. Preserve keyboard selection, accessible data equivalents for charts, visible focus, and both color schemes. Display live counts and distinguish an empty period from a loading or unavailable result.
+- Answer one question, and put the next action first.
+- Use small words and short sentences. Say "ask", "job" and "give back". Do not show words from the inside of the system, such as "run" or "execution".
+- Say what is true. Show a number only when the workspace knows it. An empty page says what to do next.
+- Keep every tool for a keyboard, and keep the same actions on a phone in reading order.
 
-## Workspace components
+## Color and shape
 
-Use the installed SilicaUI React components for controls, disclosures, forms, alerts, tables, cards and the application shell. Use equivalent SilicaUI classes on semantic account HTML. Register newly used components and their generated classes in `src/silica.css`. Reuse its spacing, surface and control tokens. Keep workflow geometry, charts and responsive composition in the workspace stylesheets.
+Four shapes stand for four kinds of things. A person is a slate arch. A place is a teal leaf. A thing is an ochre leaf. A process is an aubergine rounded square. Put a shape on a button or a row as its picture. Do not make a button or a container from a shape.
 
-Use `Collection` for a searchable directory. It composes SilicaUI SearchInput, NativeSelect, ToggleGroup, Table, Card and Button. Supply the record name, supporting detail, secondary value and actions once. Keep the page action by the heading, filters by the view switch and record actions at the end of a row or card. Keep secondary configuration separate from the results. Use `ReportData` for read-only comparisons and reporting. On narrow screens check that field labels survive stacking.
+Use flat fills. Do not use gradients, glows, labels in capital letters or invented numbers. The font is Inter. The logos are in `images/NounIQ-Logo-Pack`. Use the color logo on light and the ivory logo on dark. Do not stretch or change it.
 
-The display preference is per browser, signed-in account, workspace, role and page. Only the layout choice is persisted. Both presentations must use the same data, permissions and controls. Retain the current filter, selection and pagination when switching. Dashboard shortcuts, workflow maps and charts keep their specialized layouts.
+The website, support pages and rule pages are always light. The workspace, sign in and the first steps follow the light or dark choice.
 
-## Responsive task navigation
+## SilicaUI first
 
-Keep one workspace shell for every role. At 46.25rem and below, the SilicaUI menu button reveals the same permitted destinations. Escape returns focus to the menu button. Keep global search and the labeled New Request action available in the closed state. Status badges stack with long descriptions.
+Use the SilicaUI React parts for each control, form, alert, table and menu. Use the same SilicaUI classes on the account page, which is plain HTML. `test/silica-ui.test.ts` stops raw controls in the React pages.
 
-New Request starts with a choice of type. Keep service discovery, equipment, location, record searches and general intake in that flow. Preserve the original answers and files in a draft when switching to a service. Provider Home and My work share the personal and team queues. At 62rem and below, show either the queue or task detail and keep the active filter when returning.
+- Pick a color with the `color` and `variant` of the part. Do not paint over a part with a background or border class. If a color is missing, register it in `src/silica.css`. Each SilicaUI part then knows it.
+- Take sizes from the shared values in `src/silica.css`. They grow and shrink with the screen. Do not write fixed sizes in a page.
+- Use the shared pieces in `src/ui/parts.tsx`: `Heading`, `Sheet`, `Rows`, `RowItem`, `Shape`, `Face`, `Tag` and `Strip`. Add a piece there only when two pages need it.
 
-Operations starts with approvals. Reports starts with analytics. Use the same SilicaUI selector to reach a specific queue or report, with shortcut buttons on wider screens. Respect the section stored in a link when reloading. Administration groups settings by task. Portal setup shares one form across sections, including validation and saving.
+## Page frame
 
-At 62rem and below, the workflow editor opens with ordered steps and switches between the step list, library and inspector. On phones keep Save visible and place secondary actions under Workflow tools. Preserve keyboard and pointer control of the step map.
+`src/ui/frame.tsx` has the one menu for each role. People who only ask see a bar at the top. The other jobs have a side menu. A phone has a bar at the bottom, and "More" opens the rest. A person with more than one role changes the job in the menu.
+
+Old addresses keep their meaning. `src/ui/workspace-route.ts` sends each one to the new page. Add a line there when a page moves.
+
+## Workflow editor
+
+A workflow is a list of sentences. Each step has its place in the list, its own box and a menu that can move or delete it. The mouse can drag a step, and the menu does the same. The page saves by itself.
+
+## Lists with two views
+
+`Collection` offers a table or cards. Only "More numbers", "What people say" and the lists of places and services use it. The choice is kept in the browser for each account, workspace, role and page. Both views must have the same data, permissions and controls.

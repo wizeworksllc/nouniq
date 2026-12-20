@@ -18,5 +18,6 @@ async function post(path,source,payload,expected) {
 }
 await post(login,'https://example.invalid',{},403);
 await post(login,origin,invalid,401);
-await post(signup,origin,{...invalid,name:'Release check',password:'x'},400);
+await post(signup,origin,{...invalid,name:'Release check'},400); // No yes to the terms.
+await post(signup,origin,{...invalid,terms:true,name:'Release check',password:'x'},400);
 await post('/api/contact',origin,{},503);

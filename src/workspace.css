@@ -1,3 +1,4 @@
+@layer base {
 h1,
 h2,
 h3,
@@ -18,16 +19,17 @@ h3 {
   font-size: 1.03rem;
   line-height: 1.45;
 }
+}
 small,
-.context,
 .actions > span:not(.badge),
 .row p,
-.panel p,
-.setup p {
+.panel p {
   color: var(--color-muted);
 }
+@layer base {
 small {
   font-size: 0.84rem;
+}
 }
 .buttons {
   display: flex;
@@ -50,19 +52,13 @@ small {
   font-weight: 600;
 }
 main {margin:0 auto;}
+@layer base {
 main > div > section,
-.editor + .actions,
-section + section,
-.setup .btn-link {
+section + section {
   margin-top: var(--page-gap);
 }
-.context {
-  font-size: 0.86rem;
 }
-.context span {
-  margin: 0 0.45rem;
-  color: var(--color-base-300);
-}
+@layer base {
 label {
   display: grid;
   gap: 0.38rem;
@@ -70,10 +66,11 @@ label {
   font-size: 0.91rem;
   margin: 0.8rem 0;
 }
+}
 .search {
   max-width: 36rem;
 }
-.tabs {
+nav.tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
@@ -81,46 +78,19 @@ label {
   padding-bottom: 0.7rem;
   margin-bottom: 1.8rem;
 }
-.panel,
-.task,
-.service-list article,
-.inspector {
+.panel {
   padding: var(--panel-padding);
 }
-.mail-preference { margin: 1rem .75rem; font-size: .86rem; }
-.mail-preference summary { cursor:pointer; }
-.mail-preference p, .files form { margin-block: .6rem; }
+.files form { margin-block: .6rem; }
 .files { margin-block: .6rem; }
 .files li { overflow-wrap: anywhere; }
-.question { margin-block: 1rem; padding: .8rem; border: 1px solid var(--color-base-300); }
-.intake-form, .request-details { margin-block: var(--space-4); padding: var(--panel-padding); }
-.request-review { display: grid; gap: 1.25rem; overflow-wrap: anywhere; }
-.request-review header p, .request-review section > p, .request-review ul { margin-top: .4rem; }
-.request-review .submitted-answers { margin-block: .6rem 0; }
-.conversation { margin-block: 1rem; }
-.conversation > div { border-left: 2px solid var(--color-primary); padding-left: 1rem; margin-block: .8rem; }
-.conversation p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.submitted-answers { margin-block: 1rem; }
+@layer base { .question { margin-block: 1rem; padding: .8rem; border: 1px solid var(--color-base-300); } }
+.intake-form { margin-block: var(--space-4); padding: var(--panel-padding); }
+.submitted-answers { margin: 0; }
+.submitted-answers > div:last-child dd { margin-bottom: 0; }
 .submitted-answers dt { font-weight: 600; }
 .submitted-answers dd { margin-bottom: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.report-table { overflow-x: auto; }
-.report-table caption { text-align: left; padding-block: .5rem; }
-.setup {
-  max-width: 32rem;
-  margin: 3rem auto;
-}
-.setup h1 {
-  font-size: 2.15rem;
-  margin: 0 0 0.75rem;
-}
-.setup .btn-link {
-  margin-right: 1.5rem;
-}
-.setup form {
-  margin-top: 1.6rem;
-}
-.row,
-.service-list article {
+.row {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -135,95 +105,11 @@ label {
   flex: 1;
 }
 .row h3,
-.row p,
-.node small {
+.row p {
   overflow-wrap: anywhere;
 }
-.row p,
-.task .actions {
+.row p {
   margin-top: 0.3rem;
-}
-.service-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
-  gap: 0.8rem;
-}
-.service-list,
-.task {
-  margin-top: 0.85rem;
-}
-.task h3 {
-  margin: 0.45rem 0 0.95rem;
-}
-.editor {
-  display: grid;
-  grid-template-columns: minmax(15rem, 1.05fr) minmax(15rem, 1fr);
-  gap: 1.15rem;
-  margin-top: 1.5rem;
-}
-.flow {
-  padding: 1.2rem;
-  border: 1px solid var(--color-base-300);
-  border-radius: 0.5rem;
-}
-.flow ol {
-  list-style: none;
-  padding: 0;
-}
-.flow li + li:before {
-  content: '';
-  display: block;
-  width: 1px;
-  height: 0.85rem;
-  background: var(--color-muted);
-  margin-left: 1.5rem;
-}
-.node {
-  display: block;
-  height: auto;
-  white-space: normal;
-  width: 100%;
-  text-align: left;
-  color: var(--color-base-content);
-  background: var(--color-base-100);
-  border: 1px solid var(--color-base-300);
-  border-left: 4px solid var(--color-muted);
-  padding: 0.65rem 1rem;
-}
-.node[aria-pressed='true'] {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
-}
-.node.n-humanTask {
-  border-left-color: var(--color-warning);
-}
-.node.n-approval {
-  border-left-color: var(--color-secondary);
-}
-.node.n-end {
-  border-left-color: var(--color-primary);
-}
-.node span,
-.node small,
-.timeline small {
-  display: block;
-}
-.node small {
-  font-weight: 400;
-}
-.flow .buttons button,
-.inspector .buttons button {
-  font-size: 0.85rem;
-}
-.inspector {
-  align-self: start;
-}
-.timeline {
-  list-style: decimal;
-  padding-left: 1.4rem;
-}
-.timeline li {
-  padding: 0 0 0.8rem 0.4rem;
 }
 .skip {
   position: absolute;
@@ -237,14 +123,8 @@ label {
   z-index: 2;
 }
 @media (max-width: 740px) {
-  .editor {
-    grid-template-columns: 1fr;
-  }
   .row {
     flex-wrap: wrap;
-  }
-  .setup {
-    margin: 1rem auto;
   }
   .account {
     max-width: 24vw;
@@ -252,9 +132,3 @@ label {
   }
 }
 
-.portal-domain { overflow-wrap:anywhere; margin:var(--panel-padding) 0; }
-.portal-domain code { user-select:all; }
-
-.service-suggestions { display:grid; min-width:0; gap:var(--space-3); grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
-.service-suggestions .btn { max-width:100%; white-space:normal; height:auto; min-height:2.5rem; }
-.service-suggestions .card-actions { justify-content:flex-start; }

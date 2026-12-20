@@ -1,8 +1,8 @@
 import {backups,type BackupEdit,conversationHold,policy,savePolicy,cleanup,type Policy} from './retention.ts';
 import {demandSeries} from './workforce.ts';
 import {draftTotals} from './draft-activity.ts';
-import {experience,rateRequest} from './experience.ts';
-import {board,notices,publishNotice,respond,type AdvisoryEdit,type Reaction} from './advisories.ts';
+import {experience,rateRequest,ratingSummary} from './experience.ts';
+import {board,library,notices,publishNotice,respond,type AdvisoryEdit,type Reaction} from './advisories.ts';
 import {checkGroup,chooseManager,saveGroup,revokeGroups,type ApprovalGroup} from './approval-groups.ts';
 import {roster} from './staffing.ts';
 import {skillList,deadlineZones,votingRules,voteOutcome} from './definition.ts';
@@ -17,13 +17,24 @@ import {requestUpdates,type UpdatePost} from './request-updates.ts';
 import {savedViews,type ViewRole,type ViewEdit} from './saved-views.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {scheduleCoverage,readCoverage,endCoverage,reconcileCoverage,type CoverageInput} from './approval-coverage.ts';
+import {findPeople,findPlaces,findThings,readPerson,readPlace,readThing,type LookupQuery,type LookupRole} from './lookups.ts';
+import {spareTime,type Spare} from './spare-time.ts';
+import {draftPath,readPaths} from './request-path.ts';
+import {navCounts,type NavRole} from './nav-counts.ts';
+import {stuckList} from './stuck.ts';
+import {finishedWork,oneRequest,workPage,type WorkQuery} from './open-work.ts';
+import {dismissAlike,findAlike} from './look-alike.ts';
+import {timeReport} from './time-report.ts';
+import {teamLoad} from './team-load.ts';
+import {accessPage,adminNames,auditRows,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
-import {requestStages} from './request-progress.ts';
+import {requestStages,sourceStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
 import {saveType,saveNoun,readNoun,type NounInput} from './noun-records.ts';
 import type {ExecutionFilter} from './execution-filter.ts';
 import {canReconcile,type FollowupAssignment,type Disposition} from './reconciliation.ts';
 import {reviewWithdrawal,stopOpenWork} from './withdrawal.ts';
+import {firstGraph,firstWorkflows} from './first-workflows.ts';
 import {onboardingWorkflows,type OnboardingSettings} from './onboarding.ts';
 import {childAnswers,validateChildInputs} from './child-inputs.ts';
 import {readDirectoryFile,type DirectoryFile} from './directory-import.ts';
@@ -96,7 +107,7 @@ const inboxVisible=`m.tenant=$1 AND m.recipient=$2 AND EXISTS(SELECT FROM kernel
             OR m.required_role='provider' AND m.event='task.queued'
           OR EXISTS(SELECT FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node) AND t.assignee=$2))`;
 
-const unclaimedWork=`SELECT kernel.shared_room($1,$2) AS room,t.run,t.node,t.assignment_revision,r.definition,r.priority,g.name AS team,t.due_at,r.queued_at
+const unclaimedWork=`SELECT kernel.shared_room($1,$2) AS room,t.run,t.node,t.assignment_revision,r.definition,r.priority,g.name AS team,t.due_at,r.queued_at,r.request_type
       FROM kernel.team_members m JOIN kernel.teams g ON (g.tenant,g.id)=(m.tenant,m.team)
       JOIN kernel.tasks t ON (t.tenant,t.team)=(m.tenant,m.team)
       JOIN kernel.runs r ON (r.tenant,r.run,r.node)=(t.tenant,t.run,t.node)
@@ -147,9 +158,18 @@ export class Kernel {
     return (await this.pool.query('SELECT * FROM kernel.list_workspaces($1)', [actor])).rows;
   }
 
-  async createWorkspace(actor: string, name: string, title: string, key:string = randomUUID()) {
+  async createWorkspace(actor: string, name: string, title: string, key:string = randomUUID(), first:string[]=[]) {
     const row=(await this.pool.query('SELECT kernel.create_workspace($1,$2,$3,$4) AS tenant', [actor,name,title,key])).rows[0];
     if (!row.tenant) throw new Error('Start key conflicts with prior input');
+    // The same key can come again after a lost answer. A workflow that is here already stays as it is.
+    if(first.length)await this.command({tenant:row.tenant,actor},'designer',async cmd=>{
+      await cmd.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,74))',['first/'+row.tenant]);
+      for(const f of firstWorkflows.filter(f=>first.includes(f.key))){
+        if((await cmd.db.query('SELECT FROM kernel.drafts WHERE tenant=$1 AND definition=$2',[row.tenant,f.name])).rowCount)continue;
+        await this.writeDraft(cmd,f.name,firstGraph(f,actor),0);
+        await this.publishDraft(cmd,f.name,1);
+      }
+    });
     return row;
   }
 
@@ -171,7 +191,7 @@ export class Kernel {
           WHEN i.expires_at<=now() THEN 'Expired' ELSE 'Pending' END AS status
         FROM kernel.invites i LEFT JOIN kernel.people issuer ON (i.tenant,i.issued_by)=(issuer.tenant,issuer.actor)
         LEFT JOIN kernel.people recipient ON (i.tenant,i.redeemed_by)=(recipient.tenant,recipient.actor)
-        WHERE i.tenant=$1 ORDER BY i.expires_at DESC,i.id LIMIT 11 OFFSET $2`,[who.tenant,page*10]);
+        WHERE i.tenant=$1 ORDER BY (i.revoked_at IS NULL AND i.redeemed_at IS NULL AND i.expires_at>now()) DESC,i.expires_at DESC,i.id LIMIT 11 OFFSET $2`,[who.tenant,page*10]);
       return {rows:rows.slice(0,10),more:rows.length>10};
     });
   }
@@ -479,20 +499,50 @@ export class Kernel {
     });
   }
 
-  async teamPage(who:Identity,term:string,urgent:boolean,page:number,target:string|null){
-    return this.command(who,'provider',async ({db})=>(await db.query(`WITH available AS MATERIALIZED (
-      ${unclaimedWork}
+  async teamPage(who:Identity,term:string,urgent:boolean,page:number,target:string|null,team=''){
+    return this.command(who,'provider',async ({db})=>{
+      const spare:Spare=await spareTime(db,who);
+      const found=(await db.query(`WITH sized AS MATERIALIZED (
+      SELECT a.*,(SELECT (k->>'minutes')::int FROM jsonb_array_elements($7::jsonb) k WHERE k->>'definition'=a.definition AND k->>'node'=a.node) AS minutes
+      FROM (${unclaimedWork}) a
+    ), available AS MATERIALIZED (
+      -- The most urgent jobs go first into the free time that is left today.
+      SELECT s.*,coalesce(minutes IS NOT NULL AND sum(minutes) OVER(PARTITION BY minutes IS NULL ORDER BY priority DESC,due_at NULLS LAST,queued_at,run)<=$8::int,false) AS fits FROM sized s
     ), matches AS MATERIALIZED (
-      SELECT a.*,row_number() OVER(ORDER BY priority DESC,due_at NULLS LAST,queued_at,run) AS pos
+      SELECT a.*,row_number() OVER(ORDER BY fits DESC,priority DESC,due_at NULLS LAST,queued_at,run) AS pos
       FROM available a WHERE ($3='' OR strpos(lower(concat_ws(' ',definition,team,run)),lower($3))>0)
-        AND (NOT $4 OR priority>=2) AND ($6::uuid IS NULL OR run=$6)
+        AND (NOT $4 OR priority>=2) AND ($6::uuid IS NULL OR run=$6) AND ($9='' OR team=$9)
     ), counts AS (
       SELECT count(*)::int AS matched,least(greatest(0,(count(*)::int-1)/10),$5::int) AS page FROM matches
     )
-    SELECT page,matched,(SELECT count(*)::int FROM available) AS total,
-      coalesce((SELECT jsonb_agg(to_jsonb(m)-'pos'-'queued_at' ORDER BY pos) FROM matches m
+    SELECT page,matched,(SELECT count(*)::int FROM available) AS total,(SELECT count(*)::int FROM available WHERE fits) AS fitting,
+      coalesce((SELECT jsonb_agg(to_jsonb(m)-'pos' ORDER BY pos) FROM matches m
         WHERE pos>page*10 AND pos<=page*10+10),'[]'::jsonb) AS rows
-    FROM counts`,[who.tenant,who.actor,term,urgent,page,target])).rows[0]);
+    FROM counts`,[who.tenant,who.actor,term,urgent,page,target,JSON.stringify(spare.known),spare.free,team])).rows[0];
+      return {...found,free:spare.free,off:spare.off,unskilled:spare.unskilled,teams:spare.teams};
+    });
+  }
+
+  // People, places and things. Who holds a thing is private enough to leave a trace, as it does for administrators.
+  lookup(who:Identity,role:LookupRole,kind:'people'|'places'|'things',q:LookupQuery){
+    return this.command(who,role,async cmd=>{
+      if(kind==='people')return findPeople(cmd,q);
+      if(kind==='places')return findPlaces(cmd,role,q);
+      const found=await findThings(cmd,role,q);
+      await recordPrivateRead(cmd,{definition:'Equipment custody',revision:1,node:'list/'+q.filter},'audit.custody_viewed',found.rows.filter(r=>r.holder_id),found.page);
+      return found;
+    });
+  }
+  lookupOne(who:Identity,role:LookupRole,kind:'person'|'place'|'thing',id:string){
+    return this.command(who,role,async cmd=>{
+      if(kind==='place')return readPlace(cmd,role,id);
+      const card=kind==='person'?await readPerson(cmd,role,id):await readThing(cmd,role,id);
+      await recordPrivateRead(cmd,{definition:'Equipment custody',revision:1,node:id},'audit.custody_viewed','turns' in card?card.turns:card.things);
+      return card;
+    });
+  }
+  guides(who:Identity){
+    return this.command(who,'provider',async cmd=>library(cmd,(await eligibleServices(cmd.db,who)).rows.map(s=>s.definition)));
   }
 
   async teamQueue(who:Identity){
@@ -851,7 +901,11 @@ export class Kernel {
 
   async versions(who: Identity, definition: string) {
     return this.command(who, 'designer', async ({db}) => (await db.query(
-      'SELECT version,graph FROM kernel.versions WHERE tenant=$1 AND definition=$2 ORDER BY version DESC',
+      `SELECT v.version,v.graph,e.occurred_at AS published_at,p.name AS publisher,
+        (SELECT count(*)::int FROM kernel.runs r WHERE (r.tenant,r.definition,r.version)=(v.tenant,v.definition,v.version) AND r.state IN ('ready','waiting')) AS open
+      FROM kernel.versions v LEFT JOIN LATERAL (SELECT occurred_at,actor FROM kernel.events WHERE tenant=v.tenant AND definition=v.definition AND revision=v.version AND event='version.published'
+        ORDER BY seq LIMIT 1) e ON true LEFT JOIN kernel.people p ON p.tenant=v.tenant AND p.actor=e.actor
+      WHERE v.tenant=$1 AND v.definition=$2 ORDER BY v.version DESC`,
       [who.tenant,definition])).rows);
   }
 
@@ -899,7 +953,9 @@ export class Kernel {
 
   async requestDetail(who: Identity, run: string) {
     return this.command(who, 'initiator', async ({db}) => {
-      const result = await db.query<{version:number;answers:Answer[];request_type:string|null;rating:import("./experience.ts").Rating|null}>(`SELECT version,answers,request_type,
+      const result = await db.query<{version:number;answers:Answer[];kinds:Record<string,string>;request_type:string|null;rating:import("./experience.ts").Rating|null}>(`SELECT version,answers,request_type,
+        coalesce((SELECT jsonb_object_agg(q->>'id',coalesce(q->>'kind','text')) FROM kernel.versions v, jsonb_array_elements(v.graph->'nodes') n, jsonb_array_elements(coalesce(n->'questions','[]')) q
+          WHERE (v.tenant,v.definition,v.version)=(runs.tenant,runs.definition,runs.version) AND n->>'type'='start'),'{}') AS kinds,
         (SELECT jsonb_build_object('revision',revision,'satisfaction',satisfaction,'ease',ease) FROM kernel.request_ratings
           WHERE tenant=$1 AND run=$3) AS rating FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND run=$3`,
         [who.tenant,who.actor,run]);
@@ -909,7 +965,8 @@ export class Kernel {
           (SELECT decision_message FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(e.tenant,e.run,e.node)) END AS explanation
         FROM kernel.events e WHERE tenant=$1 AND run=$2
         AND event = ANY($3::text[]) ORDER BY seq`, [who.tenant,run,Object.keys(requestStages)]);
-      const questions = await db.query(`SELECT node,id,question,answer,confirmation,verdict,asked_at,answered_at,reminded_at,withdrawn_at FROM kernel.clarifications
+      const questions = await db.query(`SELECT node,id,question,answer,confirmation,verdict,asked_at,answered_at,reminded_at,withdrawn_at,
+        (SELECT name FROM kernel.people p WHERE (p.tenant,p.actor)=(c.tenant,c.asked_by)) AS asked_by FROM kernel.clarifications c
         WHERE tenant=$1 AND run=$2 ORDER BY asked_at,id`,[who.tenant,run]);
       const children=await db.query(`${replyTree} SELECT run,definition,state,outcome,run IN (SELECT run FROM awaiting) AS needs_reply
         FROM kernel.runs WHERE tenant=$1 AND parent=$3 AND started_by=$2 ORDER BY definition`,[who.tenant,who.actor,run]);
@@ -924,7 +981,14 @@ export class Kernel {
       const links=(await db.query(`SELECT run,coalesce(subject,definition) AS title,state FROM kernel.runs
         WHERE tenant=$1 AND started_by=$2 AND (previous_request=$3 OR run=(SELECT previous_request FROM kernel.runs WHERE tenant=$1 AND run=$3))`,
         [who.tenant,who.actor,run])).rows;
-      return { ...result.rows[0],links,equipment,withdrawal,followups:followups.rows,children:children.rows,progress:progress.rows,clarifications:questions.rows };
+      const path=(await readPaths(db,who.tenant,[run],who.actor,false)).get(run)??[];
+      const {kinds,...row}=result.rows[0];
+      // An answer about a record says which kind it is, so the page can show a place or a thing.
+      const answers=row.answers.map(a=>{
+        const kind=a.id==='context'&&row.request_type?row.request_type:kinds[a.id];
+        return ['asset','place','custom'].includes(kind)?{...a,kind}:a;
+      });
+      return { ...row,answers,path,links,equipment,withdrawal,followups:followups.rows,children:children.rows,progress:progress.rows,clarifications:questions.rows };
     });
   }
 
@@ -1452,7 +1516,7 @@ export class Kernel {
       }
       await cmd.db.query('UPDATE kernel.withdrawals SET state=$3,resolved_by=$4,resolution=$5,resolved_at=now() WHERE tenant=$1 AND id=$2',[who.tenant,id,state,who.actor,note]);
       if(review){
-        await stopOpenWork(cmd.db,who.tenant,review,row.unanswered?'Closed without a reply after a reminder.':row.recovery?'Fulfillment failed. Manager review complete.':row.false_alarm?'Closed as a false alarm':'Request withdrawn',
+        await stopOpenWork(cmd.db,who.tenant,review,row.unanswered?'Closed, because no answer came after a reminder.':row.recovery?'It could not be done. A manager looked at it.':row.false_alarm?'Closed as a false alarm':'Cancelled',
           row.run,row.recovery?'failed':row.unanswered?'no_reply':row.false_alarm?'false_alarm':'withdrawn');
         if(row.recovery)await record(cmd,subject,'recovery.closed',id);
         if(row.false_alarm)await record(cmd,subject,'source.false_alarm_confirmed',id);
@@ -1595,7 +1659,12 @@ export class Kernel {
           {[service.fields[0]]:subject,[service.fields[1]]:details,...values},files);
         return this.labelGeneral(cmd,run,subject,'','general');
       },
-      (...args)=>this.answerQuestion(cmd,...args),(run,file)=>this.attach(cmd,run,'initiator',file),(run,key,details)=>this.linkRequest(cmd,run,key,details)));
+      (...args)=>this.answerQuestion(cmd,...args),(run,file)=>this.attach(cmd,run,'initiator',file),(run,key,details)=>this.linkRequest(cmd,run,key,details),
+      async(run,id)=>{
+        const r=(await cmd.db.query('SELECT definition,version,state FROM kernel.runs WHERE tenant=$1 AND run=$2 AND started_by=$3 AND parent IS NULL FOR UPDATE',[tenant,run,cmd.who.actor])).rows[0];
+        if(!r)throw Error('Run unavailable');
+        await this.openWithdrawal(cmd,r,run,id,'The customer says that it is solved.',false);
+      }));
   }
   private async transaction<T>(who:Identity,role:Role,apply:(command:Command)=>Promise<T>,exclusiveAccess=false):Promise<T>{
     const db = await this.pool.connect();
@@ -2052,8 +2121,8 @@ export class Kernel {
       if(!run)throw Error('Run unavailable');
       const {rows}=await cmd.db.query(`SELECT seq,event,occurred_at,
         CASE WHEN event IN ('source.event_linked','requester.update') THEN cause END AS message FROM kernel.events
-        WHERE tenant=$1 AND run=$2 AND event=ANY($3::text[]) AND seq>$4::bigint ORDER BY seq LIMIT 51`,[who.tenant,run,Object.keys(requestStages),after]);
-      const events=rows.slice(0,50).map(e=>({cursor:e.seq,event:e.event,occurredAt:e.occurred_at,summary:e.message||requestStages[e.event]}));
+        WHERE tenant=$1 AND run=$2 AND event=ANY($3::text[]) AND seq>$4::bigint ORDER BY seq LIMIT 51`,[who.tenant,run,Object.keys(sourceStages),after]);
+      const events=rows.slice(0,50).map(e=>({cursor:e.seq,event:e.event,occurredAt:e.occurred_at,summary:e.message||sourceStages[e.event]}));
       return {run,events,next:events.at(-1)?.cursor??after,more:rows.length>50};
     });
   }
@@ -2086,6 +2155,9 @@ export class Kernel {
   }
   requestDraft(who:Identity,id:string) {
     return this.command(who,'initiator',cmd=>readIntake(cmd,id));
+  }
+  requestDraftPath(who:Identity,id:string) {
+    return this.command(who,'initiator',({db})=>draftPath(db,who.tenant,who.actor,id));
   }
   requestDraftFile(who:Identity,id:string,revision:number,fileId:string) {
     return this.command(who,'initiator',async ({db})=>{
@@ -2690,6 +2762,62 @@ export class Kernel {
     });
   }
 
+  navCounts(who:Identity,role:NavRole){
+    return this.command(who,role,navCounts);
+  }
+  stuck(who:Identity){
+    return this.command(who,'manager',({db})=>stuckList(db,who));
+  }
+  openWork(who:Identity,query:WorkQuery){
+    return this.command(who,'manager',({db})=>workPage(db,who,query));
+  }
+  finishedWork(who:Identity,term:string,page:number){
+    return this.command(who,'manager',({db})=>finishedWork(db,who,term,page));
+  }
+  openRequest(who:Identity,run:string){
+    return this.command(who,'manager',cmd=>oneRequest(cmd,run));
+  }
+  // Similar requests share words from private answers, so a manager who reads them leaves a trace.
+  lookAlike(who:Identity){
+    return this.command(who,'manager',async cmd=>{
+      const groups=await findAlike(cmd);
+      await recordPrivateRead(cmd,{definition:'Look-alike requests',revision:1},'audit.duplicate_search_viewed',groups);
+      return groups;
+    });
+  }
+  dismissAlike(who:Identity,runs:string[]){
+    return this.command(who,'manager',cmd=>dismissAlike(cmd,runs));
+  }
+  timeReport(who:Identity,days:number){
+    return this.command(who,'manager',cmd=>timeReport(cmd,days));
+  }
+  workflowList(who:Identity){
+    return this.command(who,'designer',workflowList);
+  }
+  ownService(who:Identity,id:string,revision:number){
+    return this.command(who,'designer',cmd=>ownService(cmd,id,revision));
+  }
+  settingsPage(who:Identity){
+    return this.command(who,'designer',settingsPage);
+  }
+  adminNames(who:Identity){
+    return this.command(who,'designer',adminNames);
+  }
+  accessPage(who:Identity,term:string,page:number){
+    return this.command(who,'designer',async cmd=>{
+      const found=await accessPage(cmd,term,page);
+      // The time of the last action changes when somebody looks, so it is not a part of the fingerprint.
+      await recordPrivateRead(cmd,{definition:'Workspace access',revision:1,node:'table'},'audit.member_access_viewed',found.rows.map(({last,...row})=>row),found.page);
+      return found;
+    });
+  }
+  teamLoad(who:Identity){
+    return this.command(who,'manager',teamLoad);
+  }
+  ratingSummary(who:Identity,days:number){
+    return this.command(who,'manager',cmd=>ratingSummary(cmd,days));
+  }
+
   async inboxCount(who:Identity,role:'initiator'|'provider'|'manager'|'designer'){
     return this.command(who,role,async ({db})=>(await db.query(`SELECT count(*)::int AS unread
       FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
@@ -2704,7 +2832,13 @@ export class Kernel {
         SELECT m.tenant,m.recipient,m.id FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
         WHERE `+inboxVisible+' AND m.id=ANY($3::uuid[]) ON CONFLICT DO NOTHING',[...args,Array.isArray(readId)?readId:[readId]]);
       return (await db.query(`SELECT m.id,m.run,m.required_role AS role,m.event,m.created_at,r.definition,r.subject,
-        (n.mail IS NOT NULL) AS read FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+        (n.mail IS NOT NULL) AS read,author.name AS by,CASE WHEN r.started_by LIKE 'portal:%' THEN 'a customer' ELSE asker.name END AS requester,
+        CASE WHEN m.event IN ('information.requested','information.reminded') THEN (SELECT c.question FROM kernel.clarifications c
+          WHERE (c.tenant,c.run,c.node)=(m.tenant,m.run,m.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL LIMIT 1) END AS question,
+        CASE WHEN m.event IN ('approval.approved','approval.rejected') AND r.started_by=$2 THEN (SELECT t.decision_message FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node)) END AS note
+        FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+        LEFT JOIN kernel.events e ON (e.tenant,e.seq)=(m.tenant,m.seq) LEFT JOIN kernel.people author ON (author.tenant,author.actor)=(e.tenant,e.actor)
+        LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,r.started_by)
         LEFT JOIN kernel.notification_reads n ON (n.tenant,n.actor,n.mail)=(m.tenant,m.recipient,m.id)
         WHERE `+inboxVisible+(unread?' AND n.mail IS NULL':'')+' ORDER BY m.created_at DESC,m.seq DESC LIMIT 50',args)).rows;
     });
@@ -3149,7 +3283,11 @@ export class Kernel {
         provider:`SELECT 'Assigned task' AS kind,coalesce(r.subject,r.definition) AS title,r.run::text AS target,concat_ws(' ',r.run,r.subject,r.definition,t.instructions) AS keywords
           FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL
           UNION ALL SELECT 'Team task',concat_ws(' / ',q.definition,q.team,left(q.run::text,8)),q.run::text,concat_ws(' ',q.definition,q.team,q.run)
-          FROM (${unclaimedWork}) q`,
+          FROM (${unclaimedWork}) q
+          UNION ALL SELECT 'Person',p.name,p.actor,p.name FROM kernel.people p WHERE p.tenant=$1
+            AND EXISTS(SELECT FROM kernel.memberships ms WHERE (ms.tenant,ms.actor)=(p.tenant,p.actor) AND ms.role<>'worker')
+          UNION ALL SELECT CASE d.kind WHEN 'asset' THEN 'Equipment' ELSE 'Location' END,d.title,d.id::text,d.reference||' '||d.title
+            FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind IN ('asset','place') AND NOT d.archived AND (d.custodian IS NULL OR d.custodian=$2)`,
         manager:`SELECT 'Assignment' AS kind,coalesce(r.subject,r.definition) AS title,r.run::text AS target,concat_ws(' ',r.run,r.subject,r.definition) AS keywords
           FROM kernel.runs r JOIN kernel.tasks t ON (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node)
           WHERE r.tenant=$1 AND r.state='waiting' AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND $2::text IS NOT NULL`,
@@ -3163,23 +3301,24 @@ export class Kernel {
       const order=role==='initiator'
         ? `(kind='My request'),kind,title,submitted DESC,target`
         : 'kind,title,target';
+      // A worker searches five kinds of things. Each kind keeps some room in the result.
+      if(role==='provider')return (await db.query(`SELECT kind,title,target,code FROM (
+          SELECT s.*,lower(title)=lower($3) AS exact,(SELECT d.reference FROM kernel.directory_records d WHERE d.tenant=$1 AND s.kind IN ('Equipment','Location') AND d.id::text=s.target) AS code,
+            row_number() OVER(PARTITION BY kind ORDER BY (lower(title)=lower($3)) DESC,title,target) AS pos
+          FROM (SELECT DISTINCT * FROM (${sources.provider}) a WHERE strpos(lower(keywords),lower($3))>0) s) ranked
+        WHERE pos<=5 ORDER BY exact DESC,kind,pos`,[who.tenant,who.actor,term])).rows;
       return (await db.query(`SELECT kind,title,target FROM (SELECT DISTINCT kind,title,target,lower(title)=lower($3) AS exact`+
         (role==='initiator'?',submitted':'')+` FROM (`+sources[role]+`) s
         WHERE strpos(lower(keywords),lower($3))>0) matches ORDER BY exact DESC,`+order+' LIMIT 12',[who.tenant,who.actor,term])).rows;
     });
   }
 
-  async auditPage(who:Identity,search:string,before:string|null,exportPage=false){
+  async auditPage(who:Identity,search:string,before:string|null,exportPage=false,filter:AuditFilter={}){
     return this.command(who,'designer',async cmd=>{
-      const results=await cmd.db.query(`SELECT e.seq,e.occurred_at,e.event,e.actor,p.name,e.authority,e.definition,e.revision,e.run,e.node,e.cause
-        FROM kernel.events e LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(e.tenant,e.actor)
-        WHERE e.tenant=$1 AND ($3::bigint IS NULL OR e.seq<$3) AND ($2='' OR
-          strpos(lower(concat_ws(' ',e.event,e.actor,p.name,e.definition,e.run::text,e.node)),lower($2))>0)
-        ORDER BY e.seq DESC LIMIT 51`,[who.tenant,search,before]);
-      const rows=results.rows.slice(0,50);
+      const found=await auditRows(cmd,search,before,filter),rows=found.slice(0,50);
       await record(cmd,{definition:'Audit history',revision:1},exportPage?'audit.exported':'audit.page_viewed',
         JSON.stringify({count:rows.length,first:rows[0]?.seq,last:rows.at(-1)?.seq}));
-      return {rows,next:results.rows.length>50?rows.at(-1).seq:null};
+      return {rows,next:found.length>50?rows[49].seq:null};
     });
   }
 

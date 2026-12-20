@@ -12,12 +12,7 @@ test('the workspace uses SilicaUI for shared controls',()=>{
     function visit(node:ts.Node){
       if(ts.isJsxOpeningElement(node)||ts.isJsxSelfClosingElement(node)){
         const tag=node.tagName.getText(source);
-        // The minimap maps the top of a vertical track to the first node and
-        // exposes each node's name through the native slider's aria-valuetext.
-        const minimap=name==='workflow-canvas.tsx'&&tag==='input'&&
-          node.attributes.properties.some(attr=>ts.isJsxAttribute(attr)&&attr.name.getText(source)==='type'&&
-            attr.initializer&&ts.isStringLiteral(attr.initializer)&&attr.initializer.text==='range');
-        if(controls.has(tag)&&!minimap){
+        if(controls.has(tag)){
           custom.push(name+' line '+(source.getLineAndCharacterOfPosition(node.getStart()).line+1)+' <'+tag+'>');
         }
       }

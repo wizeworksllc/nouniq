@@ -45,12 +45,13 @@ try {
     delete headers['transfer-encoding']; delete headers.connection; delete headers['keep-alive'];
     await route.fulfill({status:response.statusCode,headers,body:Buffer.concat(chunks)});
   });
-  for(const path of ['/','/product','/solutions','/pricing','/docs','/contact','/support','/login','/signup']){
+  for(const path of ['/','/product','/solutions','/pricing','/docs','/contact','/support','/privacy','/terms','/data-agreement','/subprocessors','/cookies','/security','/accessibility','/about','/status','/login','/signup']){
     const result=await page.goto(origin+path);
     assert.equal(result.status(),200);
     const heading=page.locator('h1:visible').first();
     await heading.waitFor();
     console.log(path,await heading.innerText());
+    if(path==='/signup')await page.getByRole('checkbox',{name:/I agree to the terms/}).waitFor();
     if(['/login','/signup'].includes(path))await page.locator('#account input[type=password]:visible').waitFor();
   }
   for(const [path,status] of [['/api/auth/get-session',200],['/api/workspaces',401],['/readyz',200],['/workspace',200],['/workspace.js',200]]){

@@ -54,6 +54,7 @@ export type Task = {
   alert_review?:string|null;
   confirmation_required?:boolean;
   return_pending?:boolean;
+  path?:import('../request-path.ts').PathStep[];team_name?:string|null;requester_id?:string|null;
   reconciliation?:{run:string;node:string;kind:string;workflow:string;receipt?:string;delivery?:string;group?:string;member?:string}|null;
   priority:number;
   subject?:string;
@@ -62,7 +63,7 @@ export type Task = {
   requester:string|null;version:number;
   deadline_paused?:boolean;due_at?:string; escalated_at?:string;
   clarifications: import('./clarifications.tsx').Clarification[];
-  answers?: import('../intake.ts').Answer[];
+  answers?: (import('../intake.ts').Answer & {kind?:'asset'|'place'|'custom'})[];
   run: string;
   definition: string;
   node: string;
@@ -170,15 +171,10 @@ export function Feedback({ error, message }: { error?: string; message?: string 
     </>
   );
 }
-export function Status({ run }: { run: Run }) {
-  const label =
-    run.state === 'waiting'
-      ? run.blocked_reason?'Needs attention':run.verifying_access?'Verifying access':run.needs_reply?'Awaiting requester':run.waiting_children?'Waiting on related work':run.wake_at?'Scheduled to resume':run.waiting_signal?'Waiting for confirmation':run.kind==='humanTask' && run.unassigned && !run.queued_team?'Awaiting assignment':run.missing_manager?'Manager needed':run.queued_team?'In team queue':run.delivery ? (run.delivery==='blocked'?'Needs attention':'Awaiting receipt') : run.kind === 'approval'
-        ? 'Awaiting approval'
-        : 'Awaiting provider'
-      : ({ ready: 'In progress', completed: 'Completed', rejected: 'Declined', cancelled: closureLabel(run.closure_kind) }[run.state] ?? run.state);
-  const color = run.state === 'waiting' ? 'warning' : run.state === 'completed' ? 'success' : run.state === 'rejected'||run.closure_kind==='failed' ? 'error' : 'neutral';
-  return <Badge color={color} variant="soft">{label}</Badge>;
+// How a closed request ended.
+export function Status({run}:{run:Run}){
+  const label=run.state==='completed'?'Done':run.state==='rejected'?'The answer was no':closureLabel(run.closure_kind);
+  return <Badge color={run.state==='completed'?'success':run.state==='rejected'||run.closure_kind==='failed'?'error':'neutral'} variant="soft">{label}</Badge>;
 }
 export function time(value: string) {
   return new Date(value).toLocaleString(undefined, {
@@ -190,8 +186,4 @@ export function time(value: string) {
 }
 export function Empty({ children }: { children: React.ReactNode }) {
   return <EmptyState size="sm">{children}</EmptyState>;
-}
-
-export function RequestReference({run}:{run:string}) {
-  return <Collapse ghost className="request-reference"><CollapseTitle>Request ID · {run.slice(0,8)}</CollapseTitle><CollapseContent><code>{run}</code></CollapseContent></Collapse>;
 }

@@ -1,4 +1,5 @@
 import { Card, CardBody, Table, ToggleGroup, ToggleGroupItem } from '@wizeworks/silicaui-react';
+import {tableLook} from './parts.tsx';
 import { LayoutGrid, Table2 } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
@@ -42,11 +43,15 @@ export function ReportData({columns,rows,caption}:{columns:string[];rows:ReportR
       <dl>{cells.slice(1).map((cell,index)=><div key={index}><dt>{columns[index+1]}</dt><dd>{cell}</dd></div>)}</dl>
     </CardBody></Card>)}</div>
   </>;
-  return <Table hover size="sm" stack="2xl">
+  return <Table size="sm" stack="2xl" className={tableLook}>
     {caption&&<caption>{caption}</caption>}
     <thead><tr>{columns.map((column,i)=><th key={i} scope="col">{column}</th>)}</tr></thead>
     <tbody>{rows.map(({key,cells})=><tr key={key}><th scope="row">{cells[0]}</th>
       {cells.slice(1).map((cell,i)=><td key={i} data-label={columns[i+1]}>{cell}</td>)}
     </tr>)}</tbody>
   </Table>;
+}
+// A table of numbers with its name and one line that says what the numbers mean.
+export function Numbers({title,lead,children}:{title:string;lead?:ReactNode;children:ReactNode}){
+  return <section aria-label={title} className="m-0 flex flex-col gap-2.5"><h3 className="m-0 text-ask font-semibold">{title}</h3>{lead&&<p className="m-0 text-muted">{lead}</p>}{children}</section>;
 }

@@ -144,7 +144,8 @@ test('a verified idle workspace can activate in isolation once without copying l
   const f=await fixture(),owner=new pg.Client({connectionString:url}),accounts=new pg.Pool({connectionString:process.env.AUTH_DATABASE_URL,options:'-c search_path=auth'});
   await owner.connect();t.after(async()=>{await accounts.end();await owner.end();await f.close();await rm(folder,{recursive:true,force:true});});
   const auth=localAuth(accounts,'http://localhost:4311',randomUUID()+randomUUID());
-  const signed=await auth.api.signUpEmail({body:{name:'Recovery operator',email:randomUUID()+'@example.test',password:randomUUID()}});
+  const consent={terms:true};
+  const signed=await auth.api.signUpEmail({body:{...consent,name:'Recovery operator',email:randomUUID()+'@example.test',password:randomUUID()}});
   const {tenant}=await f.kernel.createWorkspace(signed.user.id,'Operator','Recovery trial');
   const file=join(folder,'idle.gz'),archive=await exportWorkspace(owner,tenant,file);
   const stage=await stageWorkspace(url,file,archive.digest);

@@ -1,85 +1,70 @@
-import {votingRules} from '../definition.ts';
-import { Button, Collapse, CollapseContent, CollapseTitle, NativeSelect } from '@wizeworks/silicaui-react';
-import { useEffect, useRef, useState } from 'react';
-import type { Step } from '../definition.ts';
-import { collectAnswers,visibleQuestions,type Answer,type DirectoryRecord } from '../intake.ts';
-import { simulate,type TestChoice } from '../simulation.ts';
-import { AnswerInput } from './intake.tsx';
-import { useResource,Feedback,type Person } from './common.tsx';
+import {Button,NativeSelect} from '@wizeworks/silicaui-react';
+import {useEffect,useRef,useState} from 'react';
+import {votingRules,type Step} from '../definition.ts';
+import {collectAnswers,visibleQuestions,type Answer,type DirectoryRecord} from '../intake.ts';
+import {simulate,type TestChoice} from '../simulation.ts';
+import {allowedWords,questionsOf} from '../workflow-path.ts';
+import {Feedback,useResource} from './common.tsx';
+import {AskField} from './intake.tsx';
+import {field,Rows,RowItem} from './parts.tsx';
+import {boxWords,StepShape,whoWords,type Names} from './steps.tsx';
 
-export function TestRun({steps,people,close,base,groups}:{base:string;groups:{id:string;name:string}[];steps:Step[];people:Person[];close:()=>void}) {
-  const directory=useResource<DirectoryRecord[]>(base+'records/designer');
-  const [input,setInput]=useState<Record<string,string>>({});
-  const [answers,setAnswers]=useState<Answer[]>();
-  const [error,setError]=useState('');
-  const [choices,setChoices]=useState(new Map<string,TestChoice>());
-  const title=useRef<HTMLHeadingElement>(null);
-  useEffect(()=>{title.current?.focus();},[]);
-  const questions=steps[0].type==='start'?steps[0].questions??[]:[];
-  const result=answers && simulate(steps,choices,answers);
-  const step=result?.current;
-  const human=step?.type==='approval' || step?.type==='humanTask'?step:undefined;
-  function choose(patch:TestChoice) {
-    if(step) setChoices(previous=>new Map(previous).set(step.id,{...previous.get(step.id),...patch}));
+const outside:Record<string,[string,string][]>={
+  entraGroup:[['','It works'],['retry-confirmed','It works after a second try'],['dispatch-paused','The connection is off'],['missing-identity','The person has no Microsoft account here'],['access-denied','Microsoft says no'],['unconfirmed','Microsoft does not answer'],['manual','A person must do it by hand']],
+  children:[['','All of them finish'],['launch-blocked','They cannot start']],
+};
+// The events of the test, in the words of the app. Nothing is sent and nobody gets a job.
+const said:Record<string,string>={'Request received':'Somebody asks','Requester notified':'The person gets a message','Waiting':'The request waits','Resumed':'The wait is over','Matched':'The rule matches','Otherwise':'The rule does not match',
+  'Value recorded':'We write it down','Receipt blocked':'The receipt service does not answer','Delivery retried':'We try again','Receipt confirmed':'The receipt is here','Approval bypassed':'No yes is needed','Approval requested':'Somebody must say yes or no',
+  'Task assigned':'Somebody gets the job','Approval deadline passed':'Nobody answered in time','Deadline escalated':'It is late. The managers hear about it','Approval declined':'The answer is no','Approval granted':'The answer is yes','More work requested':'It does not work yet',
+  'Awaiting requester confirmation':'We ask if it works','Resolution confirmed':'It works','Task completed':'The job is done','Workflow completed':'The request closes','Directory dispatch paused':'The connection is off','Dispatch resumed':'The connection is on again',
+  'Directory verification unavailable':'It did not work by itself','Provider verification required':'A person must do it by hand','Manual verification unsuccessful':'It did not work by hand','Manual verification completed':'A person did it by hand','Directory retry':'The first try did not work',
+  'Group membership verified':'The person is in the group','Child launch blocked':'The other workflows cannot start','Child workflows retried':'We start them again','Related work declined':'One of the other workflows stopped'};
+const quiet=['Approval granted','Task completed','Otherwise','Request received','Resumed'];
+
+export function TestRun({steps,close,base,names,title}:{base:string;names:Names;title:string;steps:Step[];close:()=>void}){
+  const records=useResource<DirectoryRecord[]>(base+'records/designer'),questions=questionsOf(steps);
+  const [input,setInput]=useState<Record<string,string>>({}),[answers,setAnswers]=useState<Answer[]>(),[error,setError]=useState(''),[choices,setChoices]=useState(new Map<string,TestChoice>());
+  const heading=useRef<HTMLHeadingElement>(null),result=answers&&simulate(steps,choices,answers),step=result?.current,own=step?choices.get(step.id):undefined;
+  useEffect(()=>{heading.current?.focus();},[]);
+  const choose=(patch:TestChoice)=>{if(step)setChoices(before=>new Map(before).set(step.id,{...before.get(step.id),...patch}));};
+  const decide=(action:'approve'|'decline')=>choose(step?.type==='approval'&&step.voting?{votes:[...own?.votes??[],action]}:{action});
+  const external=steps.filter(s=>s.type==='entraGroup'||s.type==='children'),late=step&&'deadline' in step&&!own?.deadlinePassed?step.deadline:undefined;
+  const yes=(label:string,act:()=>void)=><Button color="primary" onClick={act}>{label}</Button>,no=(label:string,act:()=>void)=><Button color="paper" onClick={act}>{label}</Button>;
+  return <section aria-labelledby="test-title" className="m-0 flex flex-col gap-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 id="test-title" ref={heading} tabIndex={-1} className="m-0 text-band font-semibold">Try each step yourself</h2><Button variant="ghost" onClick={close}>Stop the test</Button></div>
+    {!result&&<form className="m-0 flex flex-col gap-6" onSubmit={e=>{e.preventDefault();try{setAnswers(collectAnswers(questions,input));setError('');}catch(x){setError((x as Error).message);}}}>
+      <p className="m-0 text-muted">Nothing is sent. Nobody gets a job or a message.</p>
+      {visibleQuestions(questions,input).map(q=><AskField key={q.id} q={q} records={records.data} value={input[q.id]??''} change={value=>setInput({...input,[q.id]:value})}/>)}
+      {external.map(s=>{const own=choices.get(s.id);return <label key={s.id} className={field}>What happens at step {steps.indexOf(s)+1}, “{boxWords(s,names,title)[0]}”
+        <NativeSelect value={own?.declinedChild?'decline/'+own.declinedChild:own?.external??''} onChange={e=>{const v=e.target.value;setChoices(before=>new Map(before).set(s.id,v.startsWith('decline/')?{declinedChild:v.slice(8)}:{external:v as TestChoice['external']}));}}>
+          {outside[s.type].map(([v,label])=><option key={v} value={v}>{label}</option>)}{s.type==='children'&&s.workflows.map(w=><option key={w.definition} value={'decline/'+w.definition}>“{w.definition}” stops</option>)}</NativeSelect></label>;})}
+      <Feedback error={error}/><Button type="submit" color="primary" className="self-start">Start the test</Button></form>}
+    {result&&step&&<><div className="flex flex-col gap-4 rounded-box bg-base-100 p-panel" role="status">
+        {result.outcome?<><p className="m-0 text-section font-semibold">{result.status==='declined'?'It stops here.':'Done.'}</p><p className="m-0">{result.outcome}</p></>:
+          <div className="flex items-start gap-4"><StepShape step={step} title={title} size="fit"/><div className="min-w-0 wrap-anywhere"><p className="m-0 text-section font-semibold">{headline(step,own,names)}</p>
+            {'instructions' in step&&<p className="m-0 text-muted">{step.instructions}</p>}
+            {step.type==='humanTask'&&!!step.requiredSkills?.length&&<p className="m-0 text-muted">Only people with these skills can take it: {step.requiredSkills.join(', ')}.</p>}
+            {step.type==='approval'&&step.voting&&<p className="m-0 text-muted">This is answer {(own?.votes?.length??0)+1} of {votingRules[step.voting].size}.</p>}
+            {late&&<p className="m-0 text-muted">There is time: {allowedWords(late)}.</p>}</div></div>}
+        <div className="flex flex-wrap gap-2">{result.status==='blocked'?yes('Try again',()=>choose({action:'retry'})):result.status==='waiting'&&<>
+            {step.type==='approval'?<>{yes('Say yes',()=>decide('approve'))}{no('Say no',()=>decide('decline'))}</>:
+              step.type==='humanTask'?step.requireConfirmation&&own?.confirmation!=='confirmed'?<>{yes('It works',()=>choose({confirmation:'confirmed',action:'complete'}))}{no('It does not work',()=>choose({confirmation:'needs_work'}))}</>:yes('The job is done',()=>choose({action:'complete'})):
+              step.type==='entraGroup'?own?.external==='dispatch-paused'?yes('Turn the connection on',()=>choose({resumed:true})):<>{yes('A person did it',()=>choose({action:'complete'}))}{no('It is not possible',()=>choose({action:'decline'}))}</>:
+              yes('Go on',()=>choose(step.type==='children'&&own?.external==='launch-blocked'?{action:'retry',resumed:true}:{action:'complete'}))}
+            {late&&no('Nobody does it in time',()=>choose({deadlinePassed:true}))}</>}
+          <Button variant={result.outcome?'outline':'ghost'} onClick={()=>{setAnswers(undefined);setChoices(new Map());heading.current?.focus();}}>Start again</Button></div></div>
+      <div><h3 className="m-0 mb-1 text-section font-semibold">What happened</h3><Rows label="What happened">{result.trace.map((event,i)=>{const at=steps.find(s=>s.id===event.node)!;
+        return <RowItem key={i} shape={<StepShape step={at} title={title} size="sm"/>} title={said[event.label]??event.label.replace('Manager vote','Answer')} detail={quiet.includes(event.label)?undefined:at.type==='condition'?'It goes to step '+(steps.findIndex(s=>s.id===at.matchTarget)+1)+'.':event.detail.replace('In favor','Yes').replace('Against','No')}/>;})}</Rows></div></>}</section>;
+}
+function headline(step:Step,own:TestChoice|undefined,names:Names){
+  const who=whoWords(step,names),Who=who.charAt(0).toUpperCase()+who.slice(1);
+  switch(step.type){
+    case 'approval':return Who+' must say yes or no.';
+    case 'humanTask':return step.requireConfirmation&&own?.confirmation!=='confirmed'?'The job is done. Does it work?':Who+' has the job.';
+    case 'delay':return 'The request waits for the right time.';
+    case 'signal':return 'The request waits for the signal “'+step.name+'”.';
+    case 'children':return own?.external==='launch-blocked'&&own.action!=='retry'?'The other workflows cannot start.':'The other workflows are at work.';
+    case 'entraGroup':return own?.external==='dispatch-paused'?'The connection to Microsoft is off.':Who+' must do it by hand.';
+    default:return 'The receipt service does not answer.';
   }
-  const votes=step?choices.get(step.id)?.votes??[]:[];
-  function decide(action:'approve'|'decline'){
-    choose(human?.type==='approval'&&human.voting?{votes:[...votes,action]}:{action});
-  }
-  return <section id="workflow-test" className="data-panel workflow-test" aria-labelledby="workflow-test-title">
-    <div className="panel-title"><h2 id="workflow-test-title" tabIndex={-1} ref={title}>Test run</h2>
-      <Button variant="ghost" onClick={close}>Close test</Button></div>
-    <p>Try this draft with sample answers. Tasks, deliveries, and notifications stay inside this simulation.</p>
-    {!answers && <form onSubmit={event=>{
-      event.preventDefault();
-      try {setAnswers(collectAnswers(questions,input));setError('');}
-      catch(e){setError((e as Error).message);}
-    }}>
-      {visibleQuestions(questions,input).map(q=><AnswerInput key={q.id} q={{...q,label:q.label+(q.required?' (required)':' (optional)')}} records={directory.data} value={input[q.id]??''} change={value=>setInput({...input,[q.id]:value})}/>)}
-      {steps.some(s=>s.type==='entraGroup'||s.type==='children') && <Collapse ghost><CollapseTitle>Test external and related work outcomes</CollapseTitle><CollapseContent>
-        {steps.filter(s=>s.type==='entraGroup'||s.type==='children').map(s=>{
-          const label='Step '+(steps.indexOf(s)+1)+' · '+(s.type==='entraGroup'?'Directory access':'Related workflows')+' test outcome';
-          return <label key={s.id}>{label}
-          <NativeSelect aria-label={label} value={choices.get(s.id)?.declinedChild?'decline/'+choices.get(s.id)?.declinedChild:choices.get(s.id)?.external??''}
-            onChange={e=>{const value=e.target.value;setChoices(prev=>new Map(prev).set(s.id,value.startsWith('decline/')?{declinedChild:value.slice(8)}:{external:value as TestChoice['external']}));}}>
-            {s.type==='entraGroup'?<><option value="">Membership verified</option><option value="retry-confirmed">Transient error, then verified</option><option value="dispatch-paused">Workspace dispatch paused</option><option value="missing-identity">Requester identity missing</option>
-              <option value="access-denied">Directory permission denied</option><option value="unconfirmed">Membership unconfirmed after retries</option>
-              <option value="manual">Provider must verify manually</option></>:
-            <><option value="">All related workflows complete</option><option value="launch-blocked">Child workflows blocked at launch</option>
-            {s.workflows.map(w=><option key={w.definition+'/'+w.version} value={'decline/'+w.definition}>{w.definition} declines</option>)}</>}
-          </NativeSelect></label>;})}</CollapseContent></Collapse>}
-      <Feedback error={error}/>
-      <Button color="primary" type="submit">Start simulation</Button>
-    </form>}
-    {result && <><div className="test-state" role="status">
-      {result.status==='waiting' && human && <><h3>{human.type==='approval'?'Waiting for approval':'Waiting for task completion'}</h3>
-        {human.type==='approval'&&human.voting&&<p>{votingRules[human.voting].label}. Simulate vote {votes.length+1} of {votingRules[human.voting].size}.</p>}
-        <p>{human.instructions}</p><p>Assigned to {human.assignment==='requesterManager'?'Requester’s manager':human.assignment==='team'?'Team queue':human.assignment==='approvalGroup'?groups.find(g=>g.id===human.assignee)?.name??'Approval group':people.find(p=>p.actor===human.assignee)?.name??human.assignee}</p>
-        {human.type==='humanTask'&&!!human.requiredSkills?.length&&<p>Required skills / {human.requiredSkills.join(', ')}</p>}
-        {human.deadline && <p>{choices.get(human.id)?.deadlinePassed?'Deadline passed':'Time allowed'} · {human.deadline.minutes} min · {human.deadline.calendar==='elapsed'?'Around the clock':'Weekdays · '+human.deadline.zone}</p>}</>}
-      {result.status==='waiting' && step?.type==='entraGroup' && (choices.get(step.id)?.external==='dispatch-paused'
-        ? <><h3>Waiting for directory dispatch</h3><Button onClick={()=>choose({resumed:true})}>Simulate dispatch resuming</Button></>
-        : <><h3>Waiting for provider verification</h3><Button onClick={()=>choose({action:'complete'})}>Complete manual verification</Button><Button variant="outline" onClick={()=>choose({action:'decline'})}>Simulate unavailable access</Button></>)}
-      {result.status==='waiting' && !human && step?.type!=='entraGroup' && <><h3>{step?.type==='children'?'Waiting for child workflows':step?.type==='delay'?'Waiting for timer':'Waiting for signal'}</h3>
-        <Button onClick={()=>choose(step?.type==='children'&&choices.get(step.id)?.external==='launch-blocked'?{action:'retry',resumed:true}:{action:'complete'})}>Simulate resumption</Button></>}
-      {result.status==='blocked' && <><h3>{step?.type==='children'?'Related work could not start':'Waiting for delivery recovery'}</h3><p>Retry this step after resolving the simulated failure.</p></>}
-      {result.outcome && <><h3>{result.status==='declined'?'Declined':'Completed'}</h3><p>{result.outcome}</p></>}
-    </div>
-    <div className="buttons">
-      {result.status==='waiting' && human && <>
-        {human.type==='approval'?<><Button color="primary" onClick={()=>decide('approve')}>Approve test</Button>
-          <Button color="primary" variant="outline" onClick={()=>decide('decline')}>Decline test</Button></>:
-          human.requireConfirmation&&choices.get(human.id)?.confirmation!=='confirmed'?<>
-            <Button onClick={()=>choose({confirmation:'confirmed'})}>Simulate requester confirmation</Button>
-            <Button variant="outline" onClick={()=>choose({confirmation:'needs_work'})}>Simulate more work requested</Button></>:
-          <Button color="primary" onClick={()=>choose({action:'complete'})}>Complete test task</Button>}
-        {human.deadline && !choices.get(human.id)?.deadlinePassed && <Button variant="outline" onClick={()=>choose({deadlinePassed:true})}>Simulate missed deadline</Button>}</>}
-      {result.status==='blocked' && <Button color="primary" onClick={()=>choose({action:'retry'})}>{step?.type==='children'?'Retry child launch':'Retry test delivery'}</Button>}
-      <Button variant="outline" onClick={()=>{setAnswers(undefined);setChoices(new Map());title.current?.focus();}}>Restart test</Button>
-    </div>
-    <h3>Execution trace</h3><ol className="test-trace">{result.trace.map((event,i)=><li key={i}><strong>{event.label}</strong> · {event.detail}</li>)}</ol>
-    {!!answers?.length && <Collapse ghost><CollapseTitle>Sample answers</CollapseTitle><CollapseContent><dl>{answers.map(a=><div key={a.id}><dt>{a.label}</dt><dd>{a.value}</dd></div>)}</dl></CollapseContent></Collapse>}
-    {!!result.facts.size && <Collapse ghost><CollapseTitle>Recorded values</CollapseTitle><CollapseContent><dl>{[...result.facts].map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></CollapseContent></Collapse>}
-    </>}
-  </section>;
 }

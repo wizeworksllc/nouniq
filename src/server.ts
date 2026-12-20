@@ -2,7 +2,7 @@ import {recoveryMailer} from './recovery-mail.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync, readFileSync, linkSync, unlinkSync } from 'node:fs';
 import pg from 'pg';
-import { localAuth } from './auth.ts';
+import { forgetOldSignIns, localAuth } from './auth.ts';
 import { Kernel } from './kernel.ts';
 import { localhostServer } from './http.ts';
 
@@ -31,6 +31,9 @@ import {supportAuth} from './support-auth.ts';
 const server = localhostServer(localAuth(accounts, origin, secret, recoveryMailer(process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP)), new Kernel(database), origin,supportAuth(accounts,origin,secret),async()=>{
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
 });
+const forget = () => void forgetOldSignIns(accounts).catch(() => console.error('Old sign-ins could not be deleted'));
+forget();
+setInterval(forget, 3600000).unref();
 server.listen(4310, '0.0.0.0', () => console.log('NounIQ is available at ' + origin));
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
   server.close(async () => { await Promise.all([database.end(), accounts.end()]); });

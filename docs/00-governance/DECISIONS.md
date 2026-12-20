@@ -40,3 +40,7 @@ The **Decided** entries below reflect explicit direction in the product conversa
 A change to a Decided item requires a dated decision record, rationale, affected docs, and owner approval. Proposals become decisions only after they are explicitly approved. Product scope, security, tenancy, data retention and service-level guarantees require written acceptance criteria.
 
 **D-016 Decided 2026-12-18.** Deploy NounIQ on Sparx AKS at nouniq.com and www.nouniq.com. Defer Entra integration. See [ADR-025](ADR-025-SPARX.md).
+
+**D-017 Decided 2026-12-19.** The app follows the 58 approved [boards](../03-experience/designs), with plain words, SilicaUI controls and every earlier tool. See [ADR-026](ADR-026-REDESIGN.md).
+
+**D-018 Proposed 2026-12-19.** The limit of what we pay, the court, the United States as the only market, and who pays for a claim. See [ADR-027](ADR-027-LEGAL-PAGES.md).

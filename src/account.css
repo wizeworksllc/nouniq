@@ -1,10 +1,2 @@
-main { max-width: 29rem; padding: 3rem 1.5rem; margin: auto; }
-header { margin-bottom: 2.5rem; }
-header img { width: min(12rem,100%); height: auto; }
-:root:not([data-theme="dark"]) header img:last-child, [data-theme="dark"] header img:first-child { display:none; }
-h1 { font-size: 2rem; line-height: 1.2; margin-bottom: 1.5rem; }
-label { display: grid; gap: .3rem; margin-bottom: 1rem; font-weight: 600; }
-.btn-link { margin-top: .75rem; }
-#member p { margin-block: 1rem; }
-#status { margin-top: 1rem; }
-[hidden] { display: none; }
+body { margin: 0; }
+[hidden] { display: none !important; }

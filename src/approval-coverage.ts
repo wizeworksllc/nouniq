@@ -3,7 +3,10 @@ import {InvalidPublication,record,type Command} from './kernel.ts';
 export type CoverageInput={id:string;delegate:string;startsAt:string;endsAt:string;reason:string};
 
 export async function readCoverage({db,who}:Command){
-  const managers=await db.query(`SELECT m.actor,p.name FROM kernel.memberships m JOIN kernel.people p USING(tenant,actor)
+  const managers=await db.query(`SELECT m.actor,p.name,
+      (SELECT jsonb_agg(jsonb_build_object('from',c.starts_at,'until',c.ends_at) ORDER BY c.starts_at) FROM kernel.approval_coverage c
+        WHERE (c.tenant,c.owner)=(m.tenant,m.actor) AND c.cancelled_at IS NULL AND c.ends_at>statement_timestamp()) AS away
+    FROM kernel.memberships m JOIN kernel.people p USING(tenant,actor)
     WHERE m.tenant=$1 AND m.role='manager' AND m.actor<>$2 ORDER BY p.name,m.actor`,[who.tenant,who.actor]);
   const periods=await db.query(`SELECT c.id,c.starts_at,c.ends_at,c.owner=$2 AS outgoing,
       CASE WHEN c.owner=$2 THEN c.reason END AS reason,p.name,c.starts_at<=statement_timestamp() AS active,

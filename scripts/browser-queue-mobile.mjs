@@ -1,6 +1,7 @@
 // A fresh workspace owner can exercise every step with the roles granted at creation.
 import {submitSignup} from './browser-signup.mjs';
 import {launchBrowser} from './browser-launch.mjs';
+import {createWorkspace} from './browser-parts.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {randomBytes,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -61,45 +62,43 @@ async function scan(name,focus){
 }
 try{
   await page.goto(origin+'/login');
-  await activate(button('Create an account'));
-  await page.getByLabel('Name',{exact:true}).fill('Jordan Lane');
-  await page.getByLabel('Email',{exact:true}).fill('queue-'+randomUUID()+'@example.test');
+  await activate(button('I am new here'));
+  await page.getByLabel('Your name',{exact:true}).fill('Jordan Lane');
+  await page.getByRole('textbox',{name:'Work email',exact:true}).fill('queue-'+randomUUID()+'@example.test');
   await page.getByLabel('Password',{exact:true}).fill(randomBytes(26).toString('hex'));
   await submitSignup(page);
-  await page.getByLabel('Workspace name').fill('Queue walkthrough');
-  await activate(button('Create workspace'));
-  await page.getByRole('heading',{name:/Workflows that keep/}).waitFor();
+  await createWorkspace(page,'Queue walkthrough');
   const {tenant:workspace}=(await api('/api/workspaces'))[0],base='/api/tenants/'+workspace+'/';
   const open=(role,view='',params={})=>page.goto(origin+'/workspace?'+new URLSearchParams({workspace,role,view,...params}));
   const {id:team}=await api(base+'organization/team',{name:'Workplace support'});
   const [{actor}]=await api(base+'providers');
   await api(base+'organization/member',{team,actor,enabled:true});
-  await activate(button('New Request'));
-  await activate(button('Equipment or asset'));
+  await open('initiator','New Request');
+  await activate(button('A thing'));
   const subject='Reception display';
-  await page.getByLabel('Request title').fill(subject);
-  await page.getByLabel('What needs to happen?').fill('The monitor loses power during calls.');
-  await inspect('equipment-entry',page.getByLabel('Request title'));
+  await page.getByLabel('Say it in a few words').fill(subject);
+  await page.getByLabel('Tell us more').fill('The monitor loses power during calls.');
+  await inspect('equipment-entry',page.getByLabel('Say it in a few words'));
   const submitted=page.waitForResponse(r=>r.url().endsWith('/general-request')&&r.request().method()==='POST');
-  await activate(button('Submit request'));
+  await activate(button('Send request'));
   const {run}=await (await submitted).json();
   assert.ok(run);
-  await open('manager','Reports');
-  await page.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Assignment queue'});
-  const row=page.locator('article.row').filter({has:page.getByRole('heading',{name:subject,exact:true})});
-  await activate(button('Assign to team',row));
-  await row.getByLabel('Receiving team').selectOption(team);
-  await row.getByLabel('Handoff instructions').fill('Check the cable and confirm stable power.');
-  await inspect('team-handoff',row.getByLabel('Receiving team'));
-  await activate(button('Send to team queue',row));await button('Change team',row).waitFor();await page.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Capacity'});
-  const capacity=page.getByRole('region',{name:'Capacity by team',exact:true});
-  await capacity.focus();
-  assert.ok(await capacity.evaluate(el=>el===document.activeElement));
+  await open('manager');
+  await activate(button(subject));
+  const about=page.getByRole('region',{name:'About this request'});
+  await about.getByLabel('What must they know?').fill('Check the cable and confirm stable power.');
+  await activate(about.getByRole('button',{name:/^(Give|Move) it to$/}));
+  const target=page.getByRole('menuitem',{name:/Workplace support/});
+  await target.waitFor();
+  await inspect('team-handoff',about.getByLabel('What must they know?'));
+  await activate(target);
+  await page.getByText('Workplace support has it now. The first free person takes it.').waitFor();
+  await open('manager','Team');
+  // How full each team is, on a narrow screen: every value keeps its name and fits without a sideways scroll.
+  await activate(page.locator('summary').filter({hasText:'How full each team is'}));
+  const capacity=page.getByRole('region',{name:'More about your team'});
   const teamRow=capacity.locator('tbody tr').first();
   await teamRow.waitFor();
-  // SilicaUI stacks the six cells on a narrow screen. All values and
-  // headers must remain available without a horizontal scroll gesture.
-  assert.equal(await teamRow.locator('th,td').count(),6);
   assert.ok(await capacity.evaluate(el=>{
     const bounds=el.getBoundingClientRect();
     return [...el.querySelectorAll('tbody th,tbody td')].every(cell=>{
@@ -108,22 +107,25 @@ try{
     });
   }));
   assert.deepEqual(await teamRow.locator('td').evaluateAll(cells=>cells.map(c=>c.dataset.label)),
-    ['Open tasks','Unclaimed','Provider allocations','Task slots','Load']);
-  
-  
-  await page.getByRole('combobox',{name:/^(Work area|Report or queue)$/}).selectOption({label:'Assignment queue'});
-  await page.getByLabel('Find assignment').fill('Reception');
-  const views=page.locator('details.saved-views');
+    ['Open jobs','Nobody took','People','Room for jobs','How full']);
+  await inspect('team-capacity',teamRow);
+
+  await open('manager');
+  const find=page.getByLabel('Find a request, person or thing');
+  await find.fill('Reception');
+  await activate(button('More filters').or(page.getByRole('button',{name:/^(More|Fewer) filters/})).first());
+  const views=page.locator('details').filter({hasText:'Your saved filters'});
   await activate(views.locator('summary'));
   const name='Front desk equipment';
-  await views.getByLabel('View name').fill(name);
-  await activate(button('Save current view',views));
+  await views.getByLabel('Name').fill(name);
+  await activate(button('Save this filter',views));
   await button(name,views).waitFor();
   await inspect('private-views',button(name,views));
   await page.reload();
+  await activate(page.getByRole('button',{name:/^(More|Fewer) filters/}));
   await activate(views.locator('summary'));
   await activate(button(name,views));
-  assert.equal(await page.getByLabel('Find assignment').inputValue(),'Reception');
+  assert.equal(await find.inputValue(),'Reception');
   const definition='Office checks',nodes=[{type:'start',id:'start'},
     {type:'humanTask',id:'check',assignment:'team',assignee:team,instructions:'Check the equipment.'},
     {type:'end',id:'end',outcome:'Equipment checked'}];
@@ -132,28 +134,29 @@ try{
   const began=performance.now();
   for(let i=0;i<10;i++)await api(base+'start',{definition,version:1,key:randomUUID()});
   await open('provider','Team queue');
-  const nav=page.getByRole('navigation',{name:'Team queue pages'});
-  await button('Next',nav).waitFor();
+  const nav=page.getByRole('navigation',{name:'More jobs'});
+  await button('More',nav).waitFor();
   console.log('Passed ten workflow starts to paged team queue in '+Math.round(performance.now()-began)+' ms including navigation.');
-  await activate(button('Next',nav));
-  await nav.getByText(/11.11 of 11/).waitFor();
-  assert.ok(await button('Next',nav).isDisabled());
-  await activate(button('Previous',nav));
-  await page.getByLabel('Search team queue').fill(run.slice(0,8));
-  const queue=page.getByRole('region',{name:'Team queue'});
-  await queue.getByText('1 of 11 unclaimed tasks',{exact:true}).waitFor();
-  await inspect('filtered-queue',queue.getByLabel('Search team queue'));
-  await activate(button('Claim task',queue));
-  const detail=page.getByRole('region',{name:'Task details'});
+  await activate(button('More',nav));
+  await nav.getByText('11 to 11 of 11').waitFor();
+  assert.ok(await button('More',nav).isDisabled());
+  await activate(button('Back',nav));
+  await page.getByLabel('Find in the team queue').fill(run.slice(0,8));
+  const take=page.getByRole('button',{name:new RegExp('^Take .*number '+run.slice(0,8))});
+  await take.waitFor();
+  assert.equal(await page.getByRole('button',{name:/^Take /}).count(),1);
+  await inspect('filtered-queue',page.getByLabel('Find in the team queue'));
+  await activate(take);
+  await page.waitForURL('**q='+run);
+  const detail=page.getByRole('region',{name:'This job'});
   await detail.getByRole('heading',{name:subject,exact:true}).waitFor();
-  await activate(button('View handoff',detail));
-  const note=detail.getByText('Check the cable and confirm stable power.',{exact:true});
+  const note=detail.getByText('Check the cable and confirm stable power.').first();
   await note.waitFor();
   await inspect('claimed-task',note);
-  await activate(button('Complete task',detail));
-  await page.getByText('Task completed.',{exact:true}).waitFor();
+  await activate(button('Mark it done',detail));
+  await page.getByText('Done. Good work.').first().waitFor();
   await open('initiator','My requests',{request:run});
-  await page.getByText('Request fulfilled',{exact:true}).first().waitFor();
+  await page.getByRole('main').getByText(/^Request fulfilled/).first().waitFor();
   assert.ok(!(await page.locator('body').innerText()).includes('Check the cable and confirm stable power.'));
   assert.deepEqual(faults,[]);
   console.log('Passed keyboard activation, equipment entry, saved filters after reload, real queue paging, private handoff and requester closure.');

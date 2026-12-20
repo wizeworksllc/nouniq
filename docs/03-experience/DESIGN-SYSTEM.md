@@ -1,5 +1,7 @@
 # UI design system (proposed implementation)
 
+The rules for the pages that exist now are in [DESIGN.md](../../DESIGN.md). The approved boards are in [designs](designs).
+
 ## Governing intent
 
 **Official, easy, simplified, capable, reliable, human and purposeful.** Serious enough for enterprise, warm enough for every employee. Favor purposeful spacing, legible controls and visible affordances over ornamental visual trends.

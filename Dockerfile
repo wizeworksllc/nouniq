@@ -4,7 +4,7 @@ COPY package*.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src ./src
-COPY images/NounIQ-Brand-Assets ./images/NounIQ-Brand-Assets
+COPY images/NounIQ-Logo-Pack ./images/NounIQ-Logo-Pack
 COPY scripts ./scripts
 COPY test ./test
 COPY db ./db

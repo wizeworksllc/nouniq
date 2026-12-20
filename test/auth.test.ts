@@ -31,7 +31,7 @@ test('Better Auth email sessions authenticate task access, persist salted hashes
   const email = randomUUID() + '@example.test';
   const otherEmail = randomUUID() + '@example.test';
   const cookieOf = (r: Response) => r.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
-  const signup = (address: string) => post('/api/auth/sign-up/email', {email: address, password, name: 'Local test user'});
+  const signup = (address: string) => post('/api/auth/sign-up/email', {email: address, password, name: 'Local test user', terms: true});
   const signupResponse = await signup(email);
   assert.equal(signupResponse.status, 200);
   const {user} = await signupResponse.json();
