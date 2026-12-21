@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import test from 'node:test';
 import {render} from '../src/email.ts';
-import {codeLetter,contactLetter,customerLetter,noticeLetter,resetLetter} from '../src/letters.ts';
+import {addressLetter,codeLetter,contactLetter,customerLetter,noticeLetter,resetLetter} from '../src/letters.ts';
 import {mailSubjects,type MailClaim} from '../src/mail-events.ts';
 import {resendSender} from '../src/smtp.ts';
 
@@ -72,4 +72,16 @@ test('Resend gets the HTML part next to the plain part',async()=>{
   await resendSender('re_test_key_0123456789',send).sendMail({from:'a@nouniq.com',to:'b@example.com',...render(resetLetter(origin+'/r',origin),origin)});
   assert.ok(String(body.html).startsWith('<!doctype html>'));
   assert.ok(String(body.text).includes(origin+'/r'));
+});
+
+test('the admins hear when their own address is live, and why it is stuck',()=>{
+  const base=claim('portal.address_live','designer',{run:null,definition:null,hostname:'help.kestrel.example'});
+  const live=render(addressLetter(base,origin),origin);
+  assert.equal(live.subject,'Your own address works');
+  assert.ok(live.html.includes('href="https://help.kestrel.example/"')&&live.text.includes('https://help.kestrel.example/'));
+  assert.ok(live.text.includes(origin+'/docs#domain'));
+  const stuck=render(addressLetter({...base,event:'portal.address_stuck',problem:'Cloudflare said <no> (1411).'},origin),origin);
+  assert.equal(stuck.subject,'Your own address needs help');
+  assert.ok(stuck.html.includes('Cloudflare said &lt;no&gt; (1411).')&&!stuck.html.includes('<no>'));
+  assert.ok(stuck.text.includes('Why')&&stuck.text.includes('view=Administration&q=Portal'));
 });

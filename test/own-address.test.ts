@@ -167,3 +167,41 @@ test('an own address goes live through the worker, stays in its workspace and ca
   assert.ok(events.every(e=>e.cause===JSON.stringify({address:hostname})));
   assert.equal((await f.owner.query("SELECT count(*)::int AS n FROM kernel.events WHERE tenant=$1 AND event LIKE 'portal.address%'",[b.tenant])).rows[0].n,0);
 });
+
+test('the admins get one email when the own address is live or stuck, and none after it changed',async t=>{
+  const f=await fixture();t.after(f.close);
+  const k=f.kernel,actor=randomUUID(),email='owner-'+actor.slice(0,8)+'@example.test';
+  const a={actor,...await k.createWorkspace(actor,'Owner','Address mail')},worker={tenant:a.tenant,actor:'local-worker'};
+  await f.owner.query(`INSERT INTO auth."user"(id,name,email,"emailVerified","createdAt","updatedAt") VALUES($1,'Owner',$2,true,now(),now())`,[actor,email]);
+  await k.portalSettings(a,{slug:'m'+randomUUID().slice(0,8),title:'Help',intro:'Hi',enabled:true,revision:0,accent:'teal',forms:[{topic:'Help',prompt:'What?',provider:''}]});
+  const hostname='help.'+randomUUID().slice(0,8)+'.example.test',found={zone:hostname.slice(5),provider:''};
+  const started=(await k.startAddress(a,hostname,found,'custom.nouniq.support'))!;
+  const edge=fakeEdge(),points=(value:string[]):Lookup=>({ns:async()=>[],cname:async()=>value});
+  const mail=()=>f.owner.query("SELECT run,recipient,required_role,event,state FROM kernel.mail WHERE tenant=$1 ORDER BY seq",[a.tenant]).then(r=>r.rows);
+
+  let job=(await k.claimAddress(worker))!;
+  await k.settleAddress(worker,job,await workAddress(job,edge,points([started.target]),false));
+  assert.deepEqual(await mail(),[{run:null,recipient:actor,required_role:'designer',event:'portal.address_live',state:'queued'}]);
+  const live=(await k.claimMail(worker))!;
+  assert.equal(live.recipient_email,email);assert.equal(live.hostname,hostname);assert.equal(live.run,null);
+  assert.equal(await k.finishMail(worker,live,'sent'),true);
+  assert.equal((await k.mailHistory(a)).find(m=>m.event==='portal.address_live')?.definition,'Support page');
+
+  // Stuck: the email says why. A second worker answer for the same lease adds no second email.
+  await k.stopAddress(a);job=(await k.claimAddress(worker))!;await k.settleAddress(worker,job,{state:'removed'});
+  await k.startAddress(a,hostname,found,'custom.nouniq.support');
+  job=(await k.claimAddress(worker))!;
+  await k.settleAddress(worker,job,{state:'stuck',problem:'Cloudflare said no (1411).'});
+  assert.equal(await k.settleAddress(worker,job,{state:'stuck',problem:'Cloudflare said no (1411).'}),false);
+  assert.equal((await mail()).filter(m=>m.event==='portal.address_stuck').length,1);
+  const stuck=(await k.claimMail(worker))!;
+  assert.equal(stuck.event,'portal.address_stuck');assert.equal(stuck.problem,'Cloudflare said no (1411).');assert.equal(stuck.recipient_email,email);
+  await k.finishMail(worker,stuck,'failed');
+
+  // Try again moves the address on. The stuck email that waits is not sent anymore.
+  await k.retryAddress(a);
+  await f.owner.query("UPDATE kernel.mail SET due_at=now() WHERE tenant=$1",[a.tenant]);
+  const old=(await k.claimMail(worker))!;
+  assert.equal(old.event,'portal.address_stuck');assert.equal(old.recipient_email,null);
+  await assert.rejects(f.owner.query("INSERT INTO kernel.mail(tenant,run,seq,recipient,required_role,event) VALUES($1,NULL,1,$2,'designer','task.opened')",[a.tenant,actor]),/mail_run_or_address/);
+});

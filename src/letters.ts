@@ -1,5 +1,5 @@
 import type {Badge,Help,Letter} from './email.ts';
-import {mailSubjects,type MailClaim} from './mail-events.ts';
+import {addressSubjects,mailSubjects,type MailClaim} from './mail-events.ts';
 
 // The words of each NounIQ email. src/email.ts draws them.
 // A subject and a preview say what happened, never what somebody wrote, because other people can see them.
@@ -67,8 +67,8 @@ export function noticeLetter(claim:MailClaim,origin:string,link:string):Letter{
     subject:title,preview:claim.confirmation?'Tell us if your request is really done.':leads[claim.event]??'Open NounIQ to see what changed.',
     team:workspace,badge:claim.confirmation?'question-note':badges[claim.event]??'chat-mist',headline:title,
     lead:claim.confirmation?'The team says your request is done. Tell us if it works, or if something is still wrong.':leads[claim.event]??'Open NounIQ to see what changed.',
-    card:{label:labels[claim.required_role]??'Request',title:claim.definition,
-      facts:[{label:'Number',value:claim.run.slice(0,8),mono:true},{label:'Your part',value:parts[claim.required_role]??'You follow it'}],
+    card:{label:labels[claim.required_role]??'Request',title:claim.definition??'',
+      facts:[{label:'Number',value:(claim.run??'').slice(0,8),mono:true},{label:'Your part',value:parts[claim.required_role]??'You follow it'}],
       ...(claim.question?{note:{label:'The question',text:claim.question}}:{})},
     button:{label:claim.confirmation?'Tell us':buttons[claim.event]??'Open the request',href:link},
     help:[{icon:'book',title:workspace+' help',text:'Answers from the teams in your own company.',href:place(claim.required_role==='initiator'?'Help':'Guides')},...nounHelp(origin)],
@@ -83,9 +83,31 @@ export function customerLetter(claim:MailClaim,origin:string,page:string):Letter
   return {
     subject:title,preview:'Open your question on the support page to read it.',team:site,badge:claim.confirmation?'question-note':'chat-mist',
     headline:title,lead:'Open your question on the support page. We send you a code first, so nobody else can read it.',
-    card:{label:'Your question',facts:[{label:'Number',value:claim.run.slice(0,8),mono:true},{label:'Where',value:'Support page'}]},
+    card:{label:'Your question',facts:[{label:'Number',value:(claim.run??'').slice(0,8),mono:true},{label:'Where',value:'Support page'}]},
     button:{label:'Open your question',href:page},help:customerHelp(origin,site,page),
     footer:[{text:site+' answers its customers with NounIQ.'},{text:'You get this email because you asked a question on the support page.'}]
+  };
+}
+
+// To the admins of a workspace when its own address (ADR-031) is live or stuck.
+export function addressLetter(claim:MailClaim,origin:string):Letter{
+  const live=claim.event==='portal.address_live',host=claim.hostname??'',workspace=claim.workspace||'Your company';
+  const settings=new URL('/workspace',origin);
+  for(const [k,v] of Object.entries({workspace:claim.tenant,role:'designer',view:'Administration',q:'Portal'}))settings.searchParams.set(k,v);
+  const you=new URL(settings);you.searchParams.set('view','You');you.searchParams.delete('q');
+  const title=addressSubjects[claim.event]??'News about your own address';
+  return {
+    subject:title,preview:live?'Customers can open your support page at '+host+'.':'We could not connect '+host+'. Open the settings to see why.',
+    team:workspace,badge:live?'check-calm':'alert-alarm',headline:title,
+    lead:live?'Customers can open your support page at your own address now.':'We could not connect your own address. Open the settings to see why and try again.',
+    card:{label:'Your support page',title:host,
+      facts:[{label:'State',value:live?'Live':'Stuck',tone:live?'good':'bad'},{label:'Your part',value:'You set it up'}],
+      ...(!live&&claim.problem?{note:{label:'Why',text:claim.problem}}:{})},
+    button:live?{label:'Open the page',href:'https://'+host+'/'}:{label:'Open the settings',href:settings.href},
+    help:[{icon:'book',title:'Use your own address',text:'The steps, and what to do when it is stuck.',href:origin+'/docs#domain'},
+      {icon:'map',title:'Support page settings',text:'Change the page, the address and the color.',href:settings.href},
+      {icon:'pulse',title:'Is NounIQ slow?',text:'See if something is down right now.',href:origin+'/status'}],
+    footer:[{text:'You get this email because you set up the support page of '+workspace+'.'},{text:'Too many emails?',link:{label:'Choose your emails',href:you.href}}]
   };
 }
 
