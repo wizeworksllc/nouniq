@@ -1,0 +1,9 @@
+{
+  "format": "nouniq.directory.v1",
+  "records": [
+    {"kind": "asset", "reference": "TAB-01", "title": "Tablet for the warehouse", "custodian": null, "archived": false},
+    {"kind": "asset", "reference": "TAB-02", "title": "Tablet for the warehouse", "custodian": null, "archived": false},
+    {"kind": "asset", "reference": "TAB-02", "title": "Label printer", "custodian": null, "archived": false},
+    {"kind": "place", "reference": "AUS-2", "title": "Austin, first floor", "custodian": null, "archived": false}
+  ]
+}

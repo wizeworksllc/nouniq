@@ -14,6 +14,7 @@ import {field,tick} from './parts.tsx';
 import {Answer,Ask,Pick,Type,Wait} from './sentence-fields.tsx';
 import {compareWords,shortStep,StepShape,votingWords,whoWords,type Names} from './steps.tsx';
 import {homeZone} from './team-tools.tsx';
+import {versionNumber} from './version-numbers.ts';
 
 type Edit=(patch:object)=>void;
 type BoxProps={step:Step;i:number;steps:Step[];names:Names;title:string;base:string;people:Person[];organization:Organization;drafts:Draft[];
@@ -165,7 +166,7 @@ function Related({step,steps,base,drafts,title,edit}:{step:Extract<Step,{type:'c
   return <div className="flex flex-col gap-4"><div role="group" aria-label="Workflows to start" className="flex flex-col gap-2.5">{options.map(d=>{
       const on=step.workflows.find(w=>w.definition===d.definition);
       return <div key={d.definition}><label className={tick}><Checkbox color="primary" checked={!!on} disabled={!on&&step.workflows.length>=8} onChange={e=>pick(d,e.target.checked)}/>
-        <span>{d.definition}<span className="block text-sm text-muted">Version {on?.version??d.published}</span></span></label>
+        <span>{d.definition}<span className="block text-sm text-muted">Version {versionNumber(d.definition,on?.version??d.published!)}</span></span></label>
         {on&&on.version!==d.published&&<Button variant="link" color="primary" size="sm" className="ml-9 p-0" onClick={()=>edit({workflows:step.workflows.map(w=>w===on?{...w,version:d.published!}:w)})}>Use version {d.published}</Button>}</div>;
     })}{!options.length&&<p className="m-0 text-muted">No other workflow is live.</p>}</div>
     {step.workflows.map(w=><ChildInputs key={w.definition+'/'+w.version} base={base} child={w} parent={questionsOf(steps)} change={inputs=>edit({workflows:step.workflows.map(x=>x===w?{...x,inputs}:x)})}/>)}</div>;

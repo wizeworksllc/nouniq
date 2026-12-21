@@ -1,8 +1,8 @@
 import {Alert,Button,Fieldset,FieldsetLegend,Input,Kbd,NativeSelect,Radio,SearchInput,Textarea} from '@wizeworks/silicaui-react';
-import {ArrowRight,Building2,Check,Headphones,Monitor,Users,type LucideIcon} from 'lucide-react';
+import {ArrowRight,Building2,Check,Headphones,Monitor,Play,Users,type LucideIcon} from 'lucide-react';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {field,LinkButton} from './parts.tsx';
-import {guides,groups} from './site-guides.ts';
+import {guides,groups,type Guide} from './site-guides.ts';
 import {StartBand} from './site.tsx';
 import {Facts,H2,Next,Part,productPages,Shot,Text,Title,type Screen} from './site-parts.tsx';
 import {Fit,Moving} from './site-plain.tsx';
@@ -64,6 +64,20 @@ function Price(){
     <Next href="/fit" title="Is NounIQ right for you?">Check this before you ask for a price.</Next></>;
 }
 
+// The video of a guide. Nothing comes from YouTube before the person presses play. /privacy and /cookies say this.
+// YouTube needs to know which site shows the video, so this frame sends the address of the site, but not of the page.
+function GuideVideo({guide}:{guide:Guide&{video:string}}){
+  const [playing,play]=useState(false);
+  return <figure className="m-0 mb-8">
+    <div className="relative aspect-video overflow-hidden rounded-2xl bg-night">{playing?
+      <iframe className="absolute inset-0 size-full border-0" src={'https://www.youtube-nocookie.com/embed/'+guide.video+'?autoplay=1&rel=0'} title={'Video: '+guide.title}
+        allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>:
+      <><img className="absolute inset-0 size-full object-cover" src={'/pictures/video-'+guide.id+'.webp'} alt="" width={960} height={540}/>
+        <div className="absolute inset-0 grid place-items-center"><Button color="primary" size="lg" iconStart={<Play size={22} fill="currentColor"/>} aria-label={'Play the video: '+guide.title} onClick={()=>play(true)}>Play video</Button></div></>}</div>
+    <figcaption className="pt-2.5 text-sm text-muted">The video comes from YouTube. It loads when you press play. <a href="/cookies#not">Why we say this</a></figcaption>
+  </figure>;
+}
+
 function Guides(){
   const [term,search]=useState(''),[hash,move]=useState(location.hash.slice(1));
   const paper=useRef<HTMLElement>(null);
@@ -73,7 +87,7 @@ function Guides(){
   return <section className="px-page pt-8 pb-section md:pt-11"><div className="flex flex-wrap items-end justify-between gap-6 pb-8 md:pb-10"><Title>How do I…</Title><SearchInput className="w-full sm:max-w-100" aria-label="Search the guides" placeholder="Search the guides" value={term} onValueChange={search}/></div>
     <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)]"><nav aria-label="Guides" className="flex min-w-0 flex-col gap-5 max-lg:order-2">{groups.map(group=>{const list=found.filter(g=>g.group===group);return list.length>0&&<div key={group}><h2 className="m-0 px-4.5 pb-1.5 text-base font-semibold text-muted">{group}</h2><div className="flex flex-col gap-0.5">{list.map(g=><LinkButton key={g.id} href={'#'+g.id} variant={g===now?'solid':'ghost'} color={g===now?'neutral':undefined} aria-current={g===now?'true':undefined} className="h-auto min-h-11 justify-start rounded-2xl px-4.5 py-2 text-left font-medium whitespace-normal">{g.title}</LinkButton>)}</div></div>;})}
         {!found.length&&<p role="status" className="m-0 text-muted">No guide has these words.</p>}</nav>
-      <article ref={paper} aria-live="polite" className="min-w-0 scroll-mt-6 rounded-box bg-base-100 p-[clamp(1.5rem,4vw,3.5rem)] lg:sticky lg:top-6">{now&&<div id={now.id}><h2 className="m-0 text-title">{now.title}</h2><p className="mt-4 mb-8 max-w-[54ch] text-lead text-muted">{now.why}</p><ol className="m-0 flex list-none flex-col gap-5.5 p-0">{now.steps.map((s,i)=><li key={s} className="flex gap-4.5"><span aria-hidden="true" className="inline-flex size-8.5 flex-none items-center justify-center rounded-full bg-calm font-bold text-calm-content">{i+1}</span><span className="max-w-[54ch] pt-0.5 text-lg">{s}</span></li>)}</ol>
+      <article ref={paper} aria-live="polite" className="min-w-0 scroll-mt-6 rounded-box bg-base-100 p-[clamp(1.5rem,4vw,3.5rem)] lg:sticky lg:top-6">{now&&<div id={now.id}><h2 className="m-0 text-title">{now.title}</h2><p className="mt-4 mb-8 max-w-[54ch] text-lead text-muted">{now.why}</p>{now.video&&<GuideVideo key={now.id} guide={{...now,video:now.video}}/>}<ol className="m-0 flex list-none flex-col gap-5.5 p-0">{now.steps.map((s,i)=><li key={s} className="flex gap-4.5"><span aria-hidden="true" className="inline-flex size-8.5 flex-none items-center justify-center rounded-full bg-calm font-bold text-calm-content">{i+1}</span><span className="max-w-[54ch] pt-0.5 text-lg">{s}</span></li>)}</ol>
           {now.tip&&<p className="mt-8 mb-0 max-w-[58ch] rounded-2xl bg-note px-5 py-4">{now.tip}</p>}{now.go&&<LinkButton href={now.go[0]} color="primary" className="mt-7">{now.go[1]}</LinkButton>}</div>}
         <div className={'flex flex-wrap items-center gap-x-4 gap-y-2.5 '+(now?'mt-9 border-t border-base-300 pt-5.5':'')}><span className="text-muted">Still not clear?</span><LinkButton href="/contact" variant="outline">Talk to us</LinkButton></div></article></div></section>;
 }

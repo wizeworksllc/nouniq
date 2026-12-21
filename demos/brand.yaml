@@ -1,0 +1,10 @@
+# The look of the guide videos. The colors are the ones of the website.
+name: NounIQ
+logo: ../images/NounIQ-Logo-Pack/png/horizontal/nouniq-horizontal-color-960w.png
+mark: ../images/NounIQ-Logo-Pack/png/symbol/nouniq-symbol-color-256w.png
+font: Inter
+ink: '#26313b'
+accent: '#0f766e'
+background: '#ffffff'
+highlight: '#0f766e'
+voice: af_heart

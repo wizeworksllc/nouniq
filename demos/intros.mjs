@@ -1,0 +1,28 @@
+// The line under the title on the first card of each guide video. It says what the video is for.
+// Keep it short: the card has one line, and long text gets small.
+export default {
+  start:'Make a place for your company',
+  invite:'Bring your team in with a code',
+  teams:'Send jobs to a group of people',
+  intake:'Ask for help in a few taps',
+  answer:'Reply so the work can go on',
+  cancel:'Stop a request you do not need',
+  queues:'Take a job and finish it',
+  notes:'Write to the asker or your team',
+  giveback:'Let another person take the job',
+  operations:'Find the work that is stuck',
+  decide:'Say yes or no to a request',
+  cover:'Let a colleague decide for you',
+  time:'See where the time goes',
+  workflows:'Make a workflow and turn it on',
+  change:'Change the steps, keep open work safe',
+  schedule:'Ask again each week, by itself',
+  assets:'Give each thing its own page',
+  import:'Add many things from one file',
+  loans:'Give it back, or keep it longer',
+  portal:'A help page for your customers',
+  domain:'Put your help page on your address',
+  tickets:'See where your question is',
+  history:'See who changed what, and when',
+  keep:'Pick how long requests stay',
+};

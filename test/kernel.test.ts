@@ -61,6 +61,21 @@ test('publication validates graph, membership and revision, and concurrent start
   assert.equal(new Set(starts).size, 1);
 });
 
+test('people see version numbers 1, 2, 3, also when the draft was saved many times', async t => {
+  const { kernel: k, as } = await setup(t), designer = as('designer');
+  let revision = 0;
+  for (let i = 0; i < 3; i++) revision = await k.saveDraft(designer, 'numbers', checklist, revision);
+  assert.equal(await k.publish(designer, 'numbers', revision), 3);
+  await Promise.all([k.publish(designer, 'numbers', revision), k.publish(designer, 'numbers', revision)]);
+  for (let i = 0; i < 2; i++) revision = await k.saveDraft(designer, 'numbers', checklist, revision);
+  await k.publish(designer, 'numbers', revision);
+  const versions = await k.versions(designer, 'numbers') as {version:number;number:number}[];
+  assert.deepEqual(versions.map(v => [v.version, v.number]), [[5, 2], [3, 1]]);
+  assert.equal(await k.versionNumber(designer, 'numbers', 5), 2);
+  const studio = await k.studio(designer) as {drafts:{definition:string;numbers:Record<string,number>}[]};
+  assert.deepEqual(studio.drafts.find(d => d.definition === 'numbers')?.numbers, {3:1, 5:2});
+});
+
 test('tenant boundaries hold in the command layer and on raw unfiltered application-role reads', async t => {
   const a = await setup(t), b = await setup(t);
   const run = await startChecklist(a);

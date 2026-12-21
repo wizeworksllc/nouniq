@@ -5,6 +5,7 @@ import {flushSync} from 'react-dom';
 import {maxWorkflowSteps,type Definition,type Step} from '../definition.ts';
 import type {Question} from '../intake.ts';
 import {compareSteps,orderedSteps,sameSteps,type Publication} from '../version-comparison.ts';
+import {learnNumbers} from './version-numbers.ts';
 import {decidingQuestions,pathOf,pathTime,sampleAnswers} from '../workflow-path.ts';
 import {checkDraft,plainIssue} from './builder-validation.ts';
 import {api,ApiError,Feedback,useAction,useResource,type Person} from './common.tsx';
@@ -17,7 +18,7 @@ import {boxWords,newSteps,StepShape,whoWords,type Middle,type Names} from './ste
 import {TestRun} from './test-run.tsx';
 import {Differences} from './version-history.tsx';
 
-export type Draft={definition:string;revision:number;graph:Definition;published:number|null;run_count:number};
+export type Draft={definition:string;revision:number;graph:Definition;published:number|null;numbers?:Record<string,number>|null;run_count:number};
 export type StudioData={drafts:Draft[];people:Person[]};
 export const graphOf=(steps:Step[]):Definition=>({nodes:steps,edges:steps.slice(1).map((s,i)=>({from:steps[i].id,to:s.id}))});
 
@@ -25,6 +26,7 @@ export type Loaded={draft:Draft;drafts:Draft[];people:Person[];organization:Orga
 // Everything that the builder and the page of changes need about one workflow.
 export function useWorkflow(base:string,name:string){
   const studio=useResource<StudioData>(base+'studio'),versions=useResource<Publication[]>(base+'versions?definition='+encodeURIComponent(name)),organization=useResource<Organization>(base+'organization');
+  if(studio.data)learnNumbers(studio.data.drafts);
   const draft=studio.data?.drafts.find(d=>d.definition===name);
   const loaded:Loaded|undefined=studio.data&&draft&&versions.data&&organization.data?{draft,...studio.data,versions:versions.data,organization:organization.data}:undefined;
   return {loaded,missing:!!studio.data&&!draft,error:studio.error||versions.error||organization.error,reload:async()=>{await Promise.all([studio.reload(),versions.reload()]);},versions:versions.reload};
@@ -45,7 +47,7 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
   const [selected,setSelected]=useState(''),[pane,setPane]=useState('steps'),[testing,setTesting]=useState(false);
   const a=useAction(),count=useRef(0),live=versions[0],fresh=!live||!sameSteps(orderedSteps(live.graph),steps);
   const issues=checkDraft(title,graphOf(steps),people,groups),stepIssues=new Map(issues.flatMap(i=>i.target==='step'?[[i.stepId,plainIssue(i.message)] as const]:[]));
-  const general=issues.find(i=>i.target==='graph')?.message,next=dirty?revision+1:revision,full=steps.length>=maxWorkflowSteps;
+  const general=issues.find(i=>i.target==='graph')?.message,next=(live?.number??0)+1,full=steps.length>=maxWorkflowSteps;
   useEffect(()=>{onDirty(dirty);return ()=>onDirty(false);},[dirty,onDirty]);
   useEffect(()=>{
     const guard=(e:BeforeUnloadEvent)=>{if(dirty)e.preventDefault();};
@@ -108,9 +110,9 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
   const publish=()=>void a.act(async()=>{
     const at=dirty?await save():revision;
     if(!at)return;
-    const r=await write<{version:number}>('publish',{definition:title,revision:at});
+    const r=await write<{version:number;number:number|null}>('publish',{definition:title,revision:at});
     if(!r)return;
-    await reload();changed();return 'Version '+r.version+' is live. New requests use it now.';
+    await reload();changed();return 'Version '+(r.number??r.version)+' is live. New requests use it now.';
   });
   async function copy(name:string){
     try{await api(base+'drafts',{definition:name,revision:0,graph:graphOf(steps)});}
@@ -129,7 +131,7 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
       <Button variant="ghost" className="btn-square -mr-1" aria-label="Back to workflows" disabled={saving} onClick={()=>leave('Workflows')}><ArrowLeft size={21}/></Button>
       <img src="/branding/nouniq-symbol-color.svg" alt="" className="h-9.5 max-sm:hidden"/>
       <div className="min-w-0 flex-[1_1_12rem]"><h1 className="m-0 text-section font-bold wrap-anywhere">{title}</h1>
-        <p role="status" className="m-0 text-sm text-muted">{fresh?'Version '+next+', not live yet. ':'Version '+live.version+' is live. '}{state}</p></div>
+        <p role="status" className="m-0 text-sm text-muted">{fresh?'Version '+next+', not live yet. ':'Version '+live.number+' is live. '}{state}</p></div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         {issues.length?<Button variant="link" color="neutral" className="p-0" onClick={toFix}><CircleAlert size={20} className="text-warning" aria-hidden="true"/>{numberWords(issues.length)} {issues.length===1?'thing':'things'} to finish</Button>:
           fresh&&<span className="inline-flex items-center gap-2 font-semibold text-primary max-sm:hidden"><CircleCheck size={20} aria-hidden="true"/>Ready to publish</span>}
@@ -160,8 +162,8 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
 function openWords(live:Publication|undefined,fresh:boolean,next:number){
   if(!live)return 'Nobody can ask for this yet. People see it after you publish.';
   const after=fresh?' New ones use version '+next+' after you publish.':'';
-  if(!live.open)return 'No requests are open on version '+live.version+' now.'+after;
-  return (live.open===1?'One request is open now. It finishes':live.open+' requests are open now. They finish')+' on version '+live.version+'.'+after;
+  if(!live.open)return 'No requests are open on version '+live.number+' now.'+after;
+  return (live.open===1?'One request is open now. It finishes':live.open+' requests are open now. They finish')+' on version '+live.number+'.'+after;
 }
 
 function FindStep({steps,names,title,show}:{steps:Step[];names:Names;title:string;show:(id:string)=>void}){

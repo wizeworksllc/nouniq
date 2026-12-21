@@ -1297,7 +1297,7 @@ async function verifyRouting(admin,requester,provider,manager,workspace,base) {
   await routingTest.getByText('Only people with these skills can take it: licensing, software.').waitFor();
   await button(routingTest,'Stop the test').click();
   await publish(admin);
-  const version=(await api(admin,base+'versions?definition='+encodeURIComponent(name))).data[0].version;
+  const {version,number}=(await api(admin,base+'versions?definition='+encodeURIComponent(name))).data[0];
   const routedStart=async value=>{const result=await api(requester,base+'start',{definition:name,version,key:randomUUID(),answers:{q1:value}});assert.equal(result.status,200);return result.data.run;};
   const standardRun=await routedStart('Standard bundle');
   await provider.goto(visit('provider'));
@@ -1331,7 +1331,7 @@ async function verifyRouting(admin,requester,provider,manager,workspace,base) {
   await button(ended,name).click();await manager.getByText(/Application access declined by manager/).first().waitFor();
   await manager.goto(visit('manager','Reports'));await manager.getByRole('main').getByRole('combobox',{name:'Show'}).first().selectOption('90');
   const teams=await unfold(manager.getByRole('main'),'What each team did');
-  const choices=teams.getByRole('region',{name:'Which way requests went'}).getByRole('row').filter({hasText:name+', version '+version});
+  const choices=teams.getByRole('region',{name:'Which way requests went'}).getByRole('row').filter({hasText:name+', version '+number});
   await choices.waitFor();
   assert.deepEqual(await choices.getByRole('cell').allTextContents(),['route','1','1']);
   await teams.getByRole('region',{name:'Teams',exact:true}).getByRole('row').filter({hasText:'IT Fulfillment'}).waitFor();
@@ -1805,11 +1805,11 @@ try {
   await button(admin,'Versions').click();
   await admin.getByRole('heading',{level:1,name:'“'+name+'” is not live yet.'}).waitFor();
   const live=admin.getByRole('region',{name:'When you make it live'});
-  await live.getByText('New requests use version '+first.revision,{exact:true}).waitFor();
+  await live.getByText('New requests use version 1',{exact:true}).waitFor();
   await live.getByText(/will see it for the first time\./).waitFor();
   assert.equal((await api(requester,base+'publication-impact?definition=Software%20access&revision='+first.revision)).status,403);
-  await button(admin,'Make version '+first.revision+' live').click();
-  await admin.getByRole('heading',{level:1,name:'Version '+first.revision+' of “'+name+'” is live.'}).waitFor();
+  await button(admin,'Make version 1 live').click();
+  await admin.getByRole('heading',{level:1,name:'Version 1 of “'+name+'” is live.'}).waitFor();
   const authored=(await api(admin,base+'versions?definition=Software%20access')).data[0].graph;
   assert.deepEqual(authored.nodes.map(step=>step.type),['start','approval','humanTask','setValue','end']);
   assert.deepEqual(authored.edges,authored.nodes.slice(1).map((step,index)=>({from:authored.nodes[index].id,to:step.id})));
@@ -2024,7 +2024,9 @@ try {
   assert.equal((await api(admin, base + 'requests')).data.runs.length, 0);
   // A new version: see what is different, make it live, and go back to the old one.
   const newest=async()=>(await draftOf(admin,name)).revision,steps=admin.getByRole('main').getByRole('list',{name:'Steps'});
-  const makeLive=async()=>{const v=await newest();await button(admin,'Make version '+v+' live').click();await admin.getByRole('heading',{level:1,name:'Version '+v+' of “'+name+'” is live.'}).waitFor();return v;};
+  // People see the count of live versions. The key of a version stays the number of the draft save.
+  let count=1;
+  const makeLive=async()=>{const v=await newest(),n=++count;await button(admin,'Make version '+n+' live').click();await admin.getByRole('heading',{level:1,name:'Version '+n+' of “'+name+'” is live.'}).waitFor();return v;};
   await admin.goto(builderUrl(origin,workspace.tenant,name));
   await openStep(admin,5);await end(admin).fill('Revised outcome');await saved(admin);
   await button(admin,'See changes').click();
@@ -2032,16 +2034,16 @@ try {
   const revised=steps.getByRole('listitem').filter({hasText:'Changed'}),words=async()=>[await revised.locator('del').allTextContents(),await revised.locator('ins').allTextContents()].map(list=>list.join(' ').replace(/[“”]/g,''));
   assert.deepEqual(await words(),['Software access confirmed','Revised outcome']);
   const second=await makeLive();
-  await button(admin,'See what is different in version '+first.revision).click();
+  await button(admin,'See what is different in version 1').click();
   await admin.getByText('One step is different.',{exact:true}).waitFor();
   assert.deepEqual(await words(),['Software access confirmed','Revised outcome']);
   await admin.getByRole('combobox',{name:'Next to'}).selectOption(String(second));
   assert.deepEqual(await words(),['Software access confirmed','Revised outcome']);
   await button(admin,'Back to the changes').click();
-  await button(admin,'Use version '+first.revision+' again').click();
+  await button(admin,'Use version 1 again').click();
   await admin.getByRole('heading',{level:1,name:'One change to “'+name+'”.'}).waitFor();
   assert.deepEqual(await words(),['Revised outcome','Software access confirmed']);
-  await button(admin,'See what is different in version '+first.revision).click();
+  await button(admin,'See what is different in version 1').click();
   await admin.getByText('There is no difference.',{exact:true}).waitFor();
   await button(admin,'Back to the changes').click();
   const third=await makeLive();
@@ -2095,12 +2097,12 @@ try {
   await theirs.click();
   await openStep(admin,1);assert.equal(await line(admin).inputValue(),'Revised in the other tab.');
   await button(admin,'Versions').click();
-  const old=(await draftOf(admin,originalName)).revision;await button(admin,'Make version '+old+' live').waitFor();
+  await button(admin,'Make version 1 live').waitFor();
   await other('Description kept in the original.');
-  await button(admin,'Make version '+old+' live').click();
+  await button(admin,'Make version 1 live').click();
   await admin.getByRole('alert').filter({hasText:'Somebody else changed this workflow.'}).waitFor();
   await button(admin,'Load it again').click();
-  await button(admin,'Make version '+(await draftOf(admin,originalName)).revision+' live').waitFor();
+  await button(admin,'Make version 1 live').waitFor();
   assert.deepEqual((await api(admin,base+'versions?definition='+encodeURIComponent(originalName))).data,[]);
   await button(admin,originalName).click();await openStep(admin,1);
   await other('Final description kept in the original.');

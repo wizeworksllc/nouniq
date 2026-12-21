@@ -68,6 +68,17 @@ test('the story of a thing says who had it, and reading it leaves one trace',asy
   assert.deepEqual((await k.lookupOne(theo,'provider','person','maya') as {things:{title:string}[]}).things.map(x=>x.title),['Camera']);
 });
 
+test('a thing that a person keeps is not on the shelf',async t=>{
+  const {k,as,admin,record}=await shop(t);
+  const kept=await record('asset','LT-7','Theo’s laptop','theo'),free=await record('asset','LT-8','Spare laptop');
+  const list=async(who:ReturnType<typeof as>,role:'provider'|'designer',filter:'all'|'shelf')=>(await k.lookup(who,role,'things',{...all,filter}) as unknown as {rows:{id:string;keeper:string|null}[];counts:{shelf:number}});
+  const everything=await list(admin,'designer','all');
+  assert.deepEqual(everything.rows.map(r=>[r.id,r.keeper]),[[free,null],[kept,'Theo Lindqvist']]);
+  assert.equal(everything.counts.shelf,1);
+  assert.deepEqual((await list(admin,'designer','shelf')).rows.map(r=>r.id),[free]);
+  assert.equal((await k.lookupOne(as('theo'),'provider','thing',kept) as {keeper:string}).keeper,'Theo Lindqvist');
+});
+
 test('the queue says what fits only when shifts and past times are known',async t=>{
   const {f,k,as,admin,tenant,desk,ask}=await shop(t),theo=as('theo');
   const runs:string[]=[];for(let i=0;i<6;i++){const run=await ask('maya','Private subject '+i,'',null);await k.routeTeam(as('admin'),run,'fulfill',1,desk,randomUUID(),'Please');runs.push(run);}

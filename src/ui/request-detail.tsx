@@ -39,6 +39,9 @@ function story(data:Detail):Moment[]{
     all.push({id:c.id,at:c.asked_at,name:c.asked_by??'The team',face:c.asked_by,text:c.confirmation?'asked if it works':'asked',body:c.question});
     if(c.withdrawn_at)all.push({id:c.id+'/off',at:c.withdrawn_at,name:c.asked_by??'The team',face:c.asked_by,text:'does not need that answer now'});
     else if(c.verdict!=='confirmed')all.push({id:c.id+'/reply',at:c.answered_at??c.asked_at,name:'You',face:data.path[0]?.who,text:c.verdict==='needs_work'?'said something is wrong':'answered',body:c.answer});
+    // A yes to “Does it work?” shows once. A confirm step of the workflow already says it at about the same time.
+    else if(c.answered_at&&!all.some(x=>x.text==='said it works'&&Math.abs(Date.parse(x.at)-Date.parse(c.answered_at!))<5000))
+      all.push({id:c.id+'/yes',at:c.answered_at,name:'You',face:data.path[0]?.who,text:'said it works',body:c.answer==='It works.'?undefined:c.answer??undefined});
   }
   for(const [i,p] of data.progress.entries())if(p.message)all.push({id:'p'+i,at:p.occurred_at,name:'NounIQ',text:'has news',body:p.message});
   return all;

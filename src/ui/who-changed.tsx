@@ -11,12 +11,12 @@ type Page={rows:AuditRow[];next:string|null};
 const kinds:[AuditKind,string][]=[['changes','everything'],['people','people and access'],['workflows','workflows'],['settings','settings'],['requests','requests'],['looks','looks at private pages'],['all','everything, and what NounIQ did itself']];
 const can:Record<string,string>={initiator:'ask',provider:'do the work',manager:'decide',designer:'change settings'};
 type Cause=Record<string,unknown>;
-export type Happened=Pick<AuditRow,'definition'|'revision'|'event'>&{about?:string|null;team?:string|null};
+export type Happened=Pick<AuditRow,'definition'|'revision'|'number'|'event'>&{about?:string|null;team?:string|null};
 type Say=(r:Happened,c:Cause,who:(id:unknown)=>string)=>string;
 const name=(r:Pick<AuditRow,'definition'>)=>'“'+r.definition+'”',rolesOf=(v:unknown)=>listOf((Array.isArray(v)?v as string[]:[]).map(x=>can[x]??x))||'do nothing';
 // What happened, as the end of a sentence that starts with a name. An event without words here shows its own name.
 export const words:Record<string,Say>={
-  'draft.saved':r=>'changed '+name(r)+'. It was not live yet.','version.published':r=>'made version '+r.revision+' of '+name(r)+' live.','workflow.imported':r=>'brought in '+name(r)+'.','workflow.exported':r=>'saved a copy of '+name(r)+' as a file.','template.installed':r=>'made '+name(r)+' from an example.',
+  'draft.saved':r=>'changed '+name(r)+'. It was not live yet.','version.published':r=>'made version '+(r.number??r.revision)+' of '+name(r)+' live.','workflow.imported':r=>'brought in '+name(r)+'.','workflow.exported':r=>'saved a copy of '+name(r)+' as a file.','template.installed':r=>'made '+name(r)+' from an example.',
   'service.owner_changed':r=>'looks after '+name(r)+' now.','service.policy_updated':r=>'changed the hours or the promises of '+name(r)+'.','service.recertified':r=>'checked '+name(r)+'. It is still right.','service.defaults_applied':r=>'filled in the empty settings of '+name(r)+'.','service.update_published':r=>'wrote a note for people who ask for '+name(r)+'.',
   'service.update_withdrawn':r=>'took back a note about '+name(r)+'.','service.update_response':r=>'answered a note about '+name(r)+'.',
   'schedule.created':r=>'made a plan: '+name(r)+' starts by itself.','schedule.paused':r=>'stopped the plan for '+name(r)+'.','schedule.resumed':r=>'started the plan for '+name(r)+' again.','schedule.rescheduled':r=>'moved the next '+name(r)+'.','schedule.started':r=>'started '+name(r)+' because of a plan.','schedule.blocked':r=>'could not start '+name(r)+'.',

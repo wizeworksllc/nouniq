@@ -796,7 +796,8 @@ export async function workspaceRequest(
       };
     }
     case 'publish':
-      return { version: await k.publish(who, word(data, 'definition'), integer(data, 'revision', 1)) };
+      const definition=word(data,'definition'),version=await k.publish(who,definition,integer(data,'revision',1));
+      return { version, number: await k.versionNumber(who,definition,version) };
     case 'start':
       return {
         run: await k.start(

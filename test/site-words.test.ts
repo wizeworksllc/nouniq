@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import {existsSync,readFileSync} from 'node:fs';
+import {existsSync,readFileSync,readdirSync} from 'node:fs';
 import {test} from 'node:test';
 import ts from 'typescript';
 
 // The website must sound like a person who knows the product. docs/06-brand/SITE-COPY.md has the reasons for this list.
 const files=['site.tsx','site-parts.tsx','site-product.tsx','site-teams.tsx','site-plain.tsx','site-guides.ts','marketing.tsx','foot.tsx'];
-const ui=new URL('../src/ui/',import.meta.url);
+// The spoken words of the guide videos too.
+const ui=new URL('../src/ui/',import.meta.url),videos=readdirSync(new URL('../demos/guides/',import.meta.url)).map(f=>'../../demos/guides/'+f).concat('../../demos/intros.mjs');
+files.push(...videos);
 const words=/\b(additionally|aligns? with|bolster(s|ed)?|boasts?|crucial|cutting-edge|delv(e|es|ing)|effortless(ly)?|elevat(e|es|ing)|empower(s|ing)?|emphasiz(e|es|ing)|enduring|enhanc(e|es|ed|ing)|ensur(e|es|ing)|foster(s|ed|ing)?|game-changer|garner(s|ed)?|groundbreaking|harness(es|ing)?|highlight(s|ing)|holistic|intricate|interplay|landscape|leverag(e|es|ing)|meticulous(ly)?|multifaceted|pivotal|revolutioni[sz]e(s|d)?|robust|seamless(ly)?|showcas(e|es|ing)|streamlin(e|es|ed|ing)|supercharg(e|es|ed)|tapestry|testament|transformative|underscor(e|es|ing)|unlock(s|ing)?|unleash(es)?|vibrant|world-class)\b/i;
 const phrases:[RegExp,string][]=[
   [/\u2014/,'a long dash'],[/\b(serves|stands) as\b/i,'“serves as”'],[/\bnot (just|only|merely)\b.{0,60}\bbut\b/i,'“not just, but”'],
@@ -14,7 +16,7 @@ const phrases:[RegExp,string][]=[
   [/[\u{1F300}-\u{1FAFF}\u2728\u2705\u{1F680}]/u,'a small picture'],[/\$\d/,'an amount of money. We have no price list, and a rule cannot compare amounts']
 ];
 function texts(name:string){
-  const source=ts.createSourceFile(name,readFileSync(new URL(name,ui),'utf8'),ts.ScriptTarget.Latest,true,name.endsWith('x')?ts.ScriptKind.TSX:ts.ScriptKind.TS),found:[number,string][]=[];
+  const source=ts.createSourceFile(name,readFileSync(new URL(name,ui),'utf8'),ts.ScriptTarget.Latest,true,name.endsWith('x')?ts.ScriptKind.TSX:name.endsWith('.mjs')?ts.ScriptKind.JS:ts.ScriptKind.TS),found:[number,string][]=[];
   const visit=(node:ts.Node)=>{
     if((ts.isStringLiteralLike(node)||ts.isJsxText(node))&&node.text.includes(' '))found.push([source.getLineAndCharacterOfPosition(node.getStart()).line+1,node.text]);
     ts.forEachChild(node,visit);

@@ -2,7 +2,7 @@ import {shiftSummary,weekNames,comparisonNames,type AdditionalConditions} from '
 import { validate, type Definition, type Step } from './definition.ts';
 
 // A published version, with the person and the day it went live and the requests that still use it.
-export type Publication={version:number;graph:Definition;published_at:string|null;publisher:string|null;open:number};
+export type Publication={version:number;number:number;graph:Definition;published_at:string|null;publisher:string|null;open:number};
 const stable=(v:unknown):unknown=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1).map(([k,x])=>[k,stable(x)])):v;
 // The database can store the fields of a step in a different order. That is not a change.
 export const sameSteps=(a:Step[],b:Step[])=>JSON.stringify(stable(a))===JSON.stringify(stable(b));

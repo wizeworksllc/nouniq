@@ -9,10 +9,10 @@ import {row as line} from './setting-page.tsx';
 type Row=Organization['staffing'][number];
 // One limit for one person, over all the teams together.
 export function SharedLimits({base,people,data,reload}:{base:string;people:Person[];data:Organization;reload:()=>Promise<void>}){
-  const [open,setOpen]=useState(''),workers=people.flatMap(p=>{const rows=data.staffing.filter(s=>s.actor===p.actor);return rows.length?[{p,r:rows[0],teams:rows.map(x=>data.teams.find(t=>t.id===x.team)?.name??'')}]:[];});
+  const [open,setOpen]=useState(''),workers=people.flatMap(p=>{const rows=data.staffing.filter(s=>s.actor===p.actor);return rows.length?[{p,r:rows[0],team:rows.some(x=>x.work_slots!==null),teams:rows.map(x=>data.teams.find(t=>t.id===x.team)?.name??'')}]:[];});
   if(!workers.length)return null;
-  return <Sheet title="How much one person can have" id="shared-limits" lead="This counts the jobs of all their teams together."><Rows>{workers.map(({p,r,teams})=><RowItem key={p.actor} shape={<Face name={p.name} size="sm"/>} title={p.name} detail={listOf(teams)+', '+span(r.daily)+' a day'} open={()=>setOpen(open===p.actor?'':p.actor)} label={'Change how much '+p.name+' can have'} below={open===p.actor&&<Limits key={r.limit_revision} r={r} base={base} done={async()=>{await reload();changed();setOpen('');}}/>}>
-    <span>{r.occupied} {r.concurrent===null?(r.occupied===1?'job':'jobs')+', no limit':'of '+r.concurrent+' jobs'}</span>{r.concurrent===0?<Tag tone="warning">Gets no new jobs</Tag>:r.concurrent!==null&&r.occupied>=r.concurrent&&<Tag tone="warning">Full</Tag>}</RowItem>)}</Rows></Sheet>;
+  return <Sheet title="How much one person can have" id="shared-limits" lead="This counts the jobs of all their teams together."><Rows>{workers.map(({p,r,team,teams})=><RowItem key={p.actor} shape={<Face name={p.name} size="sm"/>} title={p.name} detail={listOf(teams)+', '+span(r.daily)+' a day'} open={()=>setOpen(open===p.actor?'':p.actor)} label={'Change how much '+p.name+' can have'} below={open===p.actor&&<Limits key={r.limit_revision} r={r} base={base} done={async()=>{await reload();changed();setOpen('');}}/>}>
+    <span>{r.occupied} {r.concurrent===null?(r.occupied===1?'job':'jobs')+(team?'. Only the team limits count':', no limit'):'of '+r.concurrent+' jobs'}</span>{r.concurrent===0?<Tag tone="warning">Gets no new jobs</Tag>:r.concurrent!==null&&r.occupied>=r.concurrent&&<Tag tone="warning">Full</Tag>}</RowItem>)}</Rows></Sheet>;
 }
 function Limits({r,base,done}:{r:Row;base:string;done:()=>Promise<void>}){
   const [daily,setDaily]=useState(String(r.daily/60)),[limit,setLimit]=useState(r.concurrent?.toString()??''),a=useAction(),concurrent=limit===''?null:Number(limit),minutes=Math.round(Number(daily)*60);

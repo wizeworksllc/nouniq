@@ -92,7 +92,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     try {
       if(req.method==='GET'&&req.url==='/livez')return reply(200,{live:true});
       if(req.method==='GET'&&req.url==='/readyz'&&ready){

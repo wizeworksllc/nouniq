@@ -24,7 +24,7 @@ async function person(name){
     if(!r.ok)throw Error([name,path,r.status,JSON.stringify(data)].join(' '));
     return data;
   };
-  return {name,cookie,actor,call};
+  return {name,email,password,cookie,actor,call};
 }
 
 export async function demoCompany(){
@@ -176,5 +176,5 @@ export async function demoCompany(){
       guide('Get an invoice again','Money','Ask us for a copy. Tell us the number of the order.'),guide('Opening hours in December','Our shop','We are closed on December 25 and January 1.'),guide('Who do I call at night?','Our shop','Write to us. We answer in the morning.')]});
   // The app takes this time for the hour of the request, but it moves with each step.
   sql(`UPDATE kernel.runs r SET queued_at=e.at FROM (SELECT tenant,run,min(occurred_at) AS at FROM kernel.events WHERE tenant='${tenant}' GROUP BY 1,2) e WHERE (e.tenant,e.run)=(r.tenant,r.run)`);
-  return {tenant,people,slug,runs:{laptop:mine,tap,scanner}};
+  return {tenant,people,slug,records,runs:{laptop:mine,tap,scanner}};
 }
