@@ -62,3 +62,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-026 Decided 2026-12-21.** A team lead reads and answers customer questions, with their files. Answers marked "only the worker sees this" stay hidden, and requests from employees stay with the person who does the job. See [ADR-035](ADR-035-CUSTOMER-CONVERSATION.md).
 
 **D-027 Decided 2026-12-21.** A person can change the email of an account with a password and a code to the new address. The old address can undo it for 7 days. Administrators see it in the history, and nothing is blocked. See [ADR-036](ADR-036-EMAIL-CHANGE.md).
+
+**D-028 Decided 2026-12-21.** A new account needs a code from its inbox. An administrator can let in only the email addresses of a list, and can make a code for one other person. The list is off at first and takes no access away. See [ADR-037](ADR-037-EMAIL-LIST.md).

@@ -1,7 +1,8 @@
 import {Button,Card,CardBody,SearchInput} from '@wizeworks/silicaui-react';
-import {Activity,AlarmClock,Archive,CalendarOff,ChevronRight,Globe,KeyRound,ListChecks,Mail,Paperclip,Plug,Route,Shapes,Target,UserCog,Users,type LucideIcon} from 'lucide-react';
+import {Activity,AlarmClock,Archive,AtSign,CalendarOff,ChevronRight,Globe,KeyRound,ListChecks,Mail,Paperclip,Plug,Route,Shapes,Target,UserCog,Users,type LucideIcon} from 'lucide-react';
 import {useState} from 'react';
 import type {Settings as Data} from '../admin-page.ts';
+import {atList} from '../email-domains.ts';
 import {Feedback,useResource} from './common.tsx';
 import type {Destination,Go} from './frame.tsx';
 import {Heading,numberWords,onDay,Pic,RowItem,Rows,Section,Shape,Sheet,type Noun} from './parts.tsx';
@@ -31,6 +32,7 @@ type Line=[icon:LucideIcon,title:string,detail:string,to:Destination,words:strin
 function groups({facts:f,asks:a}:Data,manager:boolean):[string,Line[]][]{
   return [['People and access',[
       [UserCog,'Who can do what',many(f.administrators,'administrator')+', '+many(f.managers,'manager')+(f.invites?', '+many(f.invites,'person','people')+' invited':''),at('Access'),'role roles permission invite invitation code member suspend'],
+      [AtSign,'Whose email fits',!f.emails?'Anybody with a code':f.emails.length>2?atList(f.emails.slice(0,2))+' and '+(f.emails.length-2)+' more':'Only '+atList(f.emails),at('Emails'),'email domain address allowed list restrict sign up company'],
       [Users,'Teams',f.teams?many(f.teams,'team')+', '+many(f.workers,'person','people')+' do the work':'Make the first team',at('Teams'),'organization group queue approval reporting manager hours skills capacity'],
       [KeyRound,'Microsoft accounts',f.mapped?many(f.mapped,'person','people')+' connected':'Not connected',at('Identities'),'entra identity directory object id dispatch'],
       ...(manager?[[CalendarOff,'Cover for time off',f.covers?many(f.covers,'person','people')+' away now':'Nobody is away now',{role:'manager',view:'Cover'},'holiday delegate approval'] as Line]:[])]],

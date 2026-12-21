@@ -27,6 +27,7 @@ import {finishedWork,oneRequest,workPage,type WorkQuery} from './open-work.ts';
 import {dismissAlike,findAlike} from './look-alike.ts';
 import {timeReport} from './time-report.ts';
 import {teamLoad} from './team-load.ts';
+import {emailRules,saveEmailRules} from './email-rules.ts';
 import {accessPage,adminNames,auditRows,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
 import {requestStages,sourceStages} from './request-progress.ts';
@@ -174,20 +175,29 @@ export class Kernel {
     return row;
   }
 
-  async invite(who: Identity, role: 'initiator' | 'provider' | 'manager') {
+  emailRules(who:Identity){return this.command(who,'designer',emailRules);}
+  // The same lock as joining, so nobody comes in with the old list after the change.
+  saveEmailRules(who:Identity,input:Parameters<typeof saveEmailRules>[1]){return this.command(who,'designer',cmd=>saveEmailRules(cmd,input),true);}
+  async emailLimits(actor:string){
+    return (await this.pool.query<{title:string;domains:string[]}>('SELECT * FROM kernel.email_limits($1)',[actor])).rows;
+  }
+  async forgetInviteAddresses(){await this.pool.query('SELECT kernel.forget_invite_addresses()');}
+
+  // address: the code works only for the person with this email.
+  async invite(who: Identity, role: 'initiator' | 'provider' | 'manager', address: string | null = null) {
     return this.command(who, 'designer', async cmd => {
       const code = randomBytes(24).toString('base64url');
       const digest = createHash('sha256').update(code).digest('hex');
-      const result=await cmd.db.query('INSERT INTO kernel.invites(digest,tenant,role,issued_by) VALUES($1,$2,$3,$4) RETURNING id', [digest,who.tenant,role,who.actor]);
+      const result=await cmd.db.query('INSERT INTO kernel.invites(digest,tenant,role,issued_by,address) VALUES($1,$2,$3,$4,$5) RETURNING id', [digest,who.tenant,role,who.actor,address]);
       const id=result.rows[0].id;
-      await record(cmd,{definition:'Workspace membership',revision:1},'invitation.created',JSON.stringify({id,role}));
+      await record(cmd,{definition:'Workspace membership',revision:1},'invitation.created',JSON.stringify({id,role,...(address?{domain:address.split('@')[1]}:{})}));
       return {code,id};
     });
   }
 
   async invitations(who:Identity,page:number){
     return this.command(who,'designer',async ({db})=>{
-      const {rows}=await db.query(`SELECT i.id,i.role,i.expires_at,issuer.name AS issuer,recipient.name AS recipient,
+      const {rows}=await db.query(`SELECT i.id,i.role,i.expires_at,i.address,issuer.name AS issuer,recipient.name AS recipient,
         CASE WHEN i.revoked_at IS NOT NULL THEN 'Revoked' WHEN i.redeemed_at IS NOT NULL THEN 'Accepted'
           WHEN i.expires_at<=now() THEN 'Expired' ELSE 'Pending' END AS status
         FROM kernel.invites i LEFT JOIN kernel.people issuer ON (i.tenant,i.issued_by)=(issuer.tenant,issuer.actor)
@@ -203,17 +213,18 @@ export class Kernel {
       if(!row)throw Error('Invitation unavailable');
       if(row.revoked_at)return {changed:false};
       if(row.redeemed_at||row.expired)throw new InvalidPublication('Only pending invitations can be revoked.');
-      await cmd.db.query('UPDATE kernel.invites SET revoked_at=now() WHERE tenant=$1 AND id=$2',[who.tenant,id]);
+      await cmd.db.query("UPDATE kernel.invites SET revoked_at=now(),address='@'||split_part(address,'@',2) WHERE tenant=$1 AND id=$2",[who.tenant,id]);
       await record(cmd,{definition:'Workspace membership',revision:1},'invitation.revoked',JSON.stringify({id,role:row.role}));
       return {changed:true};
     });
   }
 
-  async join(actor: string, name: string, code: string) {
+  // With a tenant, the person is in. Without one, the answer says why not: the address does not fit, or it needs a code first.
+  async join(actor: string, name: string, code: string, email = '', proven = false): Promise<{tenant?:string;title?:string;outside?:string[];prove?:boolean}> {
     const digest = createHash('sha256').update(code).digest('hex');
-    const row = (await this.pool.query('SELECT kernel.join_workspace($1,$2,$3) AS tenant', [actor,name,digest])).rows[0];
-    if (!row.tenant) throw new Error('Invitation unavailable');
-    return row;
+    const {answer} = (await this.pool.query('SELECT kernel.join_workspace($1,$2,$3,$4,$5) AS answer', [actor,name,digest,email,proven])).rows[0];
+    if (!answer) throw new Error('Invitation unavailable');
+    return answer;
   }
 
   saveApprovalGroup(who:Identity,input:ApprovalGroup){

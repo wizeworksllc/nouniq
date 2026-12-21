@@ -1,5 +1,6 @@
 // Makes one made-up company, Kestrel Foods, in the local test stack. The pictures on the website show it.
 // It returns sign-ins that live only in memory. Use it only with the stack on localhost:4321.
+import {codeIn,mailTo,signUpSubject} from './browser-signup.mjs';
 import {execFileSync} from 'node:child_process';
 import {randomBytes,randomUUID as id} from 'node:crypto';
 
@@ -12,8 +13,15 @@ async function until(look,what){
 
 async function person(name){
   const email=name.toLowerCase().replaceAll(' ','.')+'.'+Date.now().toString(36)+'@example.test',password=randomBytes(18).toString('hex');
+  const post=(path,body)=>fetch(origin+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(body)});
+  let proof={};
+  if((await (await fetch(origin+'/api/account-capabilities')).json()).signUpCode){
+    const asked=await post('/api/account/sign-up/code',{email});
+    if(!asked.ok)throw Error(name+' code '+asked.status);
+    proof={ticket:(await asked.json()).ticket,code:codeIn(await mailTo(email,signUpSubject))};
+  }
   const r=await until(async()=>{
-    const r=await fetch(origin+'/api/auth/sign-up/email',{method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify({name,email,password,terms:true})});
+    const r=await post('/api/auth/sign-up/email',{name,email,password,terms:true,...proof});
     if(r.status===429){await wait(11000);return null;}
     if(!r.ok)throw Error(name+' '+r.status);
     return r;

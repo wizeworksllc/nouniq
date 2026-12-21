@@ -3,6 +3,7 @@ import {ArrowLeft,Car,KeyRound,Laptop,LockKeyhole,Package,UserPlus,Wrench,type L
 import {useRef,useState} from 'react';
 import {firstWorkflows} from '../first-workflows.ts';
 import {api,useAction,type Workspace} from './common.tsx';
+import {Join} from './join.tsx';
 import {field,Heading,RowItem,Rows,Shape,Sheet,type Noun} from './parts.tsx';
 
 const pictures:Record<string,[Noun,LucideIcon]>={laptop:['thing',Laptop],app:['process',KeyRound],repair:['place',Wrench],colleague:['person',UserPlus],supplies:['thing',Package],parking:['place',Car]};
@@ -17,12 +18,6 @@ export function Start({done,cancel}:{done:(tenant:string)=>Promise<void>;cancel?
     {join?<Join a={a} done={done}/>:<Create a={a} done={done}/>}</div>;
 }
 type Part={a:ReturnType<typeof useAction>;done:(tenant:string)=>Promise<void>};
-function Join({a,done}:Part){
-  const [code,write]=useState('');
-  return <form className="m-0 flex max-w-160 flex-col items-start gap-6" onSubmit={e=>{e.preventDefault();void a.act(async()=>{const w=await api<{tenant:string}>('/api/workspaces/join',{code:code.trim()}).catch(e=>{throw Error(e.message==='Invitation unavailable'?'This code does not work. It is wrong, used or too old. Ask your company for a new one.':e.message);});await done(w.tenant);});}}>
-    <Heading big title="Type your invite code" lead="You find it in the email from your company. One code works one time. Is it too old? Ask for a new one."/><label className={field+' w-full'}>Your code<Input required maxLength={100} autoComplete="off" value={code} onChange={e=>write(e.target.value)}/></label>
-    <Button type="submit" size="lg" color="primary" disabled={a.busy||!code.trim()}>Go in</Button>{a.notice}</form>;
-}
 function Create({a,done}:Part){
   const [title,name]=useState(''),[first,pick]=useState(['laptop','app','repair']),sent=useRef({body:'',key:''});
   const make=()=>a.act(async()=>{

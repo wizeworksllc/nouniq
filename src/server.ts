@@ -33,14 +33,18 @@ if(process.env.NOUNIQ_SUPPORT_DOMAIN&&!zone)throw Error('NOUNIQ_SUPPORT_DOMAIN i
 import {supportAuth} from './support-auth.ts';
 import {supportZone} from './portal-address.ts';
 import {emailChange} from './email-change.ts';
+import {emailProof} from './email-proof.ts';
 const mailFile=process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP;
-const auth=localAuth(accounts, origin, secret, recoveryMailer(mailFile));
-const change=emailChange(accounts,auth,secret,origin,accountMail(mailFile));
-const server = localhostServer(auth, new Kernel(database), origin,supportAuth(accounts,origin,secret,zone),async()=>{
+const kernel=new Kernel(database),mail=accountMail(mailFile);
+// Without a mail server there is no code, so a developer can still make accounts.
+const proof=emailProof(accounts,secret,origin,mail);
+const auth=localAuth(accounts, origin, secret, recoveryMailer(mailFile),proof.on?proof.checkSignUp:undefined);
+const change=emailChange(accounts,auth,secret,origin,mail,user=>kernel.emailLimits(user));
+const server = localhostServer(auth, kernel, origin,supportAuth(accounts,origin,secret,zone),async()=>{
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
 },zone,async()=>(await database.query(`SELECT 1 FROM pg_stat_activity WHERE application_name='nouniq-worker'
-  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1,change);
-const forget = () => void forgetOldSignIns(accounts).catch(() => console.error('Old sign-ins could not be deleted'));
+  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1,change,proof);
+const forget = () => void Promise.all([forgetOldSignIns(accounts),kernel.forgetInviteAddresses()]).catch(() => console.error('Old sign-ins could not be deleted'));
 forget();
 setInterval(forget, 3600000).unref();
 // An email about a changed address that did not go out goes out here.

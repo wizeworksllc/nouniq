@@ -3,7 +3,7 @@
 import {cpSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {renderHtml,renderText,type Letter} from '../src/email.ts';
-import {backLetter,changeCodeLetter,changedLetter,codeLetter,contactLetter,customerLetter,noticeLetter,resetLetter,takenLetter} from '../src/letters.ts';
+import {backLetter,changeCodeLetter,changedLetter,codeLetter,contactLetter,customerLetter,haveLetter,noticeLetter,proveLetter,resetLetter,signUpLetter,takenLetter} from '../src/letters.ts';
 import type {MailClaim} from '../src/mail-events.ts';
 
 const folder=process.argv[2];
@@ -24,6 +24,9 @@ const letters:Record<string,Letter>={
   'customer-done':customerLetter(claim('run.completed','initiator',{portal:'wizeworks',site:'WizeWorks Support'}),origin,page),
   'support-code':codeLetter('48291736',origin,'WizeWorks Support',page),
   'password-reset':resetLetter(origin+'/api/auth/reset-password/abc?callbackURL=%2Freset',origin),
+  'sign-up-code':signUpLetter('63902715',origin),
+  'sign-up-have':haveLetter(origin),
+  'join-code':proveLetter('21874460',origin),
   'email-code':changeCodeLetter('40718263',origin),
   'email-taken':takenLetter(origin),
   'email-changed':changedLetter('m•••@northwind.example',new Date('2026-12-21T10:42:00Z'),new Date('2026-12-28T10:42:00Z'),'Windows computer, Edge',origin+'/login#undo=abc',origin),

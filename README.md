@@ -72,7 +72,7 @@ The [website](http://localhost:4310/) links to [sign in](http://localhost:4310/l
 4. Go back to **Ask for things** and open **Your requests**. You see each step and the result.
 5. Change to **Set up NounIQ** and open **Workflows**. Open a workflow, change a sentence and select **Publish**. The old requests keep the old version.
 
-To test with more people, open **Settings > Who can do what** and select **Invite somebody**. Each code works once. Use a separate browser profile for each account. A person with an account types the code under **Make or join a workspace**. The person who asks and the person who says yes must be different people.
+To test with more people, open **Settings > Who can do what** and select **Invite somebody**. Each code works once. With email on, a new account also needs the code from its inbox. The mail catcher shows it on this computer. Use a separate browser profile for each account. A person with an account types the code under **Make or join a workspace**. The person who asks and the person who says yes must be different people.
 
 ## How work reaches a person
 
