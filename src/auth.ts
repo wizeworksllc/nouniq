@@ -4,8 +4,9 @@ import type { Pool } from 'pg';
 import { rulesDate } from './company.ts';
 
 // An old sign-in keeps an internet address and a browser name. The privacy page says that they go away within a day.
+// An old address goes away the same way, 7 days after its change (ADR-036).
 export async function forgetOldSignIns(accounts:Pool){
-  for(const table of ['session','verification','support_session','support_verification'])
+  for(const table of ['session','verification','support_session','support_verification','email_change'])
     await accounts.query('DELETE FROM '+table+' WHERE "expiresAt"<now()');
 }
 
@@ -26,7 +27,12 @@ export function localAuth(database: Pool, baseURL: string, secret: string, sendR
     hooks: { before: createAuthMiddleware(async ctx => {
       if (ctx.path === '/sign-up/email' && ctx.body?.terms !== true) throw new APIError('BAD_REQUEST', { message: 'Say yes to the terms first.' });
     }) },
-    databaseHooks: { user: { create: { before: async user => ({ data: { ...user, termsVersion: rulesDate } }) } } },
+    databaseHooks: { user: { create: { before: async user => {
+      // For 7 days, the old address of an account can take that account back. Until then, nobody else can use it.
+      if ((await database.query('SELECT FROM email_change WHERE "oldEmail"=$1 AND "changedAt" IS NOT NULL AND "undoneAt" IS NULL AND "expiresAt">now()', [user.email])).rowCount)
+        throw new APIError('UNPROCESSABLE_ENTITY', { message: 'User already exists. Use another email.' });
+      return { data: { ...user, termsVersion: rulesDate } };
+    } } } },
     session: { cookieCache: { enabled: false } },
     rateLimit: { enabled: true },
     telemetry: { enabled: false },

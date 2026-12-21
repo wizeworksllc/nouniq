@@ -12,6 +12,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { readdirSync,readFileSync } from 'node:fs';
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node';
 import type { localAuth } from './auth.ts';
+import type {emailChange} from './email-change.ts';
 import { InvalidPublication, type Kernel } from './kernel.ts';
 import { workspaceRequest, taskReport, InputError, uuidPattern } from './workspace-api.ts';
 
@@ -81,7 +82,7 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
 }
 
 // zone: the support zone, such as nouniq.support. Empty keeps every support page at /support/<slug>.
-export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>) {
+export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>,change?:ReturnType<typeof emailChange>) {
   const handleAuth = toNodeHandler(auth);
   // The settings page shows each support address before it is saved, so it must know the zone.
   // It also says if a company can connect its own address yet (ADR-031).
@@ -209,7 +210,12 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         return reply(response.status,response.value);
       }
       if(req.method==='GET' && path==='/api/account-capabilities')
-        return reply(200,{passwordRecovery:!!auth.options.emailAndPassword?.sendResetPassword});
+        return reply(200,{passwordRecovery:!!auth.options.emailAndPassword?.sendResetPassword,emailChange:!!change?.on});
+      if(change&&(path==='/api/account/email'||path.startsWith('/api/account/email/'))){
+        if(req.method!=='GET'&&req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
+        const answer=await change.serve(req,path);
+        return reply(answer.status,answer.value);
+      }
       if (path.startsWith('/api/auth/')) {
         if (req.method !== 'GET' && req.headers.origin !== origin) return reply(403, { error: 'Same-origin request required' });
         await handleAuth(req, res);

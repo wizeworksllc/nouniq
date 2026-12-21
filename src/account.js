@@ -36,13 +36,26 @@ function openWorkspace(){
 async function refresh() {
   const session = await request('get-session');
   if(session&&!new URLSearchParams(location.search).has('account'))return openWorkspace();
+  if(session&&new URLSearchParams(location.search).get('account')==='email'&&(await can).emailChange)return changeEmail();
   document.querySelector('#guest').hidden = Boolean(session);
   document.querySelector('#member').hidden = !session;
   document.querySelector('#email').textContent = session?.user.email ?? '';
   document.querySelector('#user-id').textContent = session?.user.id ?? '';
 }
-function failure(error) { status.textContent = ''; problem.textContent = error.message; problem.hidden = false; }
-function say(words) { problem.hidden = true; status.textContent = words; }
+// The new screens show a problem above their form. The others show it at the end.
+const alarms = [...document.querySelectorAll('.problem'), problem];
+function failure(error) {
+  say('');
+  const alarm = document.querySelector('section:not([hidden]) .problem') ?? problem;
+  alarm.textContent = error.message; alarm.hidden = false;
+  const field = error.field && alarm.parentElement.querySelector('input[name=' + error.field + ']');
+  if (field) { field.setAttribute('aria-invalid', 'true'); field.classList.add('input-alarm'); field.focus(); }
+}
+function say(words) {
+  for (const alarm of alarms) alarm.hidden = true;
+  for (const field of document.querySelectorAll('[aria-invalid]')) { field.removeAttribute('aria-invalid'); field.classList.remove('input-alarm'); }
+  status.textContent = words;
+}
 document.querySelector('#switch').addEventListener('click', event => {
   creating = !creating;
   say('');
@@ -73,13 +86,11 @@ document.querySelector('#sign-out').addEventListener('click', async () => {
   try { await request('sign-out', {}); await refresh(); } catch (error) { failure(error); }
 });
 function showRecovery(reset){
-  document.querySelector('#guest').hidden=true;
-  document.querySelector('#member').hidden=true;
-  document.querySelector('#recovery').hidden=false;
   document.querySelector('#request-reset').hidden=reset;
   document.querySelector('#set-password').hidden=!reset;
   document.querySelector('#recovery-title').textContent=reset?'Make a new password':'No problem';
   document.querySelector('#recovery-lead').hidden=reset;
+  screen('recovery');
   document.querySelector(reset?'#set-password input':'#request-reset input').focus();
 }
 async function submitAccountForm(event,action){
@@ -112,6 +123,11 @@ changeForm.onsubmit=e=>submitAccountForm(e,async()=>{
   changeForm.reset();say('Your new password is ready. We signed you out on your other devices.');
 });
 async function start(){
+  if(location.hash.startsWith('#undo=')){
+    // The link takes an account back, so it does not stay in the address bar.
+    undoToken=location.hash.slice(6);history.replaceState(null,'',location.pathname);
+    return lookAtChange();
+  }
   if(query.has('recovery')){
     history.replaceState(null,'','/?recovery=1');
     showRecovery(!!token);
@@ -120,11 +136,81 @@ async function start(){
   }
   await refresh();
 }
-async function offerReset(){
-  const result=await fetch('/api/account-capabilities');
-  if(result.ok)document.querySelector('#forgot').hidden=!(await result.json()).passwordRecovery;
+const can=fetch('/api/account-capabilities').then(r=>r.ok?r.json():{}).catch(()=>({}));
+void can.then(c=>{
+  document.querySelector('#forgot').hidden=!c.passwordRecovery;
+  document.querySelector('#to-new-email').hidden=!c.emailChange;
+});
+
+// A new email (ADR-036): the form, the code, done. The old address can undo it with a link.
+function screen(id,values={}){
+  say('');
+  for(const section of document.querySelectorAll('main section'))section.hidden=section.id!==id;
+  const now=document.getElementById(id);
+  for(const [name,value] of Object.entries(values))for(const spot of now.querySelectorAll('[data-'+name+']'))spot.textContent=value;
+  document.title=now.querySelector('h1').textContent+' | NounIQ';
+  (now.querySelector('form:not([hidden]) input')??now.querySelector('h1')).focus();
 }
-void offerReset().catch(()=>{});
+async function account(path,body){
+  const response=await fetch('/api/account/email'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const value=await response.json().catch(()=>({}));
+  if(!response.ok)throw Object.assign(Error(value.error??'That did not work. Try it again.'),{field:value.field,status:response.status});
+  return value;
+}
+const emailForm=document.querySelector('#new-email form'),codeForm=document.querySelector('#email-code form'),undoForm=document.querySelector('#email-undo form');
+// The password stays in this page only, so that "New code" does not ask for it again.
+let oldEmail='',wanted=null;
+async function changeEmail(){
+  const {email,waiting}=await account('');
+  oldEmail=email;
+  if(waiting){emailForm.elements.newEmail.value=waiting;screen('email-code',{new:waiting});}
+  else screen('new-email',{old:email});
+}
+async function sendCode(){
+  document.querySelector('#email-forgot').hidden=true;
+  try{
+    const {newEmail}=await account('/code',wanted);
+    codeForm.reset();screen('email-code',{new:newEmail});
+  }catch(error){
+    if(error.field==='password')document.querySelector('#email-forgot').hidden=!(await can).passwordRecovery;
+    throw error;
+  }
+}
+emailForm.onsubmit=e=>submitAccountForm(e,async()=>{
+  wanted={newEmail:emailForm.elements.newEmail.value,password:emailForm.elements.password.value};
+  await sendCode();
+});
+codeForm.onsubmit=e=>submitAccountForm(e,async()=>{
+  const {email}=await account('/confirm',{code:codeForm.elements.code.value});
+  wanted=null;emailForm.reset();codeForm.reset();
+  history.replaceState(null,'','/?account');
+  screen('email-done',{new:email});
+});
+document.querySelector('#email-other').onclick=()=>screen('new-email',{old:oldEmail});
+document.querySelector('#email-again').onclick=async event=>{
+  // After a reload we do not have the password, so the form asks for it.
+  if(!wanted){screen('new-email',{old:oldEmail});emailForm.elements.password.focus();return;}
+  event.target.disabled=true;
+  try{await sendCode();status.textContent='A new code is on its way.';}catch(error){failure(error);}finally{event.target.disabled=false;}
+};
+document.querySelector('#email-forgot').onclick=()=>{recoveryForm.elements.email.value=oldEmail;showRecovery(false);};
+let undoToken='';
+async function lookAtChange(){
+  try{
+    const {old,now,at}=await account('/look',{token:undoToken});
+    screen('email-undo',{old,new:now,day:new Date(at).toLocaleDateString('en-US',{month:'long',day:'numeric'})});
+  }catch(error){if(error.status!==410)throw error;screen('email-gone');}
+}
+undoForm.onsubmit=e=>submitAccountForm(e,async()=>{
+  try{token=(await account('/undo',{token:undoToken})).reset;}
+  catch(error){if(error.status!==410)throw error;return screen('email-gone');}
+  document.querySelector('#recovery-title').textContent='Your old email is back';
+  const lead=document.querySelector('#recovery-lead');
+  lead.textContent='Every device is signed out. Make a new password now, so nobody else can get in.';lead.hidden=false;
+  document.querySelector('#request-reset').hidden=true;resetForm.hidden=false;
+  resetForm.querySelector('button:not([type=button])').textContent='Save my password';
+  screen('recovery');
+});
 start().catch(failure);
 
 if(location.pathname==='/signup'&&!query.has('recovery'))document.querySelector('#switch').click();

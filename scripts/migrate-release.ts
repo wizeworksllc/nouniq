@@ -47,21 +47,24 @@ try{
   if(!(await client.query("SELECT to_regclass('kernel.runs') AS installed")).rows[0].installed){
     await client.query(readFileSync(new URL('../db/001-kernel.sql',import.meta.url),'utf8'));
   }
-  await client.query('SET search_path=kernel,public');
-  await policies();
-  stage='application migrations';
-  await applyKernelMigrations(client,async file=>{console.log('Applied',file);await policies();});
+  // The accounts come first. The kernel watches them for a changed address (ADR-036).
   stage='authentication';
   const secret=randomBytes(48).toString('hex'),origin='https://nouniq.com';
   for(const auth of [localAuth(accounts,origin,secret),supportAuth(accounts,origin,secret)]){
     const migration=await getMigrations(auth.options);await migration.runMigrations();
   }
+  stage='application migrations';
+  await client.query('SET search_path=kernel,public');
+  await policies();
+  await applyKernelMigrations(client,async file=>{console.log('Applied',file);await policies();});
   await client.query('GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA auth TO nouniq_auth');
   stage='check runtime isolation';
   const checks=await client.query(`SELECT
     has_schema_privilege('nouniq_app','auth','USAGE') OR has_schema_privilege('nouniq_auth','kernel','USAGE')
     OR pg_has_role('nouniq_auth','nouniq_app','MEMBER') OR pg_has_role('nouniq_app','nouniq_auth','MEMBER') AS elevated`);
   if(checks.rows[0].elevated)throw Error('Database role separation failed');
+  const watched=await client.query("SELECT FROM pg_trigger WHERE tgname='tell_email_changed' AND tgrelid='auth.\"user\"'::regclass");
+  if(!watched.rowCount)throw Error('Account changes are not watched');
   console.log('Release database ready. App and auth roles are separated.');
 }catch(e){
   const error=e as {code?:string;message?:string};

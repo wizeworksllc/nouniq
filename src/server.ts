@@ -1,4 +1,4 @@
-import {recoveryMailer} from './recovery-mail.ts';
+import {accountMail,recoveryMailer} from './recovery-mail.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync, readFileSync, linkSync, unlinkSync } from 'node:fs';
 import pg from 'pg';
@@ -32,13 +32,21 @@ const zone=supportZone(process.env.NOUNIQ_SUPPORT_DOMAIN);
 if(process.env.NOUNIQ_SUPPORT_DOMAIN&&!zone)throw Error('NOUNIQ_SUPPORT_DOMAIN is not a hostname');
 import {supportAuth} from './support-auth.ts';
 import {supportZone} from './portal-address.ts';
-const server = localhostServer(localAuth(accounts, origin, secret, recoveryMailer(process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP)), new Kernel(database), origin,supportAuth(accounts,origin,secret,zone),async()=>{
+import {emailChange} from './email-change.ts';
+const mailFile=process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP;
+const auth=localAuth(accounts, origin, secret, recoveryMailer(mailFile));
+const change=emailChange(accounts,auth,secret,origin,accountMail(mailFile));
+const server = localhostServer(auth, new Kernel(database), origin,supportAuth(accounts,origin,secret,zone),async()=>{
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
 },zone,async()=>(await database.query(`SELECT 1 FROM pg_stat_activity WHERE application_name='nouniq-worker'
-  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1);
+  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1,change);
 const forget = () => void forgetOldSignIns(accounts).catch(() => console.error('Old sign-ins could not be deleted'));
 forget();
 setInterval(forget, 3600000).unref();
+// An email about a changed address that did not go out goes out here.
+const remind = () => void change.deliver().catch(() => console.error('Account email delivery failed'));
+remind();
+setInterval(remind, 60000).unref();
 server.listen(4310, '0.0.0.0', () => console.log('NounIQ is available at ' + origin+(zone?'. Support pages are at <name>.'+zone:'')));
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
   server.close(async () => { await Promise.all([database.end(), accounts.end()]); });

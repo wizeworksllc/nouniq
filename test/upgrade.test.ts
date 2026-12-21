@@ -102,6 +102,7 @@ test('a waiting pre-intake task resumes with its original publication after upgr
     await apply('089-address-mail.sql');
     await apply('090-support-uploads.sql');
     await apply('091-staff-conversation.sql');
+    await apply('092-email-change.sql');
     const baselines=(await owner.query('SELECT definition,root,graph FROM kernel.package_baselines WHERE tenant=$1',[tenant])).rows;
     assert.equal(baselines.find(row=>row.definition===child)?.root,parent);
     assert.deepEqual(baselines.find(row=>row.definition===parent)?.graph,JSON.parse(bundleGraph));

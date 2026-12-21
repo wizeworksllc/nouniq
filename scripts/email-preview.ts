@@ -3,7 +3,7 @@
 import {cpSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {renderHtml,renderText,type Letter} from '../src/email.ts';
-import {codeLetter,contactLetter,customerLetter,noticeLetter,resetLetter} from '../src/letters.ts';
+import {backLetter,changeCodeLetter,changedLetter,codeLetter,contactLetter,customerLetter,noticeLetter,resetLetter,takenLetter} from '../src/letters.ts';
 import type {MailClaim} from '../src/mail-events.ts';
 
 const folder=process.argv[2];
@@ -24,6 +24,10 @@ const letters:Record<string,Letter>={
   'customer-done':customerLetter(claim('run.completed','initiator',{portal:'wizeworks',site:'WizeWorks Support'}),origin,page),
   'support-code':codeLetter('48291736',origin,'WizeWorks Support',page),
   'password-reset':resetLetter(origin+'/api/auth/reset-password/abc?callbackURL=%2Freset',origin),
+  'email-code':changeCodeLetter('40718263',origin),
+  'email-taken':takenLetter(origin),
+  'email-changed':changedLetter('m•••@northwind.example',new Date('2026-12-21T10:42:00Z'),new Date('2026-12-28T10:42:00Z'),'Windows computer, Edge',origin+'/login#undo=abc',origin),
+  'email-back':backLetter('m•••@kestrel.example',new Date('2026-12-22T08:15:00Z'),origin),
   'contact':contactLetter({name:'Ana Ruiz',organization:'Kestrel Foods',email:'ana@example.com',topic:'Pricing',message:'We are 11 to 50 people.\nCan we see it live?',reference:'0000-ref'})
 };
 mkdirSync(folder,{recursive:true});
