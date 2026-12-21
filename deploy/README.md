@@ -18,6 +18,8 @@ release.
 
 - **Release again, or go back one version:** open Actions, Release, Run
   workflow. Pick `release` or `rollback`. A second `rollback` goes forward again.
+  A rollback runs the same checks as a release, except Chrome. A version that
+  failed its checks leaves the history, so `rollback` never brings it back.
 - **The first time:** release `terraform/bootstrap-azure/nouniq.tf` in
   wize-infrastructure. Then run the commands in its output `nouniq_github_setup`.
 - **A release stops with AADSTS700213:** the name that GitHub sends is different
@@ -115,7 +117,8 @@ them on nouniq.com:
   answers 503. See [ADR-032](../docs/00-governance/ADR-032-RESEND-MAIL.md).
 - Somebody answers requests to copy or delete data in 30 days. The app has no
   button for this. Follow runbooks 16 and 17 in
-  [operator runbooks](../docs/07-delivery/OPERATOR-RUNBOOKS.md).
+  [operator runbooks](../docs/07-delivery/OPERATOR-RUNBOOKS.md). The tool for
+  production is `deploy/Personal-Data.ps1`.
 - Compare `src/ui/rules.tsx` with the servers: companies that get data, the
   region, the backup days, the cookies. Set `rulesDate` in `src/company.ts`
   to the day of the release.
@@ -130,8 +133,12 @@ them on nouniq.com:
   webhooks and provisioning require separately approved configuration.
   External receipts fail explicitly with no provider. No test receiver runs.
 - The optional ClamAV socket is absent. File download scanning is inactive.
-- No replicated PostgreSQL standby, automated Azure restore exercise, or
-  on-call alert routing has been configured by this release.
+- The database has no standby. Azure offers none for this size (Burstable).
+  Nobody has tried a restore from the Azure backup yet.
+- Alerts are in wize-infrastructure, in `terraform/envs/azure/nouniq-alerts.tf`.
+  They go to support@nouniq.com. Runbook 18 says what to do.
+- `/api/status` says `works` only when the site, the database and the worker are
+  fine. The cluster starts the worker again when one of its queues hangs.
 - The database, vault, registry and DNS records are in wize-infrastructure, in
   `terraform/envs/azure/nouniq.tf` and `terraform/modules/dns`. Its release
   applies them. Nobody applies them by hand.

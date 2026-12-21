@@ -37,7 +37,7 @@ test('outside pages have their own title, answer HEAD, and say 404 when they are
   assert.match(await (await page('/robots.txt')).text(),/Sitemap: /);
   assert.match(await (await page('/.well-known/security.txt')).text(),/Contact: .*\nExpires: /);
   const health=await (await fetch(origin+'/api/status')).json();
-  assert.equal(health.works,true);assert.ok(Date.parse(health.at)>0);
+  assert.equal(health.works,true);assert.equal(health.worker,true);assert.ok(Date.parse(health.at)>0);
 });
 
 test('each part that the footer links to exists on a rule page',()=>{

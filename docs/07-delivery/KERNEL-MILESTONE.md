@@ -621,3 +621,11 @@ When the worker settles an own address as live or stuck ([ADR-031](../00-governa
 **Earlier faults.** The two faults named under "Guide videos" (the color of the preview, and the full id in the backup box) were fixed in commit 86289da. The browser walkthrough checks the preview color.
 
 **Limits and next work.** The email does not show in the in-app news list, because that list follows requests. "Do it for me" still works only for Cloudflare.
+
+## 2026-12-21 · Launch readiness: heartbeat, status, rollback and personal data
+
+[ADR-034](../00-governance/ADR-034-LAUNCH-OPERATIONS.md) has the reasons. `/api/status` now also says if the worker is awake, and the page `/status` shows it. The worker has a liveness check. Each version spreads its two web pods. A rollback by hand runs the database, API and public checks. `deploy/Personal-Data.ps1` copies or deletes the data of a person or a workspace in production.
+
+**Verification.** The type check passed. All 229 tests passed in the test image with the worker stopped. In a local stack, `/api/status` said `works: false` after the worker stopped, while `/readyz` stayed 200, and after five seconds with a frozen database. It said `works: true` again after each repair. Copy, export and delete worked on a separate database with an owner that is not a superuser, as in Azure. Kubernetes accepted the new files in a server dry run.
+
+**Limits and next work.** Nothing of this has run in production yet. Open: a real rollback, a restore from the Azure backup, a test alert, one run of the personal data script, and the copyright agent on `/terms#copyright`. The database has no standby.

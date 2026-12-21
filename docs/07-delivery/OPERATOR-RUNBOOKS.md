@@ -101,7 +101,16 @@ The privacy page promises an answer in 30 days. Write down the day of the questi
 5. Delete a workspace only when its administrator asks in writing. First offer an export with `scripts/workspace-archive.ts export`. Then use `… scripts/personal-data.ts delete-workspace WORKSPACE_UUID "WORKSPACE NAME"`. The tool stops if a file or a message has a hold. Nobody can undo this, except with a database copy of the last 7 days.
 6. Also delete the messages of this person in the mailbox of the contact form, if you do not need them for a dispute.
 
-The production database has no standing owner connection. There, run the tool in a reviewed one-time Job with the migration image and the bootstrap secret, as the release does, and remove the secret after it. Nobody has rehearsed this in production yet.
+**In production** the database has no standing owner connection. Use `deploy/Personal-Data.ps1` for steps 3 to 5:
+
+- `pwsh -NoProfile -File deploy/Personal-Data.ps1 copy-account -File C:\private\copy.json`
+- `pwsh -NoProfile -File deploy/Personal-Data.ps1 delete-account`
+- `pwsh -NoProfile -File deploy/Personal-Data.ps1 copy-workspace -File C:\private\copy.jsonl.gz`
+- `pwsh -NoProfile -File deploy/Personal-Data.ps1 delete-workspace`
+
+It asks for the address, the number and the name. It makes one pod with the owner password, runs the tool in it, and deletes the pod and the password. The answer comes only to you: the cluster copies each log to WizeLens, so personal data must never go into a log. Delete the copy from your computer after you send it. If the script stops in the middle, look for a pod or a secret with the name `nouniq-personal-data-…` and delete it.
+
+On 2026-12-21 we rehearsed copy, export and delete on a test database with an owner that is not a superuser, as in Azure. Nobody has run the script in production yet.
 
 ## 17. Somebody got data who must not have it
 
@@ -113,3 +122,21 @@ Start with runbook 5 to stop it. Write down the time when you found it. Two cloc
 4. Other states and countries have other times. Some European offices want to know in 72 hours. Check the state of each person.
 5. Call a licensed lawyer and the insurance company on the first day. This is the moment when that money is well spent.
 6. Keep the logs and the history. Change the keys. Write down what you learned.
+
+## 18. An alert says that NounIQ does not work
+
+The alert comes from Azure to support@nouniq.com. Its name says what stopped.
+
+**`nouniq-does-not-work`**: two cities could not get a good answer from `https://nouniq.com/api/status`.
+
+1. Open https://nouniq.com/status. It has one line for the pages and one line for email and timed steps.
+2. The page does not open: `kubectl --context aks-sparx-prod-cus -n nouniq get pods -o wide`. If the pods are fine, look at Cloudflare and Caddy.
+3. The pages line is wrong: look at the database in Azure. Do not restart the pods for this. They connect again by themselves.
+4. The email line is wrong: `kubectl --context aks-sparx-prod-cus -n nouniq logs deploy/nouniq-worker --tail=50`, and the same with `--previous`. No work is lost. It waits in the database.
+5. Did it start after a release? Open Actions, Release, Run workflow and pick `rollback`.
+
+**`nouniq-database-stopped`**: see step 3. For lost data, use the restore plan in [the release guide](../../deploy/README.md).
+
+**`nouniq-database-disk`**: the disk is 80% full. Raise the size in wize-infrastructure. Azure cannot make a disk smaller again.
+
+**`nouniq-database-credits`**: the small server is busy for too long and gets slow soon. Find the cause first. Take a larger size if it comes back.

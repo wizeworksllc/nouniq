@@ -2,7 +2,7 @@
 // Run it with the owner connection. It never prints a password, a token or the content of a request.
 import pg from 'pg';
 import {pathToFileURL} from 'node:url';
-import {catalog,identifier} from './workspace-archive.ts';
+import {catalog,exportWorkspace,identifier} from './workspace-archive.ts';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 async function inside<T>(db:pg.Client,work:()=>Promise<T>){
@@ -58,13 +58,18 @@ export async function eraseWorkspace(db:pg.Client,tenant:string,title:string){
   });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const url=process.env.FIXTURE_DATABASE_URL,[action,first,second]=process.argv.slice(2);
-  if(!url)throw Error('Run with the operator database connection.');
-  const db=new pg.Client({connectionString:url});await db.connect();
+  // In production, deploy/Personal-Data.ps1 sends the words through stdin ("-"). An address on a command line can end in a log.
+  let words=process.argv.slice(2);
+  if(words[0]==='-'){let input='';for await(const part of process.stdin)input+=part;words=JSON.parse(input);}
+  const [action,first,second]=words,url=process.env.FIXTURE_DATABASE_URL,{PGHOST:host,PGPASSWORD:password}=process.env;
+  if(!url&&!(host&&password))throw Error('Run with the operator database connection.');
+  const db=new pg.Client(url?{connectionString:url}:{host,password,user:'nouniq_owner',database:'nouniq',ssl:{rejectUnauthorized:true},connectionTimeoutMillis:15000});
+  await db.connect();
   try{
     if(action==='copy-account'&&first)console.log(JSON.stringify(await copyAccount(db,first),null,2));
+    else if(action==='copy-workspace'&&first&&second)console.log(JSON.stringify(await exportWorkspace(db,first,second)));
     else if(action==='delete-account'&&first&&second)console.log(JSON.stringify(await eraseAccount(db,first,second)));
     else if(action==='delete-workspace'&&first&&second)console.log(JSON.stringify(await eraseWorkspace(db,first,second)));
-    else throw Error('Use copy-account EMAIL, delete-account EMAIL ACCOUNT_NUMBER or delete-workspace WORKSPACE_UUID "WORKSPACE NAME".');
+    else throw Error('Use copy-account EMAIL, copy-workspace WORKSPACE_UUID FILE, delete-account EMAIL ACCOUNT_NUMBER or delete-workspace WORKSPACE_UUID "WORKSPACE NAME".');
   }finally{await db.end();}
 }

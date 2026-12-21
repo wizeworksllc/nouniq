@@ -1,3 +1,4 @@
+import {setTimeout as sleep} from 'node:timers/promises';
 import {isIP} from 'node:net';
 import {checkDownload} from './scan-download.ts';
 import {contact} from './contact.ts';
@@ -80,20 +81,24 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
 }
 
 // zone: the support zone, such as nouniq.support. Empty keeps every support page at /support/<slug>.
-export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='') {
+export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>) {
   const handleAuth = toNodeHandler(auth);
   // The settings page shows each support address before it is saved, so it must know the zone.
   // It also says if a company can connect its own address yet (ADR-031).
   const workspacePage=Buffer.from(workspace.toString().replace('<head>','<head>'+(zone?'<meta name="support-zone" content="'+zone+'">':'')+
     '<meta name="own-address" content="'+(currentSetup().on?'on':'off')+'">'));
   // A page asks for this at the end of each visit, so one answer serves everybody for ten seconds.
-  let health={at:0,works:true};
+  // pages: this server and the database. worker: the program that sends email and runs the timed steps.
+  let health={at:0,pages:true,worker:true};
   const status=async()=>{
     if(Date.now()-health.at>10000){
       health={...health,at:Date.now()};
-      try{await ready?.();health={at:Date.now(),works:true};}catch{health={at:Date.now(),works:false};}
+      // A database that hangs gives no error, so silence for five seconds is an answer too.
+      const look=async()=>{await ready?.();return await awake?.()??true;};
+      const late=sleep(5000,null,{ref:false}).then(()=>{throw Error('no answer');});
+      try{const worker=await Promise.race([look(),late]);health={at:Date.now(),pages:true,worker};}catch{health={at:Date.now(),pages:false,worker:false};}
     }
-    return {works:health.works,at:new Date(health.at).toISOString()};
+    return {works:health.pages&&health.worker,pages:health.pages,worker:health.worker,at:new Date(health.at).toISOString()};
   };
   return createServer(async (req, res) => {
     const reply = (status: number, value: unknown) => {

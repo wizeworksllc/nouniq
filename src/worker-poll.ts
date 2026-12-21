@@ -1,5 +1,12 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 
+// Each queue says "I am awake" when it starts a turn. One queue that is silent for five minutes hangs:
+// the longest single call ends after two minutes, and a database that is away still gives a turn each 30 seconds.
+export function pulse(limit=300000,now=Date.now){
+  const last=new Map<string,number>();
+  return {beat:(queue:string)=>void last.set(queue,now()),alive:()=>[...last.values()].every(at=>now()-at<limit)};
+}
+
 type PollOptions={
   list:()=>Promise<string[]>;step:(id:string)=>Promise<boolean>;stopping:()=>boolean;
   report:(id:string|null,error:unknown)=>void;

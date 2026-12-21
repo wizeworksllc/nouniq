@@ -22,6 +22,9 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: { app: nouniq-api }
+          # Count only pods of this version. Without this, the old pods of a
+          # release count too, and both new pods can end on one computer.
+          matchLabelKeys: [pod-template-hash]
       containers:
         - name: api
           image: APP_IMAGE
@@ -105,4 +108,12 @@ spec:
             - { name: NOUNIQ_MAIL_FROM, value: "notifications@nouniq.com" }
             # Notice emails link to <name>.nouniq.support (ADR-030).
             - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
+            - { name: WORKER_HEALTH_PORT, value: "4311" }
           command: ["node", "src/worker.ts"]
+          ports: [{ name: health, containerPort: 4311 }]
+          # A queue that hangs makes this fail. A database that is away does not.
+          livenessProbe:
+            httpGet: { path: /, port: health }
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 4

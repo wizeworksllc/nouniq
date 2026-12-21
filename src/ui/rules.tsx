@@ -247,7 +247,7 @@ const Everybody=()=><Paper title="For everybody." lead="Everybody needs somethin
 const clock=(at:string)=>new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'});
 function Works(){
   const {health,busy,check}=useHealth(),look=health===undefined,ok=!!health?.works;
-  const rows:[string,string,boolean|undefined][]=[['The website','You can read this page',true],['Sign in, workspaces and support pages','We ask the server and the database',look?undefined:ok]];
+  const rows:[string,string,boolean|undefined][]=[['The website','You can read this page',true],['Sign in, workspaces and support pages','We ask the server and the database',look?undefined:!!health?.pages],['Email and steps that run by themselves','We ask if the program that does them is awake',look?undefined:!!health?.worker]];
   return <main><section className="px-page pt-8 pb-section md:pt-12">
     <h1 className="m-0 max-w-[15ch] text-display font-bold text-balance">{look?'We look now.':ok?'Yes, NounIQ works.':'Something is wrong.'}</h1>
     <p role="status" className="mt-5 mb-0 max-w-[46ch] text-lead text-muted">{look?'This takes a second.':ok?'We checked at '+clock(health!.at)+'.':'Try again in some minutes. If it stays, tell us.'}</p>
