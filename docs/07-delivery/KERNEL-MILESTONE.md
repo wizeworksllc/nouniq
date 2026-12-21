@@ -603,3 +603,11 @@ The next run on GitHub found a second fault of this kind. In the workflow builde
 **Fixes found while recording.** Things that a person keeps are not on the shelf. Your team says how many jobs a person has next to the hours that are due today. A team list with only team limits says so. A confirmed answer to “Does it work?” shows in the history of the request.
 
 **Known faults not fixed here.** The colors in the support page settings do not change the preview. The box for requests to keep in backups needs the full id, not the short number that the request page shows.
+
+## 2026-12-21 · One email template
+
+[ADR-033](../00-governance/ADR-033-EMAIL-TEMPLATE.md) gives every email the layout that the owner picked: design D. Notices, the customer notices of a support page, the support code, the password reset and the contact form now send an HTML part and a plain text part. Each has the logo, the team, an icon for the type of email, a card with the facts, one button and "More help". The mail claim now carries the workspace name and the support page title.
+
+**Verification.** The type check passed. All 221 tests passed in the test image. [email.test.ts](../../test/email.test.ts) checks every notice subject and link, the order of the help links, escaping of typed words, unsafe links, the code in one piece, no sales pages in customer email, the reset link in both parts, that each picture exists, and that Resend gets the HTML part. `node scripts/email-preview.ts <folder>` wrote all ten emails, and they were checked in Chrome.
+
+**Limits and next work.** The browser walkthroughs read the plain part of the code, reset, contact and portal emails; they run in CI. Nobody has checked the emails in Outlook on Windows or in Gmail on a phone yet. The help link for a workflow designer goes to Guides.

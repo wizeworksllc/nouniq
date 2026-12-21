@@ -7,6 +7,8 @@ import {mailReady,smtpConnection} from './smtp.ts';
 import {body,InputError,uuidPattern} from './workspace-api.ts';
 import type {Kernel} from './kernel.ts';
 import {portalAddress} from './portal-address.ts';
+import {render} from './email.ts';
+import {codeLetter} from './letters.ts';
 
 // This instance has no public authentication routes and cannot mint workspace sessions.
 export function supportAuth(database:Pool,baseURL:string,secret:string,zone=''){
@@ -23,9 +25,9 @@ export function supportAuth(database:Pool,baseURL:string,secret:string,zone=''){
         if(!to||!slug)throw Error('Missing verification context');
         // The page that asked for the code is where the customer types it.
         const asked=ctx?.headers?.get('portal-origin'),page=asked&&asked!==baseURL?asked+'/':portalAddress(baseURL,slug,null,zone);
-        await mail.sendMail({from,to:{name:'',address:to},
-          subject:'Your code for the support page',text:'Your code is '+otp+'. Type it at '+page+
-          '. It works for 10 minutes. Do not give it to anybody. If you did not ask for it, you can ignore this email.'});
+        // A header carries only Latin-1, so the page title travels encoded.
+        const site=decodeURIComponent(ctx?.headers?.get('support-title')??'')||'The support team';
+        await mail.sendMail({from,to:{name:'',address:to},...render(codeLetter(otp,baseURL,site,page),baseURL)});
       }})]
   });
 }
@@ -79,7 +81,7 @@ export async function serveSupport(req:IncomingMessage,res:ServerResponse,path:s
     if(limit('ip:'+(req.headers['x-nouniq-peer']??req.socket.remoteAddress),100)||limit(action+digest,action==='code'?6:20))
       return reply(429,{error:'That was a lot of tries. Try again in 10 minutes.'});
     if(action==='code'){
-      const result=await auth.api.sendVerificationOTP({headers:new Headers({recipient,'support-site':slug,'portal-origin':portalOrigin}),
+      const result=await auth.api.sendVerificationOTP({headers:new Headers({recipient,'support-site':slug,'portal-origin':portalOrigin,'support-title':encodeURIComponent(settings.title??'')}),
         body:{email,type:'sign-in'},asResponse:true});
       return result.ok?reply(200,{sent:true}):reply(503,{error:'We could not send the code. Try it again.'});
     }

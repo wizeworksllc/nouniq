@@ -1,6 +1,8 @@
 import {smtpConnection} from './smtp.ts';
-import { notificationView,mailSubjects,type MailClaim } from './mail-events.ts';
+import {notificationView,type MailClaim} from './mail-events.ts';
 import {portalAddress,supportZone} from './portal-address.ts';
+import {render} from './email.ts';
+import {customerLetter,noticeLetter} from './letters.ts';
 
 const capture=smtpConnection();
 const {smtp,from}=smtpConnection(process.env.NOUNIQ_NOTIFICATION_SMTP);
@@ -13,19 +15,16 @@ export async function sendMail(claim:MailClaim,origin:string,zone=supportZone(pr
   link.searchParams.set(claim.required_role==='initiator'?'request':'q',claim.run);
   const view=notificationView(claim.event);
   if(view)link.searchParams.set('view',view);
-  const title=claim.confirmation?'Does it work now? Please tell us':mailSubjects[claim.event];
   try {
     if(claim.portal){
-      const portal=new URL(portalAddress(origin,claim.portal,claim.domain,zone));
+      const page=portalAddress(origin,claim.portal,claim.domain,zone);
       await capture.smtp.sendMail({from:capture.from,to:{name:'',address:claim.recipient_email},
-        messageId:'<'+claim.id+'@nouniq.test>',subject:title,
-        text:[title,'Number '+claim.run.slice(0,8),'','Open your question here. We send you a code by email, so nobody else can read it.',portal.href].join('\n')});
+        messageId:'<'+claim.id+'@nouniq.test>',...render(customerLetter(claim,origin,page),origin)});
       return 'sent';
     }
     const replyTo=process.env.NOUNIQ_REPLY_ADDRESS;
     await smtp.sendMail({replyTo:(claim.event==='information.requested'||claim.event==='information.reminded')&&!claim.confirmation?replyTo:undefined,from,to:{name:'',address:claim.recipient_email},
-      messageId:'<'+claim.id+'@nouniq.test>',subject:title,
-      text:[title,claim.definition,...(claim.question?[claim.question]:[]),...(claim.confirmation?['Open your request and tap “Yes, it works” or “No, something is wrong”.']:[]),'','Open NounIQ:',link.href].join('\n') });
+      messageId:'<'+claim.id+'@nouniq.test>',...render(noticeLetter(claim,origin,link.href),origin)});
     return 'sent';
   } catch { return 'failed'; }
 }

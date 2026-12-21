@@ -5,6 +5,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json ./
 COPY src ./src
 COPY images/NounIQ-Logo-Pack ./images/NounIQ-Logo-Pack
+COPY images/mail ./images/mail
 COPY scripts ./scripts
 COPY test ./test
 COPY demos/guides ./demos/guides
