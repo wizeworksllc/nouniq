@@ -29,4 +29,4 @@ One city that fails gives no alert. An alert can take about 25 minutes. When the
 
 ## Verification
 
-Local proof is in the [kernel milestone](../07-delivery/KERNEL-MILESTONE.md). The rollback worked in production on 2026-12-21, back and forward. The restore from the Azure backup worked the same day. A test alert reached the inbox of support@nouniq.com. Still open: the switch to a restored server, and one run of the personal data script in production.
+Local proof is in the [kernel milestone](../07-delivery/KERNEL-MILESTONE.md). The rollback worked in production on 2026-12-21, back and forward. The restore from the Azure backup worked the same day. A test alert reached the inbox of support@nouniq.com. The personal data script copied one account in production. Still open: the switch to a restored server.
