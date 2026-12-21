@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import nodemailer from 'nodemailer';
 
 type Address=string|{name:string;address:string};
-export type Letter={from:Address;to:Address;subject:string;text:string;replyTo?:Address;messageId?:string};
+export type Letter={from:Address;to:Address;subject:string;text:string;html?:string;replyTo?:Address;messageId?:string};
 export type Sender={sendMail(letter:Letter):Promise<unknown>};
 
 // Mail can go out: by SMTP (a settings file) or by Resend (an API key). See ADR-032.
@@ -20,7 +20,7 @@ export function resendSender(key:string,send:typeof fetch=fetch):Sender{
     try{
       response=await send('https://api.resend.com/emails',{method:'POST',signal:AbortSignal.timeout(15000),
         headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...(id?{'Idempotency-Key':id.slice(0,256)}:{})},
-        body:JSON.stringify({from:shown(letter.from),to:[shown(letter.to)],subject:letter.subject,text:letter.text,
+        body:JSON.stringify({from:shown(letter.from),to:[shown(letter.to)],subject:letter.subject,text:letter.text,...(letter.html?{html:letter.html}:{}),
           ...(letter.replyTo?{reply_to:shown(letter.replyTo)}:{})})});
     }catch{throw Error('Resend did not answer.');}
     if(!response.ok)throw Error('Resend refused the mail ('+response.status+').');
