@@ -575,3 +575,13 @@ The next run on GitHub found a second fault of this kind. In the workflow builde
 **Verification.** The complete `npm run test:acceptance` command passed with Chrome. All 202 tests passed with zero skipped.
 
 **Limits and next work.** The contact form has no mail in production, so “Ask for our price” ends with an error there. Nobody outside the project has read the new pages. The pictures show the app of this day and need new ones when a screen changes.
+
+## 2026-12-20 · Guide videos, and version numbers that count
+
+**Guide videos.** [ADR-030](../00-governance/ADR-030-GUIDE-VIDEOS.md) adds a video for each of the 24 guides. `node scripts/guide-videos.mjs <guide id>` records one with ItsaDemo on a new made-up company. Each video opens on a card with the title of the guide and one line from `demos/intros.mjs`, and ends on a card with `nouniq.com/docs`. The sign-in is cut out after the first card. A guide page shows a picture first and loads YouTube only when a person presses play. `/privacy` and `/cookies` say this. The 24 videos are on the WizeWorks YouTube channel, posted through RocketEase without an alert to subscribers. Their ids are in `src/ui/site-guides.ts`.
+
+**Version numbers.** Before, the number of a version was the number of the draft save that became it, so each autosave made the next number jump. Migration `087-version-numbers.sql` adds `kernel.versions.number`, which counts the versions of a workflow: 1, 2, 3. Old versions get their number in the order that they went live. The key of a version stays the same, so runs, pins, packages and events do not change. Screens, the history and the reports show the number.
+
+**Fixes found while recording.** Things that a person keeps are not on the shelf. Your team says how many jobs a person has next to the hours that are due today. A team list with only team limits says so. A confirmed answer to “Does it work?” shows in the history of the request.
+
+**Known faults not fixed here.** The colors in the support page settings do not change the preview. The box for requests to keep in backups needs the full id, not the short number that the request page shows.

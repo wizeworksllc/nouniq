@@ -159,7 +159,7 @@ test('two-tenant team routing, claim races, membership revocation, manager recov
   assert.equal((await k.teamQueue(peer))[0].run,approved);
   const flow=await k.flowReport(manager,90);
   assert.equal(flow.teams.find(t=>t.id===team.id).completed,1);
-  assert.deepEqual(flow.routes,[{definition:'Routed software',version:1,node:'route',matched:1,otherwise:2}]);
+  assert.deepEqual(flow.routes,[{definition:'Routed software',version:1,number:1,node:'route',matched:1,otherwise:2}]);
   await assert.rejects(k.flowReport(peer,90),/denied/);
   await assert.rejects(k.flowReport(manager,91),/reporting period/);
   await assert.rejects(k.setManager(admin,manager.actor,manager.actor),/cycle/);

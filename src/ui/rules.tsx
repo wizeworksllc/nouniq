@@ -36,6 +36,7 @@ const Privacy=()=><Paper title="Your data is yours." lead="This page says what w
     'We do not buy data about you.']}</Points>},
   {id:'signal',title:'If your browser says “do not track”',body:<><p>Some browsers send a signal to each website. The names are “Do Not Track” and “Global Privacy Control”. We do not follow anybody from one website to the next, and we do not sell or share data. So we do nothing different when we get this signal. Everybody already gets what it asks for.</p>
     <p>No other company collects on our pages what you do over time and on other websites.</p></>},
+  {id:'videos',title:'Videos in the guides',body:<p>Some guides have a video. The video comes from YouTube, a service of Google. Nothing comes from YouTube until you press play. When you press play, YouTube gets your internet address and can store notes in your browser. Then the <a href="https://policies.google.com/privacy">privacy rules of Google</a> apply to that video.</p>},
   {id:'see',title:'Who can see it',body:<><p><strong>Your company.</strong> People in your workspace see what their role lets them see. A question can be private. Then fewer people see the answer, and NounIQ writes down when an administrator looks at it.</p>
     <p><strong>Two companies that help us.</strong> Microsoft keeps the data. Cloudflare carries it between you and us. See <a href="/subprocessors">who helps us</a>.</p>
     <p><strong>Systems that your company connects.</strong> An administrator can connect other systems. Then your company decides what goes there.</p>
@@ -192,7 +193,7 @@ const Cookies=()=><Paper title="Two cookies. No trackers." lead="A cookie is a s
     [<code key="a" className="text-sm">nouniq-local.<wbr/>session_token</code>,'It keeps you signed in to your workspace','After 7 days without a visit, or when you sign out'],
     [<code key="b" className="text-sm">nouniq-support.<wbr/>session_token</code>,'It keeps a customer signed in to a support page','After one hour, or when you sign out']]}/>},
   {id:'browser',title:'Notes in your browser',body:<><p>These stay on your device. Nobody else gets them.</p><Points>{['If you like light or dark.','Which workspace and which view you had open.','The page to go back to after you sign in.','How many people you want each day, if you plan a team.']}</Points></>},
-  {id:'not',title:'What we do not use',body:<p>We have no cookies for ads and no cookies that count visits. No other company puts a script on our pages.</p>},
+  {id:'not',title:'What we do not use',body:<><p>We have no cookies for ads and no cookies that count visits. No other company puts a script on our pages.</p><p>There is one exception. When you press play on the video of a guide, YouTube shows it inside our page. Then YouTube can store its own notes in your browser. Before you press play, nothing comes from YouTube.</p></>},
   {id:'off',title:'How to turn them off',body:<p>You can delete or block cookies in your browser. Then the website still works, but you cannot sign in.</p>}]}/>;
 
 const Safety=()=><Paper title="How we keep it safe." lead="No big words. This is what we do today, and what we do not have yet."

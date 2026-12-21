@@ -21,3 +21,9 @@
 !images/NounIQ-Logo-Pack/svg/mono/nouniq-horizontal-ivory.svg
 !images/NounIQ-Logo-Pack/favicons/
 !images/NounIQ-Logo-Pack/favicons/*
+
+# The word test reads the spoken words of the guide videos.
+!demos/
+!demos/guides/
+!demos/guides/*.mjs
+!demos/intros.mjs

@@ -27,7 +27,7 @@ export function Schedules({base,go}:{base:string;go:Go}){
         <Pick label="One time or again and again" value={again} change={setAgain}><option value="repeat">every</option><option value="once">one time</option></Pick>{again==='repeat'&&<Wait label="Time between two requests" minutes={minutes} change={setMinutes}/>}</div>
       {service&&<>{visibleQuestions(service.questions,answers).map(q=><AskField key={q.id} q={q} value={answers[q.id]??''} change={v=>setAnswers({...answers,[q.id]:v})} records={records.data}/>)}
         <div className={row}><label className={field}>The first time<Input type="datetime-local" required value={first} onChange={e=>setFirst(e.target.value)}/></label><Button type="submit" color="primary" disabled={a.busy||short||!first}>Make the plan</Button></div>
-        <p className="m-0 text-sm text-muted">{short?'The shortest time between two requests is 15 minutes.':'You are the person who asks. It always uses version '+service.version+', also when there is a new one.'}</p></>}</form>{a.notice}</Sheet>
+        <p className="m-0 text-sm text-muted">{short?'The shortest time between two requests is 15 minutes.':'You are the person who asks. It always uses the version that is live now, also when there is a new one.'}</p></>}</form>{a.notice}</Sheet>
     {list.data&&<Sheet title="Plans" id="plans">{!list.data.length&&<p className="m-0 text-muted">There are no plans yet.</p>}<Rows>{list.data.map(s=><Plan key={s.id+s.revision} base={base} s={s} reload={list.reload} go={go}/>)}</Rows></Sheet>}</SettingPage>;
 }
 function Plan({base,s,reload,go}:{base:string;s:Schedule;reload:()=>Promise<void>;go:Go}){

@@ -7,6 +7,8 @@ COPY src ./src
 COPY images/NounIQ-Logo-Pack ./images/NounIQ-Logo-Pack
 COPY scripts ./scripts
 COPY test ./test
+COPY demos/guides ./demos/guides
+COPY demos/intros.mjs ./demos/intros.mjs
 COPY db ./db
 RUN npm run check
 RUN npm run build

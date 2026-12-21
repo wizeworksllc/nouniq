@@ -3,6 +3,7 @@ import {comparisonNames,votingRules,type IntakePredicate,type Step} from '../def
 import {allowedWords,questionsOf,timeWords} from '../workflow-path.ts';
 import type {Person} from './common.tsx';
 import {listOf,Pic,Shape,type Noun,type Size} from './parts.tsx';
+import {versionNumber} from './version-numbers.ts';
 
 // Every page shows a step as one sentence. The words come from here, so the pages always agree.
 export type Names={people:Pick<Person,'actor'|'name'>[];teams:{id:string;name:string}[];groups:{id:string;name:string}[]};
@@ -60,7 +61,7 @@ export function sentence(step:Step,steps:Step[],names:Names):Part[]{
     case 'delay':return ['We wait ',{k:'time',v:timeWords(step.minutes)},'.'];
     case 'signal':return ['We wait for the signal ',{k:'name',v:quote(step.name)},'.'];
     case 'notify':return ['We tell the person who asked: ',{k:'message',v:quote(step.message)},'.'];
-    case 'children':return ['We start ',{k:'workflows',v:listOf(step.workflows.map(w=>quote(w.definition)+', version '+w.version))||'no workflow yet'},' and wait for the end.'];
+    case 'children':return ['We start ',{k:'workflows',v:listOf(step.workflows.map(w=>quote(w.definition)+', version '+versionNumber(w.definition,w.version)))||'no workflow yet'},' and wait for the end.'];
     case 'setValue':return ['We write down that ',{k:'key',v:quote(step.key)},' is ',{k:'value',v:quote(step.value)},'.'];
     case 'entraGroup':return ['We add the person to a Microsoft group, ',{k:'group',v:step.group||'not picked yet'},'. If that does not work, ',who,' does it.'];
     case 'issueReceipt':return ['We ask the receipt service for a receipt and wait for it',...(step.scenario==='recovery-drill'?[', ',{k:'scenario',v:'as a practice with a problem'}]:[]),'.'];

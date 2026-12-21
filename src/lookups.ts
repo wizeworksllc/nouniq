@@ -18,7 +18,7 @@ export type Held={loan:string;asset:string;reference:string;title:string;issued_
 export type PersonCard=PersonRow&{manager_id:string|null;jobs:Job[];things:Held[]};
 export type PlaceRow={id:string;reference:string;title:string;jobs:number};
 export type PlaceCard=Omit<PlaceRow,'jobs'>&{jobs:Job[]};
-export type ThingRow={id:string;reference:string;title:string;holder:string|null;holder_id:string|null;since:string|null;due:string|null;today:string;jobs:number;archived:boolean};
+export type ThingRow={id:string;reference:string;title:string;holder:string|null;holder_id:string|null;keeper:string|null;keeper_id:string|null;since:string|null;due:string|null;today:string;jobs:number;archived:boolean};
 export type Turn={loan:string;borrower:string;issued_at:string;issued_by:string|null;returned_at:string|null;returned_by:string|null;due:string|null};
 export type ThingCard=ThingRow&{jobs_open:Job[];turns:Turn[];added_at:string|null;added_by:string|null};
 export type Found<T>={rows:T[];matched:number;page:number;total:number};
@@ -79,10 +79,11 @@ async function jobsAbout(db:PoolClient,who:Identity,id:string):Promise<Job[]>{
   return (await db.query(`SELECT ${jobFields} FROM (${myJobs}) j WHERE ${about('$3')} ORDER BY j.due_at NULLS LAST,j.run`,[who.tenant,who.actor,id])).rows;
 }
 
-const thingFields=()=>`d.id,d.reference,d.title,d.archived,h.name AS holder,l.borrower AS holder_id,l.issued_at AS since,
+const thingFields=()=>`d.id,d.reference,d.title,d.archived,h.name AS holder,l.borrower AS holder_id,d.custodian AS keeper_id,
+  (SELECT c.name FROM kernel.people c WHERE (c.tenant,c.actor)=(d.tenant,d.custodian)) AS keeper,l.issued_at AS since,
   (SELECT x.due FROM (SELECT ${loanFields}) x) AS due,(now() AT TIME ZONE 'UTC')::date::text AS today,
   (SELECT count(*)::int FROM (${myJobs}) j WHERE ${about('d.id')}) AS jobs`;
-const keepThing:Record<ThingFilter,string>={all:'true',loan:'s.holder_id IS NOT NULL',late:'s.due<s.today',shelf:'s.holder_id IS NULL'};
+const keepThing:Record<ThingFilter,string>={all:'true',loan:'s.holder_id IS NOT NULL',late:'s.due<s.today',shelf:'s.holder_id IS NULL AND s.keeper_id IS NULL'};
 export async function findThings({db,who}:Command,role:LookupRole,q:LookupQuery){
   const source=`SELECT ${thingFields()},concat_ws(' ',d.title,d.reference,h.name) AS words FROM kernel.directory_records d ${heldNow} ${loanJoin}
     WHERE d.tenant=$1 AND d.kind='asset' AND ${open(role)}`;

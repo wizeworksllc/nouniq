@@ -843,7 +843,7 @@ export class Kernel {
       const args=[who.tenant,definition,JSON.stringify(graph)];
       await db.query('INSERT INTO kernel.drafts(tenant,definition,revision,graph) VALUES($1,$2,1,$3)',args);
       await db.query('UPDATE kernel.service_directory SET managed=true WHERE tenant=$1 AND definition=$2',args.slice(0,2));
-      await db.query('INSERT INTO kernel.versions(tenant,definition,version,graph) VALUES($1,$2,1,$3)',args);
+      await db.query('INSERT INTO kernel.versions(tenant,definition,version,number,graph) VALUES($1,$2,1,1,$3)',args);
       await record(cmd,{definition,revision:1},'intake.initialized','workspace intake');
     }
     return definition;
@@ -886,7 +886,7 @@ export class Kernel {
 
   async studio(who: Identity) {
     return this.command(who, 'designer', async ({db}) => {
-      const drafts = await db.query(`SELECT d.definition,d.revision,d.graph,max(v.version) AS published,
+      const drafts = await db.query(`SELECT d.definition,d.revision,d.graph,max(v.version) AS published,jsonb_object_agg(v.version,v.number) FILTER(WHERE v.version IS NOT NULL) AS numbers,
         (SELECT count(*)::int FROM kernel.runs r WHERE (r.tenant,r.definition)=(d.tenant,d.definition)) AS run_count FROM kernel.drafts d
         LEFT JOIN kernel.versions v USING(tenant,definition) WHERE d.tenant=$1 AND NOT EXISTS (SELECT FROM kernel.service_directory s WHERE (s.tenant,s.definition)=(d.tenant,d.definition) AND s.managed) GROUP BY d.tenant,d.definition ORDER BY d.definition`, [who.tenant]);
       const people = await db.query(`SELECT p.actor,p.name,array_agg(m.role ORDER BY m.role) AS roles FROM kernel.people p
@@ -901,7 +901,7 @@ export class Kernel {
 
   async versions(who: Identity, definition: string) {
     return this.command(who, 'designer', async ({db}) => (await db.query(
-      `SELECT v.version,v.graph,e.occurred_at AS published_at,p.name AS publisher,
+      `SELECT v.version,v.number,v.graph,e.occurred_at AS published_at,p.name AS publisher,
         (SELECT count(*)::int FROM kernel.runs r WHERE (r.tenant,r.definition,r.version)=(v.tenant,v.definition,v.version) AND r.state IN ('ready','waiting')) AS open
       FROM kernel.versions v LEFT JOIN LATERAL (SELECT occurred_at,actor FROM kernel.events WHERE tenant=v.tenant AND definition=v.definition AND revision=v.version AND event='version.published'
         ORDER BY seq LIMIT 1) e ON true LEFT JOIN kernel.people p ON p.tenant=v.tenant AND p.actor=e.actor
@@ -1240,7 +1240,7 @@ export class Kernel {
         count(*) FILTER(WHERE e.event='task.released' AND e.occurred_at>=current_start)::int AS releases
         FROM kernel.teams g CROSS JOIN periods LEFT JOIN activity e ON e.team=g.id WHERE g.tenant=$1
         GROUP BY g.id,g.name ORDER BY completed DESC,g.name,g.id`,[who.tenant,days]);
-      const routes=await db.query(bounds+`SELECT e.definition,e.revision AS version,e.node,
+      const routes=await db.query(bounds+`SELECT e.definition,e.revision AS version,(SELECT v.number FROM kernel.versions v WHERE (v.tenant,v.definition,v.version)=($1,e.definition,e.revision)) AS number,e.node,
         count(*) FILTER(WHERE e.event='condition.matched')::int AS matched,count(*) FILTER(WHERE e.event='condition.otherwise')::int AS otherwise
         FROM kernel.events e CROSS JOIN periods WHERE e.tenant=$1 AND e.occurred_at>=current_start AND e.event IN ('condition.matched','condition.otherwise')
         GROUP BY e.definition,e.revision,e.node ORDER BY count(*) DESC,e.definition,e.revision,e.node`,[who.tenant,days]);
@@ -1882,12 +1882,19 @@ export class Kernel {
   async publish(who: Identity, definition: string, revision: number) {
     return this.command(who,'designer',cmd=>this.publishDraft(cmd,definition,revision));
   }
+  // The number that people see for a version: 1, 2, 3.
+  async versionNumber(who:Identity,definition:string,version:number):Promise<number|null>{
+    return this.command(who,'designer',async ({db})=>(await db.query('SELECT number FROM kernel.versions WHERE tenant=$1 AND definition=$2 AND version=$3',[who.tenant,definition,version])).rows[0]?.number??null);
+  }
 
+  // The key of a version is the draft save. People see its number, which counts the versions: 1, 2, 3.
   private async publishDraft(cmd:Command,definition:string,revision:number){
     const {who}=cmd;
       await this.publicationApprovers(cmd,definition,revision);
-      const added = await cmd.db.query(`INSERT INTO kernel.versions(tenant,definition,version,graph)
-        SELECT tenant,definition,revision,graph FROM kernel.drafts WHERE tenant=$1 AND definition=$2 AND revision=$3
+      await cmd.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,118))',[who.tenant+'/'+definition]);
+      const added = await cmd.db.query(`INSERT INTO kernel.versions(tenant,definition,version,number,graph)
+        SELECT d.tenant,d.definition,d.revision,coalesce((SELECT max(v.number) FROM kernel.versions v WHERE (v.tenant,v.definition)=(d.tenant,d.definition)),0)+1,d.graph
+        FROM kernel.drafts d WHERE d.tenant=$1 AND d.definition=$2 AND d.revision=$3
         ON CONFLICT DO NOTHING`, [who.tenant, definition, revision]);
       if (added.rowCount) {
         const policy=await cmd.db.query(`UPDATE kernel.service_directory SET responsible=$3,

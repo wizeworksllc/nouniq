@@ -33,7 +33,7 @@ export function suggest(load:TeamLoad|undefined,jobs:Job[]):Target|undefined{
 }
 const half=(minutes:number)=>Math.round(minutes/30)/2;
 export function loadWords(p:LoadPerson){
-  if(p.day&&p.booked!==null)return half(p.booked)+' of '+half(p.day)+' hours';
+  if(p.day&&p.booked!==null)return (p.open?p.open+(p.open===1?' job. ':' jobs. '):'')+half(p.booked)+' of '+half(p.day)+' hours due today';
   if(p.slots!==null)return p.open+' of '+p.slots+(p.slots===1?' job':' jobs');
   return p.open+(p.open===1?' job':' jobs');
 }

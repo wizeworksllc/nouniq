@@ -5,3 +5,6 @@ coverage/
 .env.*
 !.env.example
 *.tsbuildinfo
+
+# Guide videos. Each one is made again with scripts/guide-videos.mjs.
+recordings/

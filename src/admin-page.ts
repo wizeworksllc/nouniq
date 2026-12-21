@@ -107,12 +107,13 @@ export const auditKinds={
 } as const;
 export type AuditKind=keyof typeof auditKinds;
 export const isAuditKind=(v:unknown):v is AuditKind=>typeof v==='string'&&Object.hasOwn(auditKinds,v);
-export type AuditRow={seq:string;occurred_at:string;event:string;actor:string;name:string|null;authority:string;definition:string;revision:number;run:string|null;node:string|null;cause:string;about:string|null;team:string|null};
+export type AuditRow={seq:string;occurred_at:string;event:string;actor:string;name:string|null;authority:string;definition:string;revision:number;number?:number|null;run:string|null;node:string|null;cause:string;about:string|null;team:string|null};
 export type AuditFilter={kind?:AuditKind;person?:string;days?:number};
 export async function auditRows({db,who}:Command,search:string,before:string|null,f:AuditFilter={}):Promise<AuditRow[]>{
   return (await db.query<AuditRow>(`SELECT e.seq,e.occurred_at,e.event,e.actor,p.name,e.authority,e.definition,e.revision,e.run,e.node,e.cause,
       (SELECT x.name FROM kernel.people x WHERE x.tenant=e.tenant AND x.actor=c.about) AS about,
-      (SELECT g.name FROM kernel.teams g WHERE g.tenant=e.tenant AND g.id::text=c.team) AS team
+      (SELECT g.name FROM kernel.teams g WHERE g.tenant=e.tenant AND g.id::text=c.team) AS team,
+      (SELECT v.number FROM kernel.versions v WHERE e.event='version.published' AND (v.tenant,v.definition,v.version)=(e.tenant,e.definition,e.revision)) AS number
     FROM kernel.events e LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(e.tenant,e.actor)
     LEFT JOIN LATERAL (SELECT CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'actor' END AS about,CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'team' END AS team) c ON true
     WHERE e.tenant=$1 AND ($3::bigint IS NULL OR e.seq<$3) AND ($2='' OR
