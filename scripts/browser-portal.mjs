@@ -122,7 +122,7 @@ try{
   }
   await admin.getByRole('switch',exact('Customers can read Restore the editor')).click();
   const look=admin.getByRole('region',exact('How it looks'));
-  await look.getByRole('textbox',exact('Company name')).fill('Northwind');
+  await look.getByRole('textbox',{name:/^Company name/}).fill('Northwind');
   await look.locator('input[type=file]').setInputFiles('images/NounIQ-Logo-Pack/favicons/favicon-32x32.png');
   await look.getByText('favicon-32x32.png').waitFor();
   // The preview shows the logo in place of the name, before anybody saves it.
