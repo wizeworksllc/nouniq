@@ -634,4 +634,4 @@ When the worker settles an own address as live or stuck ([ADR-031](../00-governa
 
 **Alert email, 2026-12-21.** There were two causes. The Google group refused mail from outside, so Azure's verification email bounced, and Azure sends nothing to an address that is not verified. After that, the group held Azure's emails as suspected spam. Both settings are fixed for support@nouniq.com and legal@nouniq.com, and Azure shows the address as verified. The next test alert reached the inbox. An outside email to legal@nouniq.com arrived too, but in the spam folder. [Runbook 18](OPERATOR-RUNBOOKS.md) has the steps.
 
-**Limits and next work.** Open: the switch to a restored server, one run of the personal data script in production, and the copyright agent on `/terms#copyright`. The database has no standby.
+**Limits and next work.** `Personal-Data.ps1 copy-account` worked in production for the account of the owner. Its delete actions and `copy-workspace` are rehearsed on a test database only. Open: the switch to a restored server and the copyright agent on `/terms#copyright`. The database has no standby.

@@ -110,7 +110,7 @@ The privacy page promises an answer in 30 days. Write down the day of the questi
 
 It asks for the address, the number and the name. It makes one pod with the owner password, runs the tool in it, and deletes the pod and the password. The answer comes only to you: the cluster copies each log to WizeLens, so personal data must never go into a log. Delete the copy from your computer after you send it. If the script stops in the middle, look for a pod or a secret with the name `nouniq-personal-data-…` and delete it.
 
-On 2026-12-21 we rehearsed copy, export and delete on a test database with an owner that is not a superuser, as in Azure. Nobody has run the script in production yet.
+On 2026-12-21 we rehearsed copy, export and delete on a test database with an owner that is not a superuser, as in Azure. The same day `copy-account` worked in production for the account of the owner, in 17 seconds. The pod and the password were gone after it. Nobody has run `copy-workspace` or the two delete actions in production yet.
 
 ## 17. Somebody got data who must not have it
 
