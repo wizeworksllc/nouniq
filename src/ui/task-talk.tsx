@@ -78,7 +78,7 @@ export function TaskTalk({base,task:t,who,me,reload}:{base:string;task:Task;who:
   lines.sort((a,b)=>b.at.localeCompare(a.at));
   const said=[mail.draft?'':mail.action.message,note.action.message,ask.action.message].find(Boolean)??'';
   return <section className="m-0 flex flex-col gap-4" aria-label="Messages and notes">
-    <div className="rounded-2xl border border-line bg-base-100 p-2 pt-0 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">
+    <div className="one-ring rounded-2xl border border-line bg-base-100 p-2 pt-0 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">
       <Tabs value={now} onValueChange={v=>setTab(String(v))}><TabsList aria-label="What do you write?">
         {open&&<TabsTab value="reply">Reply<span className="max-md:hidden"> to {who}</span></TabsTab>}{asking&&<TabsTab value="ask">Ask and wait</TabsTab>}
         <TabsTab value="note"><span className="inline-flex items-center gap-2"><Lock size={16} aria-hidden="true"/>Team note</span></TabsTab></TabsList>
@@ -108,7 +108,7 @@ export function LeadTalk({base,run,node,revision,who,me,open}:{base:string;run:s
   const lines:Line[]=[...(mail.data?.rows??[]).map(message(base,run,'manager',who,me)),...(journal.data??[]).map(handed)].sort((a,b)=>b.at.localeCompare(a.at));
   const status=[mail.draft?'':mail.action.message,note.action.message].find(Boolean)??'',writes=reply||!!node&&revision!==undefined;
   return <section className="m-0 flex flex-col gap-4" aria-label="Messages and notes">
-    {writes&&<div className="rounded-2xl border border-line bg-base-100 p-2 pt-0 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">
+    {writes&&<div className="one-ring rounded-2xl border border-line bg-base-100 p-2 pt-0 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-warning">
       <Tabs value={now} onValueChange={v=>setTab(String(v))}><TabsList aria-label="What do you write?">
         {reply&&<TabsTab value="reply">Reply<span className="max-md:hidden"> to {who}</span></TabsTab>}
         <TabsTab value="note"><span className="inline-flex items-center gap-2"><Lock size={16} aria-hidden="true"/>Team note</span></TabsTab></TabsList>

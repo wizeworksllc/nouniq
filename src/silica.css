@@ -230,6 +230,10 @@ h1, h2, h3, strong { font-weight: 700; }
 :is(h1,h2,h3)[tabindex="-1"]:focus { outline: none; }
 /* The box around these fields shows the focus. */
 :is(.command-palette-input,.bare):is(:focus,:focus-visible) { outline: none; box-shadow: none; }
+/* The editor shows one ring, around its whole frame. In a box with a ring of its own (.one-ring) it shows none. */
+.rich-text-editor-content:focus-within, .rich-text-editor-content .ProseMirror:focus-visible { outline: none; }
+.rich-text-editor:has(.ProseMirror:focus-visible) { outline: 3px solid var(--color-primary); outline-offset: 0; }
+.one-ring .rich-text-editor:has(.ProseMirror:focus-visible) { outline: none; }
 /* The side menu is always dark. Its open page is a light line, not a colored one. */
 .side { background-image: none; --sidebar-ink: var(--color-base-content); --sidebar-accent: var(--color-base-content); --color-base-100: #2e3a46; --color-base-200: #42515f; --color-neutral: #f8f6ee; --color-neutral-content: #26313b; }
 :root[data-theme="dark"] .side { --color-base-100: #121920; --color-base-200: #2b3743; }
