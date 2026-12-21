@@ -257,7 +257,7 @@ try{
     assert.equal((await lookedUp).status(),200);
   };
   await lookUp();
-  const files=admin.getByRole('region',{name:'Files of one request'}),ruled=admin.getByRole('region',{name:'Files with a rule'}),one=files.getByRole('listitem').filter({hasText:'case.txt'});
+  const files=admin.getByRole('region',{name:'Files of one request'}),ruled=admin.getByRole('region',{name:'Files with a rule'}),one=files.getByRole('listitem').filter({hasText:/^Text file/}).first();
   for(const [action,name] of [['hold','Never delete'],['quarantine','Stop it'],['release','It is safe'],['unhold','Let it go']]){
     await button(one,name).click();
     await one.getByRole('textbox',exact('Why?')).fill('Review test attachment');
