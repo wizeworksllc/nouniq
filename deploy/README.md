@@ -102,7 +102,7 @@ The privacy, terms, cookie, safety and data agreement pages make promises.
 A merge to `main` is a release. Finish this list before the merge that shows
 them on nouniq.com:
 
-- A person reads legal@wize.works. The legal pages show it.
+- A person reads legal@nouniq.com. The legal pages show it.
 - Register a copyright agent at the United States Copyright Office and put the
   name, address, phone and email on `/terms#copyright`. Without it, the law
   does not protect us when a customer uploads the work of somebody else.
