@@ -121,12 +121,15 @@ try{
     await guides.getByRole('textbox',exact('Text')).fill(text);
   }
   await admin.getByRole('switch',exact('Customers can read Restore the editor')).click();
-  const more=await unfold(admin,'Company name, logo and small text');
-  await more.getByRole('textbox',exact('Company name')).fill('Northwind');
+  const look=admin.getByRole('region',exact('How it looks'));
+  await look.getByRole('textbox',exact('Company name')).fill('Northwind');
+  await look.locator('input[type=file]').setInputFiles('images/NounIQ-Logo-Pack/favicons/favicon-32x32.png');
+  await look.getByText('favicon-32x32.png').waitFor();
+  // The preview shows the logo in place of the name, before anybody saves it.
+  await admin.locator('[data-theme][data-accent] img[src^="data:image/png"]').waitFor();
+  const more=await unfold(admin,'Small text and saved drafts');
   await more.getByRole('textbox',exact('Words at the end of the page')).fill('Monday to Friday');
   await more.getByRole('combobox',{name:/^We keep a text that nobody sent/}).selectOption('30');
-  await more.locator('input[type=file]').setInputFiles('images/NounIQ-Logo-Pack/favicons/favicon-32x32.png');
-  await more.getByText('favicon-32x32.png').waitFor();
   await scan(admin,'portal-settings');
   // Nobody outside sees the page before a person turns it on.
   await save('Save it');
