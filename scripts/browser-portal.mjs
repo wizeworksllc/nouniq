@@ -98,6 +98,8 @@ try{
   await admin.getByRole('textbox',{name:/^Short name in the web address/}).fill(slug);
   await admin.getByRole('textbox',exact('Title')).fill('Northwind Help Center');
   await button(admin,'Plum').click();
+  // The preview has the light theme too, and the color must still win.
+  await admin.waitForFunction(()=>getComputedStyle(document.querySelector('[data-theme][data-accent]')).getPropertyValue('--color-primary').trim()==='#5b2d56');
   await button(admin,'Change the topic '+topics[0]).click();
   await admin.getByRole('combobox',{name:/^Who gets it/}).selectOption({label:'Alex Support'});
   for(const [i,words] of ['Affected tool','First seen'].entries()){
@@ -157,6 +159,7 @@ try{
   const config=(await request(admin,base+'support-portal')).data;
   assert.equal((await request(admin,base+'support-portal',{...config,revision:0})).status,422);
   await other.goto(origin+path);
+  await other.waitForFunction(()=>getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim()==='#5b2d56');
   assert.equal((await request(other,base+'support-portal')).status,401);
   console.log('Website, signup and admin publication passed.');
   await p.setViewportSize({width:320,height:800});
@@ -215,10 +218,19 @@ try{
   await button(admin,'Save the rules').waitFor({state:'detached'});
   await button(admin,'Look at the list').click();
   await admin.getByText('Nothing is old enough now.').waitFor();
+  // The short number from the request page is enough to find the request.
+  const never=admin.getByRole('region',exact('Never delete these'));
+  await never.getByRole('textbox',exact('Number of the request')).fill('Number '+run.slice(0,8).toUpperCase());
+  await button(never,'Look it up').click();
+  await never.getByText('The normal rule is for this request.').waitFor();
+  await button(never,'Never delete it').click();
+  await never.getByText('We keep the messages of this request, always.').waitFor();
+  await button(never,'Let it go').click();
+  await never.getByText('The normal rule is for this request.').waitFor();
   console.log('Saved retention settings and confirmed fresh records were excluded.');
   await settings('Files');
   const lookUp=async()=>{
-    await admin.getByRole('textbox',exact('Number of the request')).fill(run);
+    await admin.getByRole('region',exact('Files of one request')).getByRole('textbox',exact('Number of the request')).fill(run.slice(0,8));
     const lookedUp=admin.waitForResponse(r=>r.url().endsWith('/files/control'));
     await button(admin,'Look it up').click();
     assert.equal((await lookedUp).status(),200);

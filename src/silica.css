@@ -1,9 +1,10 @@
 @import "tailwindcss" source(none);
 @source "./ui";
 @source "./account.html";
-[data-accent="teal"] { --color-primary: #0f766e; }
-[data-accent="plum"] { --color-primary: #5b2d56; }
-[data-accent="slate"] { --color-primary: #2e3a46; }
+/* The color of a support page. [data-theme] is in each rule, so the color also wins on an element that sets a theme. */
+[data-accent="teal"], [data-theme][data-accent="teal"] { --color-primary: #0f766e; }
+[data-accent="plum"], [data-theme][data-accent="plum"] { --color-primary: #5b2d56; }
+[data-accent="slate"], [data-theme][data-accent="slate"] { --color-primary: #2e3a46; }
 /* The React package composes these classes from props at runtime. */
 @source inline("toggle-group toggle-group-item toggle-group-{sm,lg} toggle-group-{primary,neutral} fieldset fieldset-legend card-body card-actions");
 @source inline("app-shell app-shell-{sidebar,main,header} avatar avatar-primary checkbox checkbox-primary details details-ghost details-title details-content empty-state empty-state-sm file-input input-group input-group-{start,end,btn} input-affix-{start,end} kbd kbd-sm progress progress-{primary,warning} progress-sm progress-bar btn-square btn-circle switch switch-thumb switch-{sm,primary}");

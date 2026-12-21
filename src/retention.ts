@@ -96,6 +96,15 @@ export async function conversationHold(cmd:Command,run:string,edit?:{hold:boolea
   return {hold:edit?.hold??r.hold,revision:r.revision+(edit?1:0)};
 }
 
+// A person may type the short number that the request page shows: the first 8 characters of the id.
+export async function fullRun({db,who}:Command,start:string){
+  const rows=(await db.query<{run:string}>(`SELECT run FROM kernel.runs WHERE tenant=$1 AND run::text LIKE $2 LIMIT 2`,
+    [who.tenant,start+'%'])).rows;
+  if(rows.length>1)throw new InvalidPublication('More than one request starts with this number. Type more of it.');
+  if(!rows[0])throw new InvalidPublication('Request unavailable.');
+  return rows[0].run;
+}
+
 export type BackupItem={id:string;revision:number;created_at:string;held:boolean;approved:boolean;eligible:boolean;
   protected:boolean;state:'active'|'retiring'|'removed'};
 export type BackupReview={schedule?:{hours:number;latest:string|null;due:string|null;checked:string|null;failed:string|null;overdue:boolean};tenant:string;revision:number;items:BackupItem[];more:boolean};

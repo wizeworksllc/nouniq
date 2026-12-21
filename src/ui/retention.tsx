@@ -60,11 +60,11 @@ const Numbers=({list}:{list:string[]})=><>{[...new Set(list)].slice(0,6).map(id=
 
 function Never({base}:{base:string}){
   const [run,setRun]=useState(''),[found,setFound]=useState<{run:string;revision:number;hold:boolean}>(),a=useAction();
-  const ask=async(body:object,id:string)=>setFound({run:id,...await api<{revision:number;hold:boolean}>(base+'retention/hold',{run:id,...body})});
-  return <Sheet title="Never delete these" id="never-delete" lead="For example, when a lawyer needs the messages of one request."><form className={'m-0 '+row} onSubmit={e=>{e.preventDefault();void a.act(async()=>{setFound(undefined);await ask({},run.trim());});}}>
+  const ask=async(body:object,id:string)=>setFound(await api<{run:string;revision:number;hold:boolean}>(base+'retention/hold',{run:id,...body}));
+  return <Sheet title="Never delete these" id="never-delete" lead="For example, when a lawyer needs the messages of one request."><form className={'m-0 '+row} onSubmit={e=>{e.preventDefault();void a.act(async()=>{setFound(undefined);await ask({},run.trim().replace(/^number\s+/i,''));});}}>
       <label className={field+wide}>Number of the request<Input required value={run} onChange={e=>{setRun(e.target.value);setFound(undefined);}}/></label><Button type="submit" variant="outline" disabled={!run.trim()||a.busy}>Look it up</Button></form>
     {found&&<div role="status" className="flex flex-wrap items-center gap-3"><span className="min-w-0 flex-1">{found.hold?'We keep the messages of this request, always.':'The normal rule is for this request.'}</span><Button color={found.hold?undefined:'primary'} variant={found.hold?'outline':'solid'} disabled={a.busy} onClick={()=>void a.act(()=>ask({revision:found.revision,hold:!found.hold},found.run))}>{found.hold?'Let it go':'Never delete it'}</Button></div>}
-    <p className="m-0 text-sm text-muted">The number is in “All requests”. To keep one file, open “Files”. To keep a backup, use the list below.</p>{a.notice}</Sheet>;
+    <p className="m-0 text-sm text-muted">The number is on the request page and in “All requests”. To keep one file, open “Files”. To keep a backup, use the list below.</p>{a.notice}</Sheet>;
 }
 
 function state(b:BackupItem):[string,Tone]{

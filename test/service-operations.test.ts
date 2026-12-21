@@ -251,6 +251,9 @@ test('conversation holds protect closed messages and review removes only bodies 
   const first=await k.retentionBatch(a,1);
   assert.deepEqual(first.messages,[{run,revision:1,updates:1,notes:1,questions:1}]);
   await assert.rejects(k.messageHold(peer,run),/denied/);
+  assert.equal(await k.findRun(a,run.slice(0,8)),run);
+  await assert.rejects(k.findRun(peer,run.slice(0,8)),/denied/);
+  await assert.rejects(k.findRun(a,'00000000'),/unavailable/);
   await k.messageHold(a,run,{hold:true,revision:1});
   assert.equal((await k.retentionBatch(a,1)).messages.length,0);
   await k.messageHold(a,run,{hold:false,revision:2});
