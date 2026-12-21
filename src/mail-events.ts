@@ -12,8 +12,13 @@ export const mailSubjects:Record<string,string> = {
   'approval.requested':'You have something to decide','information.received':'The person who asked answered you',
   'task.escalated':'A job is late'
 };
+// The emails about the own address of a support page (ADR-031). They have no request.
+export const addressSubjects:Record<string,string>={
+  'portal.address_live':'Your own address works','portal.address_stuck':'Your own address needs help'};
 export type MailClaim = { portal?:string|null;domain?:string|null;workspace?:string|null;site?:string|null; id:string; lease:string; recipient_email:string|null;question?:string|null;confirmation?:boolean|null; required_role:string; event:string;
-  definition:string; run:string; tenant:string };
+  definition:string|null; run:string|null; tenant:string;
+  // Only for the own-address emails (ADR-031), which have no request.
+  hostname?:string|null; problem?:string|null };
 
 export function notificationView(event:string){
   if(event==='task.queued')return 'Team queue';

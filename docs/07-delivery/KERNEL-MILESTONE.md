@@ -611,3 +611,13 @@ The next run on GitHub found a second fault of this kind. In the workflow builde
 **Verification.** The type check passed. All 221 tests passed in the test image. [email.test.ts](../../test/email.test.ts) checks every notice subject and link, the order of the help links, escaping of typed words, unsafe links, the code in one piece, no sales pages in customer email, the reset link in both parts, that each picture exists, and that Resend gets the HTML part. `node scripts/email-preview.ts <folder>` wrote all ten emails, and they were checked in Chrome.
 
 **Limits and next work.** The browser walkthroughs read the plain part of the code, reset, contact and portal emails; they run in CI. Nobody has checked the emails in Outlook on Windows or in Gmail on a phone yet. The help link for a workflow designer goes to Guides.
+
+## 2026-12-21 · An email when the own address is live or stuck
+
+When the worker settles an own address as live or stuck ([ADR-031](../00-governance/ADR-031-OWN-ADDRESS.md)), each admin (`designer`) of the workspace gets one email in the same transaction as the audit event. Migration `089-address-mail.sql` lets a row in `kernel.mail` have no request, but only for `portal.address_live` and `portal.address_stuck`. So the email uses the same queue, lease, retries, "Choose your emails" and the admin email list. The mail claim reads the address from the event. If the address is no longer in that state, for example after **Try again**, the email is not sent. The stuck email says why.
+
+**Verification.** The type check passed. All 223 tests passed in the test image. [own-address.test.ts](../../test/own-address.test.ts) checks one email per admin, the address and the reason in the claim, no second email for a used lease, no email after the state changed, and that other mail still needs a request. [email.test.ts](../../test/email.test.ts) checks the words and links. The upgrade test applies 089.
+
+**Earlier faults.** The two faults named under "Guide videos" (the color of the preview, and the full id in the backup box) were fixed in commit 86289da. The browser walkthrough checks the preview color.
+
+**Limits and next work.** The email does not show in the in-app news list, because that list follows requests. "Do it for me" still works only for Cloudflare.

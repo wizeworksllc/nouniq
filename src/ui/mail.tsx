@@ -1,7 +1,7 @@
 import {Button,Input} from '@wizeworks/silicaui-react';
 import {Mail} from 'lucide-react';
 import {useState} from 'react';
-import {mailSubjects} from '../mail-events.ts';
+import {addressSubjects,mailSubjects} from '../mail-events.ts';
 import {api,Feedback,useAction,useResource} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
@@ -18,7 +18,7 @@ export function MailPage({base,go}:{base:string;go:Go}){
     <div role="group" aria-label="What the list shows" className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-ask sm:text-band">Show <Pick label="Which emails" value={filter} change={v=>{setFilter(v);setPage(0);}}>{Object.entries(filters).map(([v,label])=><option key={v} value={v}>{label}</option>)}</Pick></div>
     <Feedback error={list.error}/>{a.notice}{list.data&&<Sheet title="Sent" id="sent-emails">{!list.data.length&&<p className="m-0 text-muted">There are no such emails.</p>}<Rows>{list.data.map(m=>{
       const [label,tone]=m.gateway?gateway[m.gateway]??[m.gateway,'neutral']:states[m.state]??[m.state,'neutral'],more=m.reports?.length>0||!!m.problem;
-      return <RowItem key={m.id} shape={<Shape noun="process"><Mail/></Shape>} title={mailSubjects[m.event]??m.event} detail={'To '+(m.recipient??'somebody here')+', about “'+m.definition+'”. '+when(m.created_at,true)+(m.attempts>1?', '+m.attempts+' tries':'')} open={more?()=>setOpen(open===m.id?'':m.id):undefined} label={more?'Details of the email to '+(m.recipient??'somebody')+', '+when(m.created_at,true):undefined}
+      return <RowItem key={m.id} shape={<Shape noun="process"><Mail/></Shape>} title={mailSubjects[m.event]??addressSubjects[m.event]??m.event} detail={'To '+(m.recipient??'somebody here')+', about “'+m.definition+'”. '+when(m.created_at,true)+(m.attempts>1?', '+m.attempts+' tries':'')} open={more?()=>setOpen(open===m.id?'':m.id):undefined} label={more?'Details of the email to '+(m.recipient??'somebody')+', '+when(m.created_at,true):undefined}
         below={open===m.id&&<div className="rounded-2xl bg-shell p-4 text-sm wrap-anywhere">{m.problem&&<p className="m-0">{m.problem}</p>}{m.reports?.map((r,i)=><p key={i} className="m-0">{when(r.received_at,true)}: {r.source} says “{r.status}”, {r.code}</p>)}</div>}><Tag tone={tone}>{label}</Tag>
         {m.state==='blocked'&&<Button variant="outline" size="sm" disabled={a.busy} aria-label={'Send the email to '+(m.recipient??'somebody')+' again'} onClick={()=>void a.act(async()=>{const r=await api<{queued:boolean}>(base+'mail/retry',{id:m.id,attempts:m.attempts});await list.reload();changed();return r.queued?'We send it again.':'Somebody did this already.';})}>Send it again</Button>}</RowItem>;})}</Rows>
       <Turns page={page} more={list.data.length===100} turn={setPage} label="More emails"/></Sheet>}</SettingPage>;
