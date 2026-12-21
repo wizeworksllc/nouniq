@@ -27,6 +27,7 @@ Option 1, with a guide for every company and "Do it for me" for companies on Clo
 - **Cloudflare "Do it for me".** NounIQ opens a Cloudflare page that makes a key with DNS: Edit and Zone: Read. The admin pastes the key once. NounIQ adds the CNAME as DNS only and then forgets the key. NounIQ does not store, log or audit the key.
 - **The route.** wize-infrastructure sends every name that does not contain `nouniq.support` to Caddy port 8443. That port serves only NounIQ. Its certificate is fixed, because Cloudflare does not check the origin certificate in the SSL mode Full.
 - **Closed until ready.** A release without `NOUNIQ_CLOUDFLARE_TOKEN` and `NOUNIQ_CLOUDFLARE_ZONE` hides the guide. The release reads them from the Key Vault secrets `nouniq-cloudflare-token` and `nouniq-cloudflare-zone` and writes the cluster secret `nouniq-edge`. An admin can still see and stop an address that works.
+- **One way out.** The `nouniq` namespace blocks calls out by default. The network policy `cloudflare-api` in `deploy/base.yaml` lets the API and the worker reach Cloudflare's published ranges on port 443, and nothing else. Without it, both Cloudflare calls fail with "Cloudflare did not answer".
 
 ## Consequences
 
