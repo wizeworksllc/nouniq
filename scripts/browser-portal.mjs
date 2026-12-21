@@ -136,8 +136,14 @@ try{
   const own=admin.getByRole('region',exact('Your own address'));
   await own.getByRole('button',exact('Use a test address')).click();
   assert.equal(await own.getByRole('textbox',{name:/^Address/}).inputValue(),slug+'.localhost');
+  // Count the reads of the address. A screen that loads again and again makes dozens in a few seconds.
+  let reads=0;const count=r=>{if(r.method()==='GET'&&new URL(r.url()).pathname.endsWith('/support-portal/address'))reads++;};
+  admin.on('request',count);
   await own.getByRole('button',exact('Use it')).click();
   await admin.getByText('Now add the record.').waitFor();
+  await admin.waitForTimeout(4000);
+  admin.off('request',count);
+  assert.ok(reads<=6,'The own address screen read its address '+reads+' times in 4 seconds.');
   // The fake edge is fast, so the steps can be done before the page reloads.
   await own.getByRole('list',exact('What happens next')).or(own.getByText('Customers open the page at')).first().waitFor();
   await scan(admin,'own-address-steps');
