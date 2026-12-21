@@ -1,6 +1,6 @@
 // Facts about the company and its public pages. The server and the website read the same list.
 // The legal pages show the street and the email address. Only use an address that a person reads.
-export const company={name:'WizeWorks LLC',place:'Visalia, California',state:'California',county:'Tulare County',court:'Eastern District of California',street:'3727 East Paradise Ave',zip:'93292',email:'legal@wize.works'};
+export const company={name:'WizeWorks LLC',place:'Visalia, California',state:'California',county:'Tulare County',court:'Eastern District of California',street:'3727 East Paradise Ave',zip:'93292',email:'legal@nouniq.com'};
 // The day of the last change to the rules. Change it when the words of a rule page change.
 // Each new account keeps this date as the version of the terms that the person said yes to.
 export const rulesDate='2026-12-20';
