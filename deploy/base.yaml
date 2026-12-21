@@ -29,6 +29,36 @@ spec:
         - ipBlock: { cidr: 10.20.16.112/28 }
       ports: [{ protocol: TCP, port: 5432 }]
 ---
+# The API and the worker call the Cloudflare API for own addresses (ADR-031):
+# the custom hostname on nouniq.support, and the one CNAME of "Do it for me".
+# Only HTTPS, and only to Cloudflare's published ranges (https://www.cloudflare.com/ips-v4/).
+# Network policies add up, so this opens nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: cloudflare-api, namespace: nouniq }
+spec:
+  podSelector:
+    matchExpressions: [{ key: app, operator: In, values: [nouniq-api, nouniq-worker] }]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 173.245.48.0/20 }
+        - ipBlock: { cidr: 103.21.244.0/22 }
+        - ipBlock: { cidr: 103.22.200.0/22 }
+        - ipBlock: { cidr: 103.31.4.0/22 }
+        - ipBlock: { cidr: 141.101.64.0/18 }
+        - ipBlock: { cidr: 108.162.192.0/18 }
+        - ipBlock: { cidr: 190.93.240.0/20 }
+        - ipBlock: { cidr: 188.114.96.0/20 }
+        - ipBlock: { cidr: 197.234.240.0/22 }
+        - ipBlock: { cidr: 198.41.128.0/17 }
+        - ipBlock: { cidr: 162.158.0.0/15 }
+        - ipBlock: { cidr: 104.16.0.0/13 }
+        - ipBlock: { cidr: 104.24.0.0/14 }
+        - ipBlock: { cidr: 172.64.0.0/13 }
+        - ipBlock: { cidr: 131.0.72.0/22 }
+      ports: [{ protocol: TCP, port: 443 }]
+---
 apiVersion: v1
 kind: Service
 metadata: { name: nouniq, namespace: nouniq }
