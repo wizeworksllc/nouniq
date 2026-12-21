@@ -13,8 +13,9 @@ import {To} from './task-sheet.tsx';
 export type Choice=Run&{requester?:string|null;requester_id?:string|null};
 const said=(a:Answer)=>{const text=a.display??a.value,[code,...rest]=text.split(' \u00b7 ');return a.display&&rest.length?rest.join(' \u00b7 '):code&&text;};
 // The longest sentence that the person wrote is the quote. Short answers are facts.
-export function inTheirWords(answers?:Answer[]|null){
-  const all=(answers??[]).filter(a=>said(a).trim()),quote=all.filter(a=>!a.display&&said(a).length>28).sort((a,b)=>said(b).length-said(a).length)[0];
+// With a text from the support page, that text is the quote: the request holds only its words without marks.
+export function inTheirWords(answers?:Answer[]|null,rich=false){
+  const all=(answers??[]).filter(a=>said(a).trim()&&!(rich&&a.value.startsWith('Support / '))),quote=all.filter(a=>!a.display&&said(a).length>28).sort((a,b)=>said(b).length-said(a).length)[0];
   return {quote:quote&&said(quote),facts:all.filter(a=>a!==quote).map(a=>({id:a.id,label:a.label,value:said(a)}))};
 }
 export function Facts({facts}:{facts:{id:string;label:string;value:string}[]}){

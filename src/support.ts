@@ -7,7 +7,8 @@ import {validate} from './definition.ts';
 import {requestUpdates} from './request-updates.ts';
 
 import {collectAnswers,parseQuestions,type Question} from './intake.ts';
-import {parseFiles} from './attachments.ts';
+import {maxFiles,parseFiles} from './attachments.ts';
+import {fileRefs,plainRich} from './rich-text.ts';
 export type SupportForm={topic:string;prompt:string;provider:string;team?:string;service?:string;includeService?:boolean;serviceCount?:number;questions?:Question[];off?:boolean};
 export type Article={id:string;title:string;category:string;body:string;published:boolean};
 export type BrandImage={name:string;id:string;data:string};
@@ -142,6 +143,21 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   config.forms=config.forms.filter(f=>!f.off);
   if(action==='drafts')return (await db.query(`SELECT id,topic,subject,details,responses,revision,form_revision,updated_at,expires_at
     FROM kernel.support_drafts WHERE tenant=$1 AND actor=$2 AND (expires_at IS NULL OR expires_at>statement_timestamp()) ORDER BY updated_at DESC,id`,[tenant,actor])).rows;
+  if(action==='upload'||action==='uploads'||action==='drop-upload'){
+    const draft=id(input.draft);
+    if(action==='upload'){
+      const [file]=parseFiles([input.file]);
+      const n=(await db.query('SELECT count(*) FILTER(WHERE draft=$3)::int AS here,count(*)::int AS all FROM kernel.support_uploads WHERE tenant=$1 AND actor=$2',[tenant,actor,draft])).rows[0];
+      if(n.here>=maxFiles)throw new InvalidPublication('You can add up to ten files to one question.');
+      if(n.all>=50)throw new InvalidPublication('You have many files that are not sent. Send a question, or take some files out first.');
+      const saved=await db.query(`INSERT INTO kernel.support_uploads(tenant,actor,draft,id,name,content_type,bytes) VALUES($1,$2,$3,$4,$5,$6,$7)
+        ON CONFLICT DO NOTHING`,[tenant,actor,draft,file.id,file.name,file.type,file.bytes]);
+      if(!saved.rowCount)throw new InvalidPublication('This file is already added.');
+    }
+    if(action==='drop-upload')await db.query('DELETE FROM kernel.support_uploads WHERE tenant=$1 AND actor=$2 AND draft=$3 AND id=$4',[tenant,actor,draft,id(input.id)]);
+    return (await db.query(`SELECT id,name,content_type AS type,octet_length(bytes) AS size FROM kernel.support_uploads
+      WHERE tenant=$1 AND actor=$2 AND draft=$3 ORDER BY added_at,id`,[tenant,actor,draft])).rows;
+  }
   if(action==='save-draft'||action==='discard-draft'){
     const key=id(input.id),rev=input.draftRevision;
     if(typeof rev!=='number'||!Number.isSafeInteger(rev)||rev<0)throw new InvalidPublication('Check the draft revision.');
@@ -149,6 +165,7 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
     if(action==='discard-draft'){
       const discarded=await db.query('DELETE FROM kernel.support_drafts WHERE tenant=$1 AND actor=$2 AND id=$3 AND revision=$4',[tenant,actor,key,rev]);
       if(!discarded.rowCount)throw new InvalidPublication(changed);
+      await db.query('DELETE FROM kernel.support_uploads WHERE tenant=$1 AND actor=$2 AND draft=$3',[tenant,actor,key]);
       await countDraft(db,tenant,'Portal','discarded');
       return {discarded:true};
     }
@@ -156,7 +173,7 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
     if(!form||config.revision!==input.revision)throw new InvalidPublication('The portal changed. Refresh before saving.');
     if(input.files!==undefined)throw new InvalidPublication('Attach files when submitting the ticket.');
     const draftText=(v:unknown,max:number)=>v===undefined||v===''?'':field(v,max);
-    const subject=draftText(input.subject,120),details=draftText(input.details,760);
+    const subject=draftText(input.subject,120),details=draftText(input.details,20000);
     const answers=collectAnswers(form.questions??[],input.responses??{},true);
     if(!subject&&!details&&!answers.length)throw new InvalidPublication('Enter something to save first.');
     if(!rev)await db.query('DELETE FROM kernel.support_drafts WHERE tenant=$1 AND actor=$2 AND topic=$3 AND expires_at<=statement_timestamp()',[tenant,actor,form.topic]);
@@ -173,22 +190,35 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   if(action==='submit'){
     const form=config.forms.find(f=>f.topic===input.topic);
     if(!form||input.revision!==config.revision)throw new InvalidPublication('The form has changed. Refresh the portal.');
-    const subject=field(input.subject,120),details=field(input.details,760);
+    const subject=field(input.subject,120),details=field(input.details,20000),key=id(input.id);
+    const ids=input.files??[];
+    if(!Array.isArray(ids)||ids.length>maxFiles||new Set(ids).size!==ids.length)throw new InvalidPublication('Choose up to ten files.');
+    ids.forEach(id);
+    if(fileRefs(details).some(f=>!ids.includes(f)))throw new InvalidPublication('A picture in your text is not in your files. Add it again.');
+    // A second try of the same question finds its files with the first one. The start checks that both tries are the same.
+    const sent=(await db.query('SELECT run FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND command=$3',[tenant,actor,'@general/'+key])).rows[0];
+    const staged=(await db.query<{id:string;name:string;bytes:Buffer}>(sent?`SELECT id,name,bytes FROM kernel.attachments WHERE tenant=$1 AND run=$2 AND at_intake AND id=ANY($3::uuid[])`:
+      `SELECT id,name,bytes FROM kernel.support_uploads WHERE tenant=$1 AND actor=$2 AND draft=$3 AND id=ANY($4::uuid[])`,sent?[tenant,sent.run,ids]:[tenant,actor,key,ids])).rows;
+    if(staged.length!==ids.length)throw new InvalidPublication('A file is gone. Add it again.');
+    const files=ids.map(f=>staged.find(x=>x.id===f)!).map(f=>({id:f.id,name:f.name,data:f.bytes.toString('base64')}));
+    // The request keeps the words without marks. It holds 1,000 letters, so a long text is cut there.
+    const start='Support / '+form.topic+'\n'+form.prompt+'\n',room=1000-start.length,plain=plainRich(details)||'(Pictures only)';
+    const short=plain.length>room?plain.slice(0,room-1).trimEnd()+'…':plain;
     const responses=collectAnswers(form.questions??[],input.responses??{});
     const service=form.service?(await portalServices(cmd)).find(s=>s.key===form.service):undefined;
     if(form.service&&!service)throw new InvalidPublication('This service has changed. Contact the support team to update this form.');
     if((service?.extra.length??0)!==(form.serviceCount??0))throw new InvalidPublication('The service questions have changed. Refresh this form.');
     const extra=responses.filter(a=>service?.extra.some(q=>q.id===a.id));
     const values=Object.fromEntries(extra.map(a=>[service!.fields[2+service!.extra.findIndex(q=>q.id===a.id)],a.value]));
-    const key=id(input.id);
     if(input.draftRevision===undefined&&(await db.query('SELECT FROM kernel.support_drafts WHERE tenant=$1 AND actor=$2 AND id=$3',[tenant,actor,key])).rowCount)
       throw new InvalidPublication('Resume the saved draft before submitting.');
-    const {run}=await submit(key,subject,'Support / '+form.topic+'\n'+form.prompt+'\n'+details,input.files??[],service,values);
-    const args=[tenant,run,form.topic,form.provider||null,config.revision,JSON.stringify(responses.filter(a=>!extra.includes(a))),form.team??null,JSON.stringify(extra)];
-    const saved=await db.query(`INSERT INTO kernel.support_tickets(tenant,run,topic,provider,revision,responses,team,service_answers)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,args);
-    if(!saved.rowCount&&!(await db.query('SELECT FROM kernel.support_tickets WHERE tenant=$1 AND run=$2 AND responses=$3::jsonb AND service_answers=$4::jsonb',
-      [tenant,run,args[5],args[7]])).rowCount)throw Error('Start key conflicts with prior input');
+    const {run}=await submit(key,subject,start+short,files,service,values);
+    const args=[tenant,run,form.topic,form.provider||null,config.revision,JSON.stringify(responses.filter(a=>!extra.includes(a))),form.team??null,JSON.stringify(extra),details];
+    const saved=await db.query(`INSERT INTO kernel.support_tickets(tenant,run,topic,provider,revision,responses,team,service_answers,description)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,args);
+    await db.query('DELETE FROM kernel.support_uploads WHERE tenant=$1 AND actor=$2 AND draft=$3',[tenant,actor,key]);
+    if(!saved.rowCount&&!(await db.query('SELECT FROM kernel.support_tickets WHERE tenant=$1 AND run=$2 AND responses=$3::jsonb AND service_answers=$4::jsonb AND description IS NOT DISTINCT FROM $5',
+      [tenant,run,args[5],args[7],details])).rowCount)throw Error('Start key conflicts with prior input');
     if(saved.rowCount&&input.draftRevision!==undefined){
       if(!Number.isSafeInteger(input.draftRevision))throw new InvalidPublication('Invalid draft revision.');
       const consumed=await db.query(`DELETE FROM kernel.support_drafts WHERE tenant=$1 AND actor=$2 AND id=$3 AND topic=$4
@@ -207,7 +237,7 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   const run=id(input.run);
   const ticket=(await db.query(`SELECT r.run,r.subject,s.topic,r.state,r.closure_kind,r.queued_at,r.node,
     (SELECT jsonb_build_object('revision',revision,'satisfaction',satisfaction,'ease',ease) FROM kernel.request_ratings
-      WHERE tenant=$1 AND run=$2) AS rating,s.responses||s.service_answers AS responses,r.answers->1->>'value' AS details
+      WHERE tenant=$1 AND run=$2) AS rating,s.responses||s.service_answers AS responses,r.answers->1->>'value' AS details,s.description
     FROM kernel.support_tickets s JOIN kernel.runs r USING(tenant,run)
     WHERE r.tenant=$1 AND r.run=$2 AND r.started_by=$3`,[tenant,run,actor])).rows[0];
   if(!ticket)throw Error('Run unavailable');

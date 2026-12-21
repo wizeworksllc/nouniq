@@ -21,7 +21,7 @@ const assignedDetails=`SELECT (SELECT jsonb_build_object('minutes',e.minutes,'re
         LEFT JOIN kernel.deliveries d ON f.kind='receipt' AND (d.tenant,d.run,d.node)=(f.tenant,f.effect_run,f.node)
         LEFT JOIN kernel.provisioning p ON f.kind='directory membership' AND (p.tenant,p.run,p.node)=(f.tenant,f.effect_run,f.node)
         WHERE (f.tenant,f.run)=(t.tenant,t.run)) AS reconciliation,instructions,r.definition,r.queued_at,r.answers || COALESCE((SELECT s.responses FROM kernel.support_tickets s
-          WHERE (s.tenant,s.run)=(r.tenant,r.run)),'[]'::jsonb) AS answers,t.paused_remaining IS NOT NULL AS deadline_paused,t.due_at,t.escalated_at,
+          WHERE (s.tenant,s.run)=(r.tenant,r.run)),'[]'::jsonb) AS answers,(SELECT s.description FROM kernel.support_tickets s WHERE (s.tenant,s.run)=(r.tenant,r.run)) AS description,t.paused_remaining IS NOT NULL AS deadline_paused,t.due_at,t.escalated_at,
       r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,CASE WHEN r.started_by NOT LIKE 'portal:%' THEN r.started_by END AS requester_id,
       (SELECT g.name FROM kernel.teams g WHERE (g.tenant,g.id)=(t.tenant,t.team)) AS team_name,r.version,t.team,t.assignment_revision,${taskOpenedAt},
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',c.id,'question',c.question,'answer',c.answer,'confirmation',c.confirmation,'verdict',c.verdict,'reminded_at',c.reminded_at,'withdrawn_at',c.withdrawn_at,'asked_at',c.asked_at,'answered_at',c.answered_at) ORDER BY c.asked_at,c.id)

@@ -15,7 +15,7 @@
 @source inline("link link-hover status status-{sm,ping,success,warning,line} outline outline-{list,link}");
 @plugin "@wizeworks/silicaui" {
   colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line, mist, night, dusk;
-  components: toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette, range, link, status, outline, navigation-menu, mockup;
+  components: rich-text-editor, toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette, range, link, status, outline, navigation-menu, mockup;
   prefersdark: false;
 }
 

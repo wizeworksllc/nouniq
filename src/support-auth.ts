@@ -39,8 +39,8 @@ export function limit(key:string,max:number){
   return ++hit.count>max;
 }
 export async function serveSupport(req:IncomingMessage,res:ServerResponse,path:string,kernel:Kernel,auth:Auth,
-  reply:(code:number,result:unknown)=>void,download:(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>)=>Promise<void>,portalOrigin:string){
-  const match=new RegExp('^/api/support/([a-z0-9-]{3,40})/(site|logo|code|verify|logout|drafts|save-draft|discard-draft|tickets|ticket|submit|rate|follow|answer|message|solved|attach|files/('+uuidPattern+')/('+uuidPattern+'))$').exec(path);
+  reply:(code:number,result:unknown)=>void,download:(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>,view?:boolean)=>Promise<void>,portalOrigin:string){
+  const match=new RegExp('^/api/support/([a-z0-9-]{3,40})/(site|logo|code|verify|logout|drafts|save-draft|discard-draft|tickets|ticket|submit|rate|follow|answer|message|solved|attach|upload|uploads|drop-upload|picture/('+uuidPattern+')|files/('+uuidPattern+')/('+uuidPattern+'))$').exec(path);
   const site=match&&await kernel.findPortal(match[1]);
   if(!match||!site)return reply(404,{error:'This support page is not open now. Ask the company for the right address.'});
   const [,slug,action]=match,{tenant,...settings}=site;
@@ -56,11 +56,16 @@ export async function serveSupport(req:IncomingMessage,res:ServerResponse,path:s
   if(action==='site'&&req.method==='GET')return reply(200,{...settings,signedIn:!!customer});
   if(action.startsWith('files/')&&req.method==='GET'){
     if(!customer)return reply(401,{error:'Type your email again to go on.'});
-    return download(res,()=>kernel.portalFile(tenant,customer,match[3],match[4]));
+    return download(res,()=>kernel.portalFile(tenant,customer,match[4],match[5]),new URL(req.url??'','http://x').searchParams.has('view'));
+  }
+  // A picture that waits to go out with a question. Only the customer who added it sees it.
+  if(action.startsWith('picture/')&&req.method==='GET'){
+    if(!customer)return reply(401,{error:'Type your email again to go on.'});
+    return download(res,()=>kernel.portalUpload(tenant,customer,match[3]),true);
   }
   if(req.method!=='POST')return reply(405,{error:'Use POST.'});
   if(!customer&&action!=='code'&&action!=='verify')return reply(401,{error:'Type your email again to go on.'});
-  const input=await body(req,action==='submit'?14*1024*1024:action==='attach'?3*1024*1024:action==='save-draft'?64000:10000);
+  const input=await body(req,action==='upload'||action==='attach'?14*1024*1024:action==='submit'||action==='save-draft'?128000:10000);
   function cookies(response:Response){
     res.setHeader('Set-Cookie',response.headers.getSetCookie().map(c=>c.replace(/Path=\/(?=;|$)/i,'Path=/api/support/'+slug)));
   }
@@ -90,6 +95,7 @@ export async function serveSupport(req:IncomingMessage,res:ServerResponse,path:s
     cookies(result);
     return reply(200,{signedIn:false});
   }
+  if(action==='upload'&&limit('upload:'+customer,120))return reply(429,{error:'That was a lot of files. Wait a moment before you add one more.'});
   if((action==='submit'||action==='follow')&&limit('submit:'+customer,30))return reply(429,{error:'That was a lot of questions. Wait a moment before you send one more.'});
   return reply(200,await kernel.support(tenant,customer,action,input));
 }

@@ -48,6 +48,7 @@ export type Run = {
   version?: number;
 };
 export type Task = {
+  description?:string|null;
   effort?:{minutes:number;revision:number}|null;
   request_type?:string;
   manual_access?:boolean;

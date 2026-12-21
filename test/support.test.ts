@@ -138,3 +138,34 @@ test('a customer says that it is solved, only for their own open question, and a
   const [waiting]=await k.pendingWithdrawals(admin);
   assert.equal(waiting.run,run);assert.equal(waiting.reason,'The customer says that it is solved.');
 });
+
+test('a customer adds files while they write, puts a picture in the text, and only they see the files before they send it',async t=>{
+  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1});t.after(()=>pool.end());
+  const k=new Kernel(pool),actor=randomUUID(),customer=randomUUID(),other=randomUUID(),admin={actor,...await k.createWorkspace(actor,'Operator','Pictures')};
+  await k.portalSettings(admin,{slug:randomUUID(),enabled:true,title:'Help',intro:'Questions',accent:'teal',revision:0,forms:[{topic:'Orders',prompt:'What is wrong?',provider:actor}]});
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+  const draft=randomUUID(),picture={id:randomUUID(),name:'screen.png',data:png.toString('base64')},note={id:randomUUID(),name:'note.txt',data:Buffer.from('Order 42').toString('base64')};
+  const add=(file:unknown,who=customer)=>k.support(admin.tenant,who,'upload',{draft,file}) as Promise<{id:string;name:string;type:string;size:number}[]>;
+  assert.deepEqual((await add(picture)).map(f=>[f.name,f.type,f.size]),[['screen.png','image/png',png.length]]);
+  assert.equal((await add(note)).length,2);
+  await assert.rejects(add(picture),/already added/);
+  await assert.rejects(add({...picture,id:randomUUID(),name:'fake.png',data:Buffer.from('not a picture').toString('base64')}),/PNG or JPEG/);
+  // Another customer cannot see or take out these files, and cannot send them.
+  assert.deepEqual(await k.support(admin.tenant,other,'uploads',{draft}),[]);
+  await assert.rejects(k.portalUpload(admin.tenant,other,picture.id),/unavailable/);
+  assert.deepEqual(await k.portalUpload(admin.tenant,customer,picture.id),{name:'screen.png',bytes:png});
+  const extra=await add({id:randomUUID(),name:'extra.txt',data:Buffer.from('x').toString('base64')});
+  assert.equal((await k.support(admin.tenant,customer,'drop-upload',{draft,id:extra[2].id}) as unknown[]).length,2);
+  const text='## What broke\n\nThe box is **open**.\n\n![screen.png](file:'+picture.id+')';
+  const ask={id:draft,topic:'Orders',subject:'Open box',details:text,revision:1,files:[picture.id,note.id]};
+  await assert.rejects(k.support(admin.tenant,other,'submit',ask),/file is gone/);
+  await assert.rejects(k.support(admin.tenant,customer,'submit',{...ask,files:[note.id]}),/picture in your text/);
+  const {run}=await k.support(admin.tenant,customer,'submit',ask) as {run:string};
+  assert.deepEqual(await k.support(admin.tenant,customer,'submit',ask),{run});
+  assert.deepEqual(await k.support(admin.tenant,customer,'uploads',{draft}),[]);
+  const ticket=await k.support(admin.tenant,customer,'ticket',{run}) as {description:string;details:string;files:{id:string;name:string}[]};
+  assert.equal(ticket.description,text);
+  assert.equal(ticket.details,'Support / Orders\nWhat is wrong?\nWhat broke\n\nThe box is open.\n\n[Picture: screen.png]');
+  assert.deepEqual(ticket.files.map(f=>f.name).sort(),['note.txt','screen.png']);
+  assert.deepEqual((await k.portalFile(admin.tenant,customer,run,picture.id)).bytes,png);
+});

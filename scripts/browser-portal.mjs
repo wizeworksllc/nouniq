@@ -198,13 +198,19 @@ try{
   assert.equal((await request(p,'/api/auth/get-session')).data,null);
   await words.fill('Designer cannot open project');
   await story.fill('The editor closes when I open a shared file.');
+  // The marks show while the customer writes. A picture goes into the text and into the files.
+  await story.press('End');await button(p,'Bold').click();await p.keyboard.type(' Every time.');
+  await p.locator('main input[type=file][accept^="image/"]').setInputFiles('images/NounIQ-Logo-Pack/favicons/favicon-32x32.png');
+  await story.locator('img[data-file]').waitFor();
   await choose('Viewer');
   assert.equal(await p.getByLabel('First seen').count(),0);
   await choose('Editor');
   await p.getByLabel('First seen').fill('2026-12-16');
   await p.getByText('Only you and the people who do this work can see your answer.').waitFor();
   const upload=(name,text)=>({name,mimeType:'text/plain',buffer:Buffer.from(text)});
-  await p.locator('main input[type=file]').setInputFiles(upload('case.txt','Editor trace'));
+  await p.getByLabel('Add photos or files').setInputFiles(upload('case.txt','Editor trace'));
+  const waiting=p.getByRole('list',{name:'Files that go with your question'});
+  await waiting.getByText('case.txt').waitFor();await waiting.getByText(/, in the text$/).waitFor();
   await scan(p,'support-form');
   const response=p.waitForResponse(r=>r.url().endsWith('/submit'));
   await button(p,'Send it').click();
@@ -213,6 +219,10 @@ try{
   assert.equal((await request(p,api+'submit',submitted.request().postDataJSON())).data.run,run);
   assert.equal((await request(p,api+'tickets',{})).data.length,1);
   await p.getByRole('heading',{level:1,name:'Designer cannot open project'}).waitFor();
+  // The question shows the words with their marks, and the picture in its place.
+  const said=p.getByRole('region',{name:'Messages'});
+  await said.locator('strong',{hasText:'Every time.'}).waitFor();
+  await p.waitForFunction(()=>{const img=document.querySelector('section[aria-label="Messages"] img[src*="?view"]');return !!img&&img.complete&&img.naturalWidth>0;});
   await p.locator('main input[type=file]').setInputFiles(upload('extra.txt','More information'));
   await button(p,'Send').click();
   await p.getByText('We have it.',{exact:true}).waitFor();
@@ -247,7 +257,7 @@ try{
     assert.equal((await lookedUp).status(),200);
   };
   await lookUp();
-  const files=admin.getByRole('region',{name:'Files of one request'}),ruled=admin.getByRole('region',{name:'Files with a rule'}),one=files.getByRole('listitem').first();
+  const files=admin.getByRole('region',{name:'Files of one request'}),ruled=admin.getByRole('region',{name:'Files with a rule'}),one=files.getByRole('listitem').filter({hasText:'case.txt'});
   for(const [action,name] of [['hold','Never delete'],['quarantine','Stop it'],['release','It is safe'],['unhold','Let it go']]){
     await button(one,name).click();
     await one.getByRole('textbox',exact('Why?')).fill('Review test attachment');
@@ -357,8 +367,9 @@ try{
   assert.ok(await button(one,'Delete the file').isDisabled());
   await one.getByRole('checkbox',{name:/This is the right file/}).check();
   await button(one,'Delete the file').click();
-  await files.getByRole('listitem').nth(2).waitFor({state:'detached'});
-  assert.equal(await files.getByRole('listitem').count(),2);
+  // The question has case.txt, the picture in its text and two more files. One is gone now.
+  await files.getByRole('listitem').nth(3).waitFor({state:'detached'});
+  assert.equal(await files.getByRole('listitem').count(),3);
   assert.equal((await p.request.get(origin+url)).status(),404);
   await again(p);await p.getByRole('link',{name:/case\.txt/}).waitFor({state:'detached'});
   await p.getByRole('link',{name:/extra\.txt/}).waitFor();

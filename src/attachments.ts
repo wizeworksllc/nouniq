@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { InvalidAnswers } from './intake.ts';
 
-export const maxFileBytes=2*1024*1024;
+export const maxFileBytes=10*1024*1024,maxFiles=10;
 export type FileRole='initiator'|'provider'|'manager';
 type Upload = {id:string;name:string;type:string;bytes:Buffer};
 export function parseFiles(input:unknown):Upload[] {
-  if (!Array.isArray(input) || input.length>5) throw new InvalidAnswers('Choose up to five files.');
+  if (!Array.isArray(input) || input.length>maxFiles) throw new InvalidAnswers('Choose up to ten files.');
   const seen=new Set<string>();
   return input.map(f=>{
     if (!f || typeof f.id!=='string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(f.id) || seen.has(f.id))
@@ -15,7 +15,7 @@ export function parseFiles(input:unknown):Upload[] {
     if (typeof f.name!=='string' || !f.name.trim() || f.name.length>120 || Buffer.from(f.name).toString()!==f.name || /[\/\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(f.name))
       throw new InvalidAnswers('Choose a file with a simple name up to 120 characters.');
     if (typeof f.data!=='string' || !f.data.length || f.data.length>4*Math.ceil(maxFileBytes/3))
-      throw new InvalidAnswers('Each file must be between 1 byte and 2 MiB.');
+      throw new InvalidAnswers('Each file must be between 1 byte and 10 MB.');
     const bytes=Buffer.from(f.data,'base64');
     if (!bytes.length || bytes.length>maxFileBytes || bytes.toString('base64')!==f.data) throw new InvalidAnswers('Invalid file content or size.');
     const ext=f.name.toLowerCase().split('.').pop();

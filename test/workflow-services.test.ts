@@ -15,7 +15,7 @@ test('attachments commit with intake, enforce limits and follow current ownershi
   const item=file();
   assert.throws(()=>parseFiles([file('invalid.png')]));
   assert.throws(()=>parseFiles([file('../note.txt')]));
-  assert.throws(()=>parseFiles([file('large.txt','x'.repeat(2097153))]));
+  assert.throws(()=>parseFiles([file('large.txt','x'.repeat(10*1024*1024+1))]));
   assert.throws(()=>parseFiles([item,item]));
   await assert.rejects(k.start(as('requester'),'Handoff',1,'first',{},[file('bad.pdf')]),/matching extension/);
   assert.equal((await k.requests(as('requester'))).runs.length,0);
@@ -32,9 +32,9 @@ test('attachments commit with intake, enforce limits and follow current ownershi
   await assert.rejects(k.getFile(as('technician'),run,'provider',item.id),/unavailable/);
   const read=await k.getFile(as('peer'),run,'provider',attached.id);
   assert.equal(read.bytes.toString(),'Local test evidence');
-  const additions=await Promise.allSettled(Array.from({length:4},()=>k.addFile(as('requester'),run,'initiator',file())));
-  assert.equal(additions.filter(a=>a.status==='fulfilled').length,3);
-  assert.equal((await k.listFiles(as('requester'),run,'initiator')).length,5);
+  const additions=await Promise.allSettled(Array.from({length:10},()=>k.addFile(as('requester'),run,'initiator',file())));
+  assert.equal(additions.filter(a=>a.status==='fulfilled').length,8);
+  assert.equal((await k.listFiles(as('requester'),run,'initiator')).length,10);
   await k.complete(as('peer'),run,'verify');while(await k.advance(as('local-worker'))) {}
   await assert.rejects(k.addFile(as('requester'),run,'initiator',file()),/closed/);
   assert.equal((await k.getFile(as('requester'),run,'initiator',item.id)).name,item.name);
