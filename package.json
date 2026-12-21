@@ -16,6 +16,7 @@
     "worker": "node src/worker.ts"
   },
   "dependencies": {
+    "@wizeworks/silicaui-builder": "0.62.0",
     "@wizeworks/silicaui-react": "0.62.0",
     "better-auth": "1.7.30",
     "lucide-react": "1.90.0",

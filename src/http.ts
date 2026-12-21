@@ -46,6 +46,9 @@ for(const file of ['svg/color/nouniq-symbol-color.svg','svg/color/nouniq-horizon
   const content=name==='site.webmanifest'?Buffer.from(read.toString('utf8').replaceAll('"/android','"/icons/android')):read;
   branding.set((file.startsWith('svg/')?'/branding/':'/icons/')+name,{type,content});
 }
+// The pictures in NounIQ emails (src/email.ts). scripts/mail-icons.ps1 makes them.
+for(const name of readdirSync(new URL('../images/mail/',import.meta.url)))
+  if(/^[a-z-]+\.png$/.test(name))branding.set('/mail/'+name,{type:'image/png',content:readFileSync(new URL('../images/mail/'+name,import.meta.url))});
 // Pictures of the app for the website. scripts/site-pictures.mjs makes them.
 const pictureDir=new URL('./pictures/',import.meta.url);
 const pictures=new Map(readdirSync(pictureDir).filter(name=>name.endsWith('.webp')).map(name=>['/pictures/'+name,readFileSync(new URL(name,pictureDir))]));
@@ -154,7 +157,8 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       }
       const brand=branding.get(path==='/favicon.ico'?'/icons/favicon.ico':path);
       if(req.method==='GET' && brand){
-        res.writeHead(200,{'Content-Type':brand.type});return res.end(brand.content);
+        // Email apps fetch the email pictures again and again, so they may keep them for a day.
+        res.writeHead(200,{'Content-Type':brand.type,...(path.startsWith('/mail/')?{'Cache-Control':'public, max-age=86400'}:{})});return res.end(brand.content);
       }
       if (req.method === 'GET' && ['/workspace','/workspace.js','/workspace.css'].includes(path)) {
         const asset = path === '/workspace' ? ['text/html', workspacePage] as const :

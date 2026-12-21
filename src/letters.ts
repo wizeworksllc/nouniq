@@ -1,0 +1,127 @@
+import type {Badge,Help,Letter} from './email.ts';
+import {mailSubjects,type MailClaim} from './mail-events.ts';
+
+// The words of each NounIQ email. src/email.ts draws them.
+// A subject and a preview say what happened, never what somebody wrote, because other people can see them.
+
+const badges:Record<string,Badge>={
+  'information.requested':'question-note','information.reminded':'question-note','approval.requested':'question-note','withdrawal.requested':'question-note',
+  'task.opened':'job-mist','task.reassigned':'job-mist','task.queued':'job-mist',
+  'task.escalated':'clock-alarm','task.unrouted':'alert-note','approval.unrouted':'alert-note',
+  'approval.timed_out':'alert-alarm','provisioning.unavailable':'alert-alarm','approval.rejected':'stop-alarm','run.cancelled':'stop-alarm',
+  'approval.approved':'check-calm','run.completed':'check-calm','run.started':'check-calm','information.received':'check-calm',
+  'information.withdrawn':'check-calm','withdrawal.declined':'check-calm',
+  'provider.message':'chat-mist','requester.message':'chat-mist','requester.update':'chat-mist'
+};
+const leads:Record<string,string>={
+  'information.requested':'One question stops your request. Answer it, and the team can go on.',
+  'information.reminded':'Your request still waits for one answer. Answer it, and the team can go on.',
+  'information.withdrawn':'The team found the answer. You do not need to do anything.',
+  'information.received':'The person who asked answered your question. The job can go on.',
+  'approval.requested':'A request waits for your yes or no. Open it to see what it asks for.',
+  'approval.approved':'Your request can go on to the next step.',
+  'approval.rejected':'Open your request to see the reason and what you can do now.',
+  'approval.timed_out':'Nobody answered before the deadline. You can ask again.',
+  'approval.unrouted':'No manager can say yes to this request. Pick one, and the request goes on.',
+  'task.opened':'A new job is in your list. Open it to see what to do.',
+  'task.reassigned':'Somebody gave this job to you. Open it to see what to do.',
+  'task.queued':'A new job is in your team queue. Anybody on the team can take it.',
+  'task.escalated':'This job is past its due time. Open it to see what is next.',
+  'task.unrouted':'Nobody has this request. Pick a person, and the request goes on.',
+  'run.started':'Your request is in. We tell you when something changes.',
+  'run.completed':'Everything in your request is done.',
+  'run.cancelled':'Your request is closed. Open it to see why.',
+  'provider.message':'Open your request to read the message and answer.',
+  'requester.message':'Open the job to read the message and answer.',
+  'requester.update':'Something changed in your request. Open it to see what.',
+  'provisioning.unavailable':'We could not give you the access. Open your request to see why and what is next.',
+  'withdrawal.requested':'The person who asked wants to stop this request. You decide.',
+  'withdrawal.declined':'Your request does not stop. The team goes on with it.'
+};
+const buttons:Record<string,string>={
+  'information.requested':'Answer the question','information.reminded':'Answer the question','approval.requested':'Decide',
+  'approval.unrouted':'Pick a manager','task.unrouted':'Pick a person','withdrawal.requested':'Decide',
+  'task.opened':'Open the job','task.reassigned':'Open the job','task.queued':'Open the queue','task.escalated':'Open the job','requester.message':'Open the job'
+};
+const labels:Record<string,string>={initiator:'Your request',provider:'Your job',manager:'To decide',designer:'Workflow'};
+const parts:Record<string,string>={initiator:'You asked',provider:'You do it',manager:'You decide',designer:'You build it'};
+
+export const nounHelp=(origin:string):Help[]=>[
+  {icon:'map',title:'NounIQ guides',text:'How to answer, give back and follow a request.',href:origin+'/docs'},
+  {icon:'pulse',title:'Is NounIQ slow?',text:'See if something is down right now.',href:origin+'/status'}];
+const customerHelp=(origin:string,site:string,page:string):Help[]=>[
+  {icon:'chat',title:'Ask the '+site+' team',text:'Write on the support page. The team answers there.',href:page},
+  {icon:'shield',title:'Your data',text:'How NounIQ keeps your questions safe.',href:origin+'/security'},
+  {icon:'pulse',title:'Is the page down?',text:'See if something is down right now.',href:origin+'/status'}];
+
+// A notice to a person in a workspace.
+export function noticeLetter(claim:MailClaim,origin:string,link:string):Letter{
+  const title=claim.confirmation?'Does it work now? Please tell us':mailSubjects[claim.event]??'News about your request';
+  const workspace=claim.workspace||'Your company';
+  const place=(view:string)=>{
+    const u=new URL('/workspace',origin);
+    u.searchParams.set('workspace',claim.tenant);u.searchParams.set('role',claim.required_role);u.searchParams.set('view',view);
+    return u.href;
+  };
+  return {
+    subject:title,preview:claim.confirmation?'Tell us if your request is really done.':leads[claim.event]??'Open NounIQ to see what changed.',
+    team:workspace,badge:claim.confirmation?'question-note':badges[claim.event]??'chat-mist',headline:title,
+    lead:claim.confirmation?'The team says your request is done. Tell us if it works, or if something is still wrong.':leads[claim.event]??'Open NounIQ to see what changed.',
+    card:{label:labels[claim.required_role]??'Request',title:claim.definition,
+      facts:[{label:'Number',value:claim.run.slice(0,8),mono:true},{label:'Your part',value:parts[claim.required_role]??'You follow it'}],
+      ...(claim.question?{note:{label:'The question',text:claim.question}}:{})},
+    button:{label:claim.confirmation?'Tell us':buttons[claim.event]??'Open the request',href:link},
+    help:[{icon:'book',title:workspace+' help',text:'Answers from the teams in your own company.',href:place(claim.required_role==='initiator'?'Help':'Guides')},...nounHelp(origin)],
+    footer:[{text:workspace+' uses NounIQ for its requests.'},{text:'Too many emails?',link:{label:'Choose your emails',href:place('You')}}]
+  };
+}
+
+// A notice to a customer of a support page. The customer signs in on the page with a code.
+export function customerLetter(claim:MailClaim,origin:string,page:string):Letter{
+  const title=claim.confirmation?'Does it work now? Please tell us':mailSubjects[claim.event]??'News about your question';
+  const site=claim.site||'The support team';
+  return {
+    subject:title,preview:'Open your question on the support page to read it.',team:site,badge:claim.confirmation?'question-note':'chat-mist',
+    headline:title,lead:'Open your question on the support page. We send you a code first, so nobody else can read it.',
+    card:{label:'Your question',facts:[{label:'Number',value:claim.run.slice(0,8),mono:true},{label:'Where',value:'Support page'}]},
+    button:{label:'Open your question',href:page},help:customerHelp(origin,site,page),
+    footer:[{text:site+' answers its customers with NounIQ.'},{text:'You get this email because you asked a question on the support page.'}]
+  };
+}
+
+// The sign-in code for a support page.
+export function codeLetter(code:string,origin:string,site:string,page:string):Letter{
+  return {
+    subject:'Your code for the support page',preview:'Type it on the support page to see your questions.',team:site,badge:'key-calm',
+    headline:'Your code for the support page',lead:'Type it on the support page to see your questions and our answers.',
+    // The code stays in one piece, so a copy and paste works.
+    card:{label:'Your code',code,
+      facts:[{label:'Works for',value:'10 minutes'},{label:'Use it',value:'One time'}]},
+    button:{label:'Open the page',href:page},
+    aside:{title:'Not you?',text:'You can ignore this email. Nobody can open your questions without the code. Do not give it to anybody.'},
+    help:customerHelp(origin,site,page),
+    footer:[{text:site+' answers its customers with NounIQ.'},{text:'You get this email because someone asked for a code with your address.'}]
+  };
+}
+
+export function resetLetter(url:string,origin:string):Letter{
+  return {
+    subject:'Reset your NounIQ password',preview:'Choose a new password. The link works one time.',badge:'lock-mist',
+    headline:'Reset your NounIQ password',lead:'Someone asked to reset the password of your NounIQ account. Choose a new one with the button.',
+    button:{label:'Choose a password',href:url},
+    aside:{title:'Did not ask for it?',text:'You can ignore this email. Your password stays the same.'},
+    help:[{icon:'shield',title:'Keep your account safe',text:'What protects your data in NounIQ.',href:origin+'/security'},...nounHelp(origin)],
+    footer:[{text:'You get this email because someone asked to reset the password for this address.'}]
+  };
+}
+
+// A message from the contact form, to our own inbox.
+export function contactLetter(input:{name:string;organization:string;email:string;topic:string;message:string;reference:string}):Letter{
+  return {
+    subject:'NounIQ website - '+input.topic,preview:'A message from '+input.organization+'.',team:'nouniq.com contact form',badge:'mail-mist',
+    headline:'New message: '+input.topic,lead:'Reply to this email to answer '+input.name+'.',
+    card:{label:'From',title:input.name,facts:[{label:'Company',value:input.organization},{label:'Email',value:input.email}],
+      note:{label:'Message',text:input.message}},
+    footer:[{text:'Reference '+input.reference},{text:'Sent from the contact form on nouniq.com.'}]
+  };
+}

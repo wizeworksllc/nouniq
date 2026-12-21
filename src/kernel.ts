@@ -2732,14 +2732,14 @@ export class Kernel {
       const lease=randomUUID();
       await db.query(`UPDATE kernel.mail SET state='sending',lease=$3,attempts=attempts+1,cycle=cycle+1,
         due_at=clock_timestamp()+interval '30 seconds' WHERE tenant=$1 AND id=$2`,[who.tenant,id,lease]);
-      return (await db.query<MailClaim>(`SELECT m.id,m.lease,m.tenant,m.run,m.event,m.required_role,r.definition,
-        c.question,c.confirmation,CASE
+      return (await db.query<MailClaim>(`SELECT m.id,m.lease,m.tenant,m.run,m.event,m.required_role,r.definition,w.title AS workspace,
+        CASE WHEN m.recipient LIKE 'portal:%' THEN p.title END AS site,c.question,c.confirmation,CASE
           WHEN m.event IN ('information.requested','information.reminded') AND (c.id IS NULL OR c.withdrawn_at IS NOT NULL OR c.answer IS NOT NULL) THEN NULL
           WHEN r.state='cancelled' AND m.event<>'run.cancelled' THEN NULL
           WHEN m.recipient LIKE 'portal:%' THEN kernel.support_address(m.id,m.lease)
           ELSE kernel.mail_address(m.id,m.lease) END AS recipient_email,
           CASE WHEN m.recipient LIKE 'portal:%' THEN p.slug END AS portal,CASE WHEN p.verified AND m.recipient LIKE 'portal:%' THEN p.domain END AS domain
-        FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+        FROM kernel.mail m JOIN kernel.runs r USING(tenant,run) JOIN kernel.workspaces w ON w.tenant=m.tenant
         LEFT JOIN kernel.support_portals p ON p.tenant=m.tenant
         LEFT JOIN kernel.events e ON e.tenant=m.tenant AND e.seq=m.seq AND e.event IN ('information.requested','information.reminded')
         LEFT JOIN kernel.clarifications c ON (e.tenant,e.run,e.node,e.cause)=(c.tenant,c.run,c.node,c.id::text)
