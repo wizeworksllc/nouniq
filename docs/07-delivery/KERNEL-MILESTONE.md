@@ -628,4 +628,6 @@ When the worker settles an own address as live or stuck ([ADR-031](../00-governa
 
 **Verification.** The type check passed. All 229 tests passed in the test image with the worker stopped. In a local stack, `/api/status` said `works: false` after the worker stopped, while `/readyz` stayed 200, and after five seconds with a frozen database. It said `works: true` again after each repair. Copy, export and delete worked on a separate database with an owner that is not a superuser, as in Azure. Kubernetes accepted the new files in a server dry run.
 
-**Limits and next work.** Nothing of this has run in production yet. Open: a real rollback, a restore from the Azure backup, a test alert, one run of the personal data script, and the copyright agent on `/terms#copyright`. The database has no standby.
+**In production, 2026-12-21.** The release passed, and the two web pods run on two computers. The alerts exist, and both cities get a good answer. We ran `rollback` two times: from the release of 1ac06506 back to a727cd9d, and forward again. Each run took about 35 seconds and passed the database, API and public checks. We asked the site about once a second during the test. All 76 answers were 200, and the slowest took 0.21 seconds. Migration 091 stayed in place, and the version before it passed the checks with it.
+
+**Limits and next work.** Open: a restore from the Azure backup, a test alert, one run of the personal data script in production, and the copyright agent on `/terms#copyright`. The database has no standby.
