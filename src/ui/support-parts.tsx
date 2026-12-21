@@ -1,10 +1,11 @@
 import {Alert,Button,Input,Navbar,NavbarEnd} from '@wizeworks/silicaui-react';
-import {CircleCheck} from 'lucide-react';
+import {Check,CircleCheck} from 'lucide-react';
 import {useState,type ReactNode} from 'react';
 import type {Closure} from '../closure.ts';
 import type {Rating} from '../experience.ts';
 import type {Answer} from '../intake.ts';
 import type {PortalSettings} from '../support.ts';
+import {BackTo} from './knowledge.tsx';
 import {field,Tag,type Tone} from './parts.tsx';
 
 export type Site=Pick<PortalSettings,'draftDays'|'title'|'intro'|'revision'|'accent'|'forms'|'articles'|'identityLabel'|'footer'>&{signedIn:boolean;branded:boolean};
@@ -41,13 +42,20 @@ export function PortalFoot({site}:{site?:Site}){
 export function News({error,notice}:{error:string;notice:string}){
   return <>{error&&<Alert color="alarm" role="alert" className="m-0">{error}</Alert>}<div role="status">{notice&&<Alert color="calm" role="none" className="m-0"><CircleCheck aria-hidden="true"/>{notice}</Alert>}</div></>;
 }
-export const PageTitle=({children,lead}:{children:ReactNode;lead?:ReactNode})=><div><h1 id="support-title" tabIndex={-1} className="m-0 text-headline font-bold text-balance wrap-anywhere">{children}</h1>{lead&&<p className="mt-2.5 mb-0 text-lg text-muted wrap-anywhere">{lead}</p>}</div>;
+export const PageTitle=({children,lead,small}:{children:ReactNode;lead?:ReactNode;small?:boolean})=><div><h1 id="support-title" tabIndex={-1} className={'m-0 font-bold text-balance wrap-anywhere '+(small?'text-title':'text-headline')}>{children}</h1>{lead&&<p className="mt-2.5 mb-0 text-lg text-muted wrap-anywhere">{lead}</p>}</div>;
+
+// Beside a form: a short list of what comes next, in the words that the question page uses.
+export function Steps({title,items,ticks}:{title:string;items:ReactNode[];ticks?:boolean}){
+  return <aside aria-labelledby="steps" className="flex min-w-0 flex-col gap-3 rounded-2xl bg-primary/10 p-panel"><h2 id="steps" className="m-0 text-section font-semibold">{title}</h2>
+    <ol className="m-0 flex list-none flex-col gap-3 p-0">{items.map((x,i)=><li key={i} className="flex items-start gap-3"><span aria-hidden="true" className="flex size-7 flex-none items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-content">{ticks?<Check size={16}/>:i+1}</span><span className="min-w-0 pt-0.5">{x}</span></li>)}</ol></aside>;
+}
+export const twoSides='grid items-start gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]',paper='flex min-w-0 flex-col gap-6 rounded-2xl border border-base-300 bg-base-100 p-panel md:px-10 md:py-9';
 
 // A customer has no password. A code by email shows that the address is theirs.
 export function CodeSignIn({work,done,about}:{work:Work;done:()=>Promise<void>;about?:string}){
   const [email,setEmail]=useState(''),[code,setCode]=useState(''),[sent,mark]=useState(false),{act,busy,call}=work;
   const send=()=>act(async()=>{await call('code',{email});const again=sent;mark(true);setCode('');return again?'We sent a new code. The old one does not work now.':undefined;});
-  return <main className="flex flex-1 flex-col gap-6 px-page pt-8 pb-12 md:pt-10"><PageTitle lead={sent?<>We sent 8 numbers to {email}. They work for 10 minutes.</>:'We send you a code. You do not need a password.'}>{sent?'Check your email':'What is your email?'}</PageTitle>
+  return <main className="flex flex-1 flex-col gap-5 px-page"><BackTo/><div className={twoSides}><div className={paper}><PageTitle small lead={sent?<>We sent 8 numbers to {email}. They work for 10 minutes.</>:'We send you a code. You do not need a password.'}>{sent?'Check your email':'What is your email?'}</PageTitle>
     {about&&!sent&&<p className="m-0">Then you can tell us about: <strong className="font-semibold">{about}</strong>.</p>}
     <form className="m-0 flex max-w-160 flex-col gap-6" onSubmit={e=>{e.preventDefault();void (sent?act(async()=>{await call('verify',{email,code});await done();}):send());}}>
       {sent?<label className={field}>Your code<Input key="code" autoFocus autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{8}" required maxLength={8} placeholder="00000000" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} className="h-19 max-w-90 rounded-2xl text-[2.375rem] font-semibold! tracking-[.12em] tabular-nums"/></label>:
@@ -55,5 +63,6 @@ export function CodeSignIn({work,done,about}:{work:Work;done:()=>Promise<void>;a
       <News error={work.error} notice={work.notice}/>
       <div className="flex flex-wrap gap-2.5"><Button type="submit" size="lg" color="primary" disabled={busy}>{sent?'See my questions':'Send me a code'}</Button>
         {sent&&<><Button size="lg" variant="ghost" color="primary" disabled={busy} onClick={()=>{mark(false);setCode('');}}>Use another email</Button><Button size="lg" variant="ghost" color="primary" disabled={busy} onClick={()=>void send()}>Send a new code</Button></>}</div>
-      {sent&&<p className="m-0 text-muted">Nothing there? Look in your spam folder, or ask for a new code after one minute.</p>}</form></main>;
+      {sent&&<p className="m-0 text-muted">Nothing there? Look in your spam folder, or ask for a new code after one minute.</p>}</form></div>
+    <Steps ticks title="With your email, you can" items={['See all your questions and our answers','Answer us when we need something from you','Send us files','Keep a question and send it later']}/></div></main>;
 }

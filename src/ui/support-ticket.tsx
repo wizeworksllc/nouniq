@@ -6,6 +6,7 @@ import {encodeFile,fileSize,type PickedFile} from './files.tsx';
 import {SubmittedAnswers} from './intake.tsx';
 import {exact,LinkButton,PathLines,RowItem,Rows,Section,Sheet,sinceDay,Strip,when,type PathLine} from './parts.tsx';
 import {RequestRating} from './request-rating.tsx';
+import {BackTo} from './knowledge.tsx';
 import {closed,goTo,News,PageTitle,Status,status,type Detail,type Draft,type Message,type Question as Asked,type Ticket,type Work} from './support-parts.tsx';
 
 // The text that goes to the team starts with the topic and our question. The customer wrote only what comes after.
@@ -14,7 +15,7 @@ const own=(t:Detail)=>t.details.startsWith('Support / '+t.topic+'\n')?t.details.
 export function Questions({work,items,drafts,reload}:{work:Work;items:Ticket[];drafts:Draft[];reload:()=>Promise<void>}){
   const {act,busy,call,site}=work,[term,search]=useState(''),[show,pick]=useState('all'),[away,ask]=useState('');
   const found=items.filter(t=>(show==='all'||(show==='reply'?t.respond&&!closed(t):show==='closed'?closed(t):!closed(t)))&&[t.run,t.topic,t.subject].join(' ').toLowerCase().includes(term.trim().toLowerCase()));
-  return <main className="flex flex-1 flex-col gap-7 px-page pt-2"><PageTitle>{items.length?'Your questions':'You have no questions yet.'}</PageTitle><News error={work.error} notice={work.notice}/>
+  return <main className="flex flex-1 flex-col gap-7 px-page"><div className="flex flex-col gap-3"><BackTo/><PageTitle small>{items.length?'Your questions':'You have no questions yet.'}</PageTitle></div><News error={work.error} notice={work.notice}/>
     {drafts.length>0&&<Sheet id="not-sent" title="Not sent yet" className="max-md:self-stretch md:w-full md:max-w-240"><Rows>{drafts.map(d=>{const same=d.form_revision===site.revision&&site.forms.some(f=>f.topic===d.topic);return <RowItem key={d.id} title={d.subject||d.topic} detail={d.topic+', from '+sinceDay(d.updated_at)+(d.expires_at?'. We delete it '+when(d.expires_at):'')}
         below={!same&&<div className="flex flex-col gap-2 rounded-2xl bg-shell p-4"><p className="m-0">The form changed. Copy your words into a new question.</p><p className="m-0 whitespace-pre-wrap wrap-anywhere">{[d.details,...Object.values(d.responses)].filter(Boolean).join('\n')}</p></div>}>
       {away===d.id?<><span className="text-base-content">Throw it away?</span><Button size="sm" color="error" disabled={busy} onClick={()=>void act(async()=>{await call('discard-draft',{id:d.id,draftRevision:d.revision});await reload();return 'It is gone.';})}>Yes</Button><Button size="sm" variant="ghost" onClick={()=>ask('')}>No, keep it</Button></>:
@@ -57,7 +58,7 @@ export function Question({work,run,reload}:{work:Work;run:string;reload:()=>Prom
   // One key for one try. The same words that go out two times make one message.
   const send=(action:string,data:object,words:string)=>act(async()=>{take(await call<Detail>(action,{run,id:key.current,...data}));key.current=crypto.randomUUID();return words;});
   useEffect(()=>{void open();const look=()=>{void open();};addEventListener('focus',look);return ()=>removeEventListener('focus',look);},[run]);
-  if(!t)return <main className="flex flex-1 flex-col gap-5 px-page pt-2"><News error={work.error} notice=""/>{work.error?<LinkButton href="#questions" color="primary" className="self-start">See all your questions</LinkButton>:<p className="m-0">We open your question…</p>}</main>;
+  if(!t)return <main className="flex flex-1 flex-col gap-5 px-page"><BackTo href="#questions">All your questions</BackTo><News error={work.error} notice=""/>{work.error?<LinkButton href="#questions" color="primary" className="self-start">See all your questions</LinkButton>:<p className="m-0">We open your question…</p>}</main>;
   const over=closed(t),waits=t.questions.filter(q=>q.answer===null);
   const lines:Line[]=[...(!t.more?[{id:'first',at:t.queued_at,mine:true,body:own(t)}]:[]),...[...older,...t.messages].map(m=>({id:m.id,at:m.sent_at,mine:m.mine,body:m.body})),
     ...t.questions.flatMap(q=>[{id:q.id,at:q.asked_at,mine:false,body:q.question},...(q.answer===null?[]:[{id:q.id+'/a',at:q.asked_at,mine:true,body:q.answer}])])];
@@ -69,7 +70,7 @@ export function Question({work,run,reload}:{work:Work;run:string;reload:()=>Prom
     return 'We have it.';
   });
   const room=!over&&t.files.length<5,talk=!over&&!!t.revision;
-  return <main className="flex flex-1 flex-col gap-6.5 px-page pt-2"><PageTitle lead={<>{t.topic}. Number {t.run.slice(0,8)}</>}>{t.subject}</PageTitle>
+  return <main className="flex flex-1 flex-col gap-6.5 px-page"><div className="flex flex-col gap-3"><BackTo href="#questions">All your questions</BackTo><PageTitle small lead={<>{t.topic}. Number {t.run.slice(0,8)}</>}>{t.subject}</PageTitle></div>
     <div className="grid items-start gap-x-12 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]"><section aria-label="Messages" className="flex min-w-0 flex-col gap-4.5">
       {t.more&&<Button variant="link" color="primary" className="self-center" disabled={busy} onClick={()=>void act(async()=>{const d=await call<Detail>('ticket',{run,page:page+1});add([...d.messages,...older]);turn(page+1);show({...t,more:d.more});})}>Show older messages</Button>}
       <ol className="m-0 flex list-none flex-col gap-4.5 p-0">{lines.map(l=><Says key={l.id} l={l} company={company}/>)}</ol>
