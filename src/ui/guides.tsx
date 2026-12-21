@@ -1,6 +1,6 @@
 import {Button,Collapse,CollapseContent,CollapseTitle,Input,NativeSelect,Table,Textarea,ToggleGroup,ToggleGroupItem} from '@wizeworks/silicaui-react';
 import {ArrowLeft,BookOpen,CalendarClock,ChevronRight,Megaphone,Plus} from 'lucide-react';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {AdvisoryEdit,Board,Guide} from '../advisories.ts';
 import {api,Feedback,useAction,useResource} from './common.tsx';
 import {Face,Heading,Pic,RowItem,Rows,Sheet,Strip,tableLook,Tag,when} from './parts.tsx';
@@ -29,9 +29,11 @@ function News({p}:{p:Pick<AdvisoryEdit,'kind'|'title'|'body'|'starts_at'|'ends_a
 export function Guides({base,initial,canWrite}:{base:string;initial:string;canWrite:boolean}){
   const board=useResource<Board>(canWrite?base+'service-board':null,30000),library=useResource<Guide[]>(canWrite?null:base+'guides',30000);
   const rows:Post[]|undefined=canWrite?board.data?.rows.map(r=>({...r,author:r.history[0]?.name??''})):library.data,error=board.error||library.error;
-  const [id,setId]=useState(initial),[edit,setEdit]=useState<AdvisoryEdit>(()=>blank('incident')),[shown,setShown]=useState(edit),form=useRef<HTMLDivElement>(null),a=useAction();
+  const [id,setId]=useState(initial),[edit,setEdit]=useState<AdvisoryEdit>(()=>blank('incident')),[shown,setShown]=useState(edit),form=useRef<HTMLDivElement>(null),[turn,setTurn]=useState(0),a=useAction();
   const open=(next:string)=>{const url=new URL(location.href);if(next)url.searchParams.set('q',next);else url.searchParams.delete('q');writeRoute(url);setId(next);};
-  const write=(post:AdvisoryEdit)=>{if(id)open('');setEdit(post);setShown(post);requestAnimationFrame(()=>{form.current?.scrollIntoView({block:'nearest'});form.current?.querySelector<HTMLElement>('input')?.focus();});};
+  // The cursor goes to the title together with the new form. A later jump could take the words of a fast writer to the wrong box.
+  useLayoutEffect(()=>{if(!turn)return;form.current?.scrollIntoView({block:'nearest'});form.current?.querySelector<HTMLElement>('input')?.focus();},[turn]);
+  const write=(post:AdvisoryEdit)=>{if(id)open('');setEdit(post);setShown(post);setTurn(n=>n+1);};
   const save=(value:AdvisoryEdit)=>void a.act(async()=>{
     try{await api(base+'service-board',value);}finally{await board.reload();}
     write(blank(value.kind));return value.state==='withdrawn'?'It is gone now.':value.state==='resolved'?'People see that it is fixed.':'People see it now.';
