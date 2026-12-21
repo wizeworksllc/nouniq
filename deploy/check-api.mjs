@@ -20,4 +20,6 @@ await post(login,'https://example.invalid',{},403);
 await post(login,origin,invalid,401);
 await post(signup,origin,{...invalid,name:'Release check'},400); // No yes to the terms.
 await post(signup,origin,{...invalid,terms:true,name:'Release check',password:'x'},400);
-await post('/api/contact',origin,{},503);
+// With mail on, the form checks the input first (400). Without mail, it is closed (503).
+const mail=!!(process.env.NOUNIQ_RESEND_KEY||process.env.NOUNIQ_SMTP)&&!!process.env.NOUNIQ_CONTACT_TO;
+await post('/api/contact',origin,{},mail?400:503);
