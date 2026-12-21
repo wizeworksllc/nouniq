@@ -146,6 +146,8 @@ try{
   await page.getByLabel('Find in the team queue').fill(run.slice(0,8));
   const take=page.getByRole('button',{name:new RegExp('^Take .*number '+run.slice(0,8))});
   await take.waitFor();
+  // The job can be on the first page already, so it says nothing about the search. Wait until the other jobs are gone.
+  await page.waitForFunction(()=>[...document.querySelectorAll('button')].filter(b=>/^Take /.test(b.getAttribute('aria-label')??b.textContent)).length===1);
   assert.equal(await page.getByRole('button',{name:/^Take /}).count(),1);
   await inspect('filtered-queue',page.getByLabel('Find in the team queue'));
   await activate(take);
