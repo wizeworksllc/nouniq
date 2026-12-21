@@ -141,6 +141,13 @@ The alert comes from Azure to support@nouniq.com. Its name says what stopped.
 
 **`nouniq-database-credits`**: the small server is busy for too long and gets slow soon. Find the cause first. Take a larger size if it comes back.
 
+**The alert email does not arrive, or you add an address.** Azure sends nothing to a new address until somebody clicks the link in its first email. The alert still shows as fired, and the address still shows as enabled.
+
+1. In the Azure portal, open the action group `ag-nouniq-prod`. "Email verification" must say Verified. If it says Pending, click Resend. The link works for 30 minutes.
+2. Is the address a Google group? It must take mail from outside: "Who can post" is "Anyone on the web", and "Spam message handling" is "Post suspicious messages to the group". Otherwise Google refuses the email or holds it under Pending.
+3. To see what happened to an email, use Reporting, Email Log Search in the Google admin console. An alert that is not in the log was never sent.
+4. Test it with a real alert. Make a temporary metric alert on the database, such as `storage_percent > 1`, with this action group. It fires after about two minutes. Delete it, and look in the inbox and in spam.
+
 ## 19. The database lost data: restore the Azure backup
 
 Azure keeps 7 days. A restore always makes a **new** server. The old one stays as it is. In the rehearsal the new server was ready after 8 minutes.
