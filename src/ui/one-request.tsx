@@ -25,6 +25,7 @@ export function OneRequest({base,run,stop,go,me=''}:{base:string;run:string;stop
   const one=useResource<One>(base+'open-work/'+run,10000),load=useLoad(base),[notice,notify]=useState(''),r=one.data,back=()=>go({role:'manager',view:r?.reason?'Stuck':''});
   useEffect(()=>{if(r)document.getElementById('one-request')?.focus({preventScroll:true});},[!!r]);
   if(!r)return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'manager',view:''})}>All open work</BackLink>{one.error?<Heading title="We cannot find this request." lead="It is gone, or it is in another workspace."/>:<p role="status" className="m-0">One moment…</p>}</div>;
+  const customer=!r.requester_id&&r.requester==='A customer';
   const title=r.subject||r.definition,yours=r.reason==='decide',who=r.requester_id?firstName(r.requester):'The customer',{quote,facts}=inTheirWords(r.answers,!!r.description),open=r.state==='ready'||r.state==='waiting';
   const told=r.description?<RichView text={r.description} src={id=>base+'files/'+run+'/manager/'+id+'?view'} className="text-lg leading-snug"/>:quote&&<p className="m-0 text-lg leading-snug wrap-anywhere whitespace-pre-wrap">“{quote}”</p>;
   const reload=async()=>{await Promise.all([one.reload(),load.reload()]);},job:Job={run,node:r.node??'',title,kind:r.kind??null,assignee:r.unassigned?null:r.assignee_id??null,team:r.team??null,triage:r.triage??null,assignment_revision:r.assignment_revision??null,required_skills:r.required_skills};
@@ -40,7 +41,7 @@ export function OneRequest({base,run,stop,go,me=''}:{base:string;run:string;stop
     <div className={sides}><div className="flex min-w-0 flex-col gap-4">
         {r.path.length>0&&<Sheet title="How far it is" id="how-far"><Path steps={r.path}/></Sheet>}
         {!yours&&(facts.length>0||quote||r.description?<Sheet title={'What '+(r.requester_id?who:'they')+' told us'} id="told-us">{told}<Facts facts={facts}/></Sheet>:open&&<p className="m-0 text-muted max-md:px-1">Only the person who does the job reads the answers.</p>)}
-        {r.subject?<Sheet title={'Talk with '+(r.requester_id?who:'the customer')} id="team-notes"><LeadTalk key={r.node+'/'+(r.kind??'')} base={base} run={run} node={r.kind==='humanTask'?r.node:undefined} revision={r.assignment_revision} who={r.requester_id?who:'the customer'} me={me} open={open}/></Sheet>:
+        {customer?<Sheet title="Talk with the customer" id="team-notes"><LeadTalk key={r.node+'/'+(r.kind??'')} base={base} run={run} node={r.kind==='humanTask'?r.node:undefined} revision={r.assignment_revision} who="the customer" me={me} open={open}/></Sheet>:
         <Sheet title="Notes of the team" id="team-notes"><TeamNotes key={r.node+'/'+(r.kind??'')} base={base} run={run} node={r.kind==='humanTask'?r.node:undefined} revision={r.assignment_revision}/></Sheet>}</div>
       <Sheet label="About this request">
         {open&&r.kind&&<div className="flex items-center gap-4">{r.unassigned&&!r.team?<Face name="?"/>:<Face name={r.assignee}/>}<div className="min-w-0"><span className="block font-semibold wrap-anywhere">{r.unassigned&&!r.team?'Nobody has it':r.assignee}</span><span className="block text-sm text-muted">{r.kind==='approval'?'Decides':r.unassigned?r.team?'Nobody took it yet':'Pick a person or a team':'Has it now'}{r.due_at?', due '+exact(r.due_at):''}</span></div></div>}
@@ -51,7 +52,7 @@ export function OneRequest({base,run,stop,go,me=''}:{base:string;run:string;stop
         <div className="flex flex-col border-t border-base-300 pt-1">
           <Fold icon={<Copy size={18}/>} title={r.primary_run?'Joined with another request':r.others?r.others+(r.others===1?' request joined it':' requests joined it'):'Same as another request?'}><div className="flex flex-col items-start gap-2">{r.primary_run&&<p className="m-0">It is the same as “{r.primary_title}”.</p>}
             <Button variant="outline" onClick={()=>go({role:'manager',view:'Same',query:run})}>{r.primary_run||r.others?'See them':'Join it with another one'}</Button></div></Fold>
-          <Fold icon={<Paperclip size={18}/>} title="Files"><div className="files m-0"><FileList base={base} run={run} role="manager" closed={!open}/></div></Fold>
+          <Fold icon={<Paperclip size={18}/>} title="Files">{customer||yours?<div className="files m-0"><FileList base={base} run={run} role="manager" closed={!open}/></div>:<p className="m-0 text-muted">Only the person who does the job sees the files.</p>}</Fold>
           <Fold icon={<Hash size={18}/>} title={'Number '+run.slice(0,8)}><p className="m-0 text-sm wrap-anywhere"><code>{run}</code><br/>Workflow {r.definition}, version {r.version}.{r.opened_at?' This step opened '+when(r.opened_at,true)+'.':''}</p></Fold></div></Sheet></div></div>;
 }
 function Fold({icon,title,children}:{icon:ReactNode;title:string;children:ReactNode}){

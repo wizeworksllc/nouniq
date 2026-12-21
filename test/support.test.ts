@@ -198,6 +198,11 @@ test('a team lead reads and writes in the conversation of a customer question, w
   assert.equal((await k.updates(admin,'manager',run,0)).rows.length,2);
   // A person without the lead role cannot read it this way.
   await assert.rejects(k.updates({tenant:admin.tenant,actor:randomUUID()},'manager',run,0),/denied/);
-  // The lead sees the customer's answers and words of a general request.
+  // What an employee asks stays with the person who does the job.
+  const own=await k.generalRequest(admin,randomUUID(),'A private matter','Only for the person who does it','',[],'general');
+  while(await k.advance({tenant:admin.tenant,actor:'local-worker'})){}
+  await assert.rejects(k.updates(admin,'manager',own.run,0),/unavailable/);
+  await assert.rejects(k.listFiles(admin,own.run,'manager'),/unavailable/);
+  // The lead reads the first words of the customer too.
   assert.equal((await k.openRequest(admin,run)).description,'It came **broken**.');
 });

@@ -6,11 +6,12 @@ export async function requestUpdates(cmd:Command,run:string,page:number,post?:Up
   const {who,role,db}=cmd;
   const scope=[who.tenant,run];
   const requester=role==='initiator',lead=role==='manager';
-  const request=(await db.query(`SELECT definition,version,started_by,node,state,subject FROM kernel.runs
+  const request=(await db.query(`SELECT definition,version,started_by,node,state FROM kernel.runs
     WHERE tenant=$1 AND run=$2 AND NOT EXISTS(SELECT FROM kernel.withdrawal_followups WHERE tenant=$1 AND run=$2)
     `,scope)).rows[0];
-  // A team lead reads and writes in the conversation of a general request, also when somebody else has the job.
-  if(!request||requester&&request.started_by!==who.actor||lead&&request.subject===null)throw Error('Run unavailable');
+  // A team lead reads and writes in the conversation of a customer question, also when somebody else has the job.
+  // What an employee writes stays with the person who does the job.
+  if(!request||requester&&request.started_by!==who.actor||lead&&!request.started_by.startsWith('portal:'))throw Error('Run unavailable');
   const task=request.state==='waiting'?(await db.query(`SELECT assignee,assignment_revision FROM kernel.tasks
     WHERE tenant=$1 AND run=$2 AND node=$3 AND kind='humanTask'`+(lead?'':' AND assignee IS NOT NULL')+`
     AND completed_by IS NULL AND cancelled_at IS NULL `+(post?'FOR UPDATE':'FOR SHARE'),[...scope,request.node])).rows[0]:null;

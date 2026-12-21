@@ -37,7 +37,7 @@ export async function finishedWork(db:PoolClient,who:Identity,term:string,page:n
   return {rows:rows.slice(0,size),more:rows.length>size,page};
 }
 // One request, open or closed. The answers keep the same rule as the old queue:
-// a manager reads them to decide, or to find the right person for a general request.
+// a manager reads them to decide, or to find the right person for a general request. A customer question is open to every manager.
 export async function oneRequest({db,who}:Command,run:string){
   const row=(await db.query(`SELECT d.*,x.version,x.request_type,x.started,x.requester,x.requester_id,link.primary_run,link.primary_title,link.others,
     CASE WHEN d.answers IS NOT NULL THEN (SELECT s.description FROM kernel.support_tickets s WHERE s.tenant=$1 AND s.run=d.run) END AS description FROM (${details} AND r.run=$3) d JOIN LATERAL (
