@@ -54,7 +54,7 @@ export function PortalPage({base,title,people,go}:{base:string;title:string;peop
           <Switch color="primary" className="relative z-1" aria-label={'Customers can read '+(g.title||'this guide')} checked={g.published} onCheckedChange={on=>edit({published:on})}/></RowItem>;})}</Rows>
         {guides.length<30&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>{const id=crypto.randomUUID();change({articles:[...guides,{id,title:'',body:'',category:'Help',published:false}]});setGuide(id);}}><Plus size={18}/>Write a guide</Button>}</Sheet>
       <Sheet label="More about the page"><Fold title="Small text and saved drafts"><More now={now} change={change}/></Fold></Sheet></div>
-    <div className="flex min-w-0 flex-col gap-2.5 lg:sticky lg:top-4"><p className="m-0 font-semibold text-muted">What customers see</p><Preview now={now} title={title}/></div></div>
+    <div className="flex min-w-0 flex-col gap-2.5 lg:sticky lg:top-4"><p className="m-0 font-semibold text-muted">What customers see</p><Preview now={now} title={title} logo={live&&now.logo&&now.logo.id===saved.data?.logo?.id?'/api/support/'+saved.data.slug+'/logo?v='+now.logo.id:undefined}/></div></div>
     {draft&&<div role="region" aria-label="Save your changes" className="sticky bottom-20 z-10 md:bottom-4"><Strip tone="primary" actions={<><Button variant="ghost" disabled={a.busy} onClick={()=>setDraft(undefined)}>Throw it away</Button>{!now.enabled&&<Button variant="outline" disabled={a.busy} onClick={()=>save(now)}>Save it</Button>}<Button color="primary" disabled={a.busy} onClick={()=>save({...now,enabled:true})}>{now.enabled?'Save it':'Save it and turn it on'}</Button></>}>
       {a.error?<span role="alert">{a.error}</span>:now.enabled?'Customers see the change after you save it.':'Customers do not see the page yet.'}</Strip></div>}
     {live&&!draft&&<Button variant="ghost" color="error" className="self-start" disabled={a.busy} onClick={()=>save({...now,enabled:false})}>Turn the page off</Button>}</SettingPage>;
@@ -85,7 +85,7 @@ function More({now,change}:{now:PortalSettings;change:(patch:Partial<PortalSetti
 }
 function Logo({now,change}:{now:PortalSettings;change:(patch:Partial<PortalSettings>)=>void}){
   const a=useAction();
-  return <div className="flex flex-col gap-2"><label className={field}>Logo<FileInput className="w-full" accept=".png,.jpg,.jpeg" disabled={a.busy} onChange={e=>{const file=e.target.files?.[0];if(file)void a.act(async()=>{if(!file.size||file.size>262144||!/\.(png|jpe?g)$/i.test(file.name))throw Error('Pick a PNG or JPEG picture up to 256 KB.');change({logo:await encodeFile({file,id:crypto.randomUUID()})});});}}/><small>PNG or JPEG, up to 256 KB. It takes the place of the company name. It stands on white.</small></label>
+  return <div className="flex flex-col gap-2"><label className={field}>Logo<FileInput className="w-full" accept=".png,.jpg,.jpeg" disabled={a.busy} onChange={e=>{const file=e.target.files?.[0];if(file)void a.act(async()=>{if(!file.size||file.size>262144||!/\.(png|jpe?g)$/i.test(file.name))throw Error('Pick a PNG or JPEG picture up to 256 KB.');change({logo:await encodeFile({file,id:crypto.randomUUID()})});});}}/><small>PNG or JPEG, up to 256 KB. It takes the place of the company name. It stands on white. The preview shows it when the page is on and saved.</small></label>
     {now.logo&&<div className="flex flex-wrap items-center gap-3"><Tag>{now.logo.name}</Tag><Button variant="ghost" size="sm" color="error" onClick={()=>change({logo:null})}>Take it out</Button></div>}{a.notice}</div>;
 }
 // The state of the page in one line, and its address to copy.
@@ -98,11 +98,10 @@ function Status({page,href,live,topics,guides}:{page:string;href:string;live:boo
 const many=(n:number,one:string)=>(n||'No')+' '+one+(n===1?'':'s');
 
 // What a customer sees on the first page, with the changes that are not saved yet. It is a picture, not a page you can use.
-function Preview({now,title}:{now:PortalSettings;title:string}){
+function Preview({now,title,logo}:{now:PortalSettings;title:string;logo?:string}){
   const guides=(now.articles??[]).filter(g=>g.published),groups=[...new Set(guides.map(g=>g.category))].slice(0,3),topics=now.forms.filter(f=>!f.off),name=now.identityLabel||title;
-  const kind=now.logo?.name.toLowerCase().endsWith('.png')?'png':'jpeg';
   return <Card role="img" aria-label={'The first page: '+now.title+'. Topics: '+topics.map(f=>f.topic).join(', ')} data-theme="light" data-accent={now.accent} className="overflow-hidden border-base-300 bg-base-200 bg-none">
-    <div className="flex items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-5 py-3">{now.logo?.data?<img src={'data:image/'+kind+';base64,'+now.logo.data} alt="" className="max-h-8 max-w-36"/>:<span className="min-w-0 truncate font-bold">{name}</span>}<span className="flex-none rounded-field bg-neutral px-3 py-1.5 text-sm font-semibold text-neutral-content">Follow my question</span></div>
+    <div className="flex items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-5 py-3">{logo?<img src={logo} alt="" className="max-h-8 max-w-36"/>:now.logo?<span className="min-w-0 truncate rounded-field border border-dashed border-base-300 px-2 py-1 text-xs text-muted">{now.logo.name}</span>:<span className="min-w-0 truncate font-bold">{name}</span>}<span className="flex-none rounded-field bg-neutral px-3 py-1.5 text-sm font-semibold text-neutral-content">Follow my question</span></div>
     <div className="flex flex-col gap-3 bg-primary px-5 py-7 text-primary-content"><p className="m-0 text-sheet font-bold text-balance wrap-anywhere">{now.title||'…'}</p>{now.intro&&<p className="m-0 wrap-anywhere">{now.intro}</p>}
       {guides.length>0&&<span className="flex items-center gap-3 rounded-field bg-base-100 px-4 py-3 text-muted"><Search size={18}/>Search the guides</span>}</div>
     <div className="flex flex-col gap-5 px-5 py-6">
