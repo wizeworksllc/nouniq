@@ -1,0 +1,39 @@
+# A pod for ten minutes, for one question about personal data (runbook 16).
+# deploy/Personal-Data.ps1 makes it and deletes it. It only sleeps. The script
+# runs the tool inside it, so the answer goes to the operator and not to the
+# pod's log: the cluster copies each log to WizeLens.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: DATA_NAME
+  namespace: nouniq
+  labels: { app: nouniq-personal-data }
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 600
+  terminationGracePeriodSeconds: 1
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: tool
+      image: MIGRATION_IMAGE
+      command: ["sleep", "600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: ["ALL"] }
+      resources:
+        requests: { cpu: 100m, memory: 192Mi }
+        limits: { cpu: "1", memory: 512Mi }
+      envFrom:
+        - secretRef: { name: DATA_NAME }
+      env:
+        - { name: PGHOST, value: psql-nouniq-prod-cus.postgres.database.azure.com }
+      volumeMounts: [{ name: work, mountPath: /tmp }]
+  volumes:
+    - name: work
+      emptyDir: { medium: Memory, sizeLimit: 256Mi }

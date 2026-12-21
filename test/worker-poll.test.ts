@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pollWorkspaces} from '../src/worker-poll.ts';
+import {pollWorkspaces,pulse} from '../src/worker-poll.ts';
 
 test('a failed tenant backs off independently, discovery recovers, and concurrent work drains at shutdown',async()=>{
   let tick=0,round=0,active=0,max=0,stop=false;
@@ -33,4 +33,13 @@ test('each workspace gets a first turn and busy database queues drain without re
   });
   assert.deepEqual(order.slice(0,4),['busy','quiet','also busy','last']);
   assert.deepEqual(order.slice(4),['busy','also busy','busy','also busy']);
+});
+
+test('the worker is awake until one queue is silent for too long',()=>{
+  let at=0;const heart=pulse(1000,()=>at);
+  assert.equal(heart.alive(),true);
+  heart.beat('mail');heart.beat('workflow');at=900;heart.beat('mail');
+  assert.equal(heart.alive(),true);
+  at=1000;assert.equal(heart.alive(),false);
+  heart.beat('workflow');assert.equal(heart.alive(),true);
 });

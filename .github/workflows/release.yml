@@ -90,7 +90,8 @@ jobs:
           done
       - name: Migrate and roll out
         run: pwsh -NoProfile -File deploy/Release.ps1 -Tag "$TAG"
-      - name: Check the database and the API
+      - &checks
+        name: Check the database and the API
         run: |
           for check in check-db check-api; do
             kubectl -n nouniq exec -i deploy/nouniq-api -- node --input-type=module - < "deploy/$check.mjs"
@@ -109,11 +110,17 @@ jobs:
               echo "::warning::nouniq-$name goes back to revision $before"
               kubectl -n nouniq rollout undo "deployment/nouniq-$name" --to-revision="$before"
               kubectl -n nouniq rollout status "deployment/nouniq-$name" --timeout=4m
+              # Forget the version that failed. If it stays in the history, the
+              # next `rollback` by hand brings it back.
+              kubectl -n nouniq get replicaset -l "app=nouniq-$name" -o json |
+                jq -r --arg failed "$now" '.items[] | select(.metadata.annotations["deployment.kubernetes.io/revision"] == $failed and .spec.replicas == 0) | .metadata.name' |
+                xargs -r kubectl -n nouniq delete replicaset
             fi
           done
       # After the step above on purpose: a problem at Cloudflare or DNS is not
       # a reason to change the version.
-      - name: Check nouniq.com from outside
+      - &outside
+        name: Check nouniq.com from outside
         run: |
           for _ in 1 2 3; do
             node deploy/check-public.mjs && exit 0
@@ -136,8 +143,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: { name: production, url: "https://nouniq.com" }
-    permissions: { id-token: write }
+    permissions: { contents: read, id-token: write }
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *azure
       - *cluster
       - name: Go back one version
@@ -146,5 +154,6 @@ jobs:
           for name in api worker; do
             kubectl -n nouniq rollout status "deployment/nouniq-$name" --timeout=4m
           done
-      - run: curl --fail --silent --show-error --max-time 20 --output /dev/null https://nouniq.com/login
+      - *checks
+      - *outside
       - *summary

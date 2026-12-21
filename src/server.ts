@@ -34,7 +34,8 @@ import {supportAuth} from './support-auth.ts';
 import {supportZone} from './portal-address.ts';
 const server = localhostServer(localAuth(accounts, origin, secret, recoveryMailer(process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP)), new Kernel(database), origin,supportAuth(accounts,origin,secret,zone),async()=>{
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
-},zone);
+},zone,async()=>(await database.query(`SELECT 1 FROM pg_stat_activity WHERE application_name='nouniq-worker'
+  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1);
 const forget = () => void forgetOldSignIns(accounts).catch(() => console.error('Old sign-ins could not be deleted'));
 forget();
 setInterval(forget, 3600000).unref();

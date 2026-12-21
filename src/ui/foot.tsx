@@ -76,7 +76,7 @@ const columns:{title:string;noun:Noun;Icon:LucideIcon;links:[string,string][]}[]
 // Each of these is true for the code and the servers today. Change the line when that changes.
 const facts:[LucideIcon,string,string][]=[[Ban,'No ads and no trackers','/cookies'],[MapPin,'Kept in the United States','/subprocessors'],[History,'The app cannot edit the history','/security#history'],[Scale,'We never sell your data','/privacy#never']];
 
-export type Health={works:boolean;at:string}|null;
+export type Health={works:boolean;pages:boolean;worker:boolean;at:string}|null;
 export function useHealth(wait=false){
   const [health,set]=useState<Health>(),[busy,lock]=useState(false);
   async function check(){

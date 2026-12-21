@@ -1,4 +1,5 @@
-import {pollWorkspaces} from './worker-poll.ts';
+import {createServer} from 'node:http';
+import {pollWorkspaces,pulse} from './worker-poll.ts';
 import {endpointFor,sendWebhook} from './webhook.ts';
 import { connectionFor,grantMembership } from './entra.ts';
 import pg from 'pg';
@@ -13,16 +14,21 @@ import { workAddress } from './own-address.ts';
 const tenant = process.env.WORKER_TENANT;
 const actor = process.env.WORKER_ACTOR;
 if (!actor || !process.env.DATABASE_URL) throw new Error('Set WORKER_ACTOR and DATABASE_URL');
-const pool = new pg.Pool({ max: process.env.NOUNIQ_RELEASE ? 4 : 10, connectionString: process.env.DATABASE_URL });
+// The API looks for this name to say if the worker is awake.
+const pool = new pg.Pool({ application_name: 'nouniq-worker', max: process.env.NOUNIQ_RELEASE ? 4 : 10, connectionString: process.env.DATABASE_URL });
 const kernel = new Kernel(pool);
 let stopping = false;
 process.on('SIGTERM', () => { stopping = true; });
 process.on('SIGINT', () => { stopping = true; });
 
+const heart=pulse();
+// The cluster asks here and starts the worker again when a queue hangs.
+if(process.env.WORKER_HEALTH_PORT)createServer((_,res)=>{res.writeHead(heart.alive()?200:503).end();}).listen(Number(process.env.WORKER_HEALTH_PORT)).unref();
+
 async function poll(worker:string, queue:Parameters<Kernel['workerWorkspaces']>[1], step:(who:Identity)=>Promise<boolean>,activeRounds=1) {
   await pollWorkspaces({
-    activeRounds,list:async()=>tenant?[tenant]:kernel.workerWorkspaces(worker,queue),
-    step:id=>step({tenant:id,actor:worker}),stopping:()=>stopping,
+    activeRounds,list:async()=>{heart.beat(queue);return tenant?[tenant]:kernel.workerWorkspaces(worker,queue);},
+    step:id=>{heart.beat(queue);return step({tenant:id,actor:worker});},stopping:()=>stopping,
     report:(id,error)=>console.error('Worker operation failed',step.name,id??'workspace discovery',
       error && typeof error==='object' && 'code' in error && typeof error.code==='string' && /^[A-Z0-9_]{1,32}$/.test(error.code)?error.code:'operation failed')
   });

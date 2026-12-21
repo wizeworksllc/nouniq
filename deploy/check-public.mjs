@@ -44,4 +44,6 @@ for(const [path,status] of [['/',200],['/privacy',200],['/terms',200],['/login',
   else if(path==='/api/workspaces')assert.equal((await response.json()).error,'Sign in to continue');
   else await response.body?.cancel();
 }
+// The database answers, and the worker is awake.
+assert.equal((await (await check(origin+'/api/status',200)).json()).works,true,'NounIQ says that something does not work');
 console.log('Public HTTPS, redirects and anonymous access checks passed');

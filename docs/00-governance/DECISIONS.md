@@ -56,3 +56,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-023 Decided 2026-12-20.** NounIQ sends mail through Resend's HTTPS API from notifications@nouniq.com. The contact form goes to support@nouniq.com. See [ADR-032](ADR-032-RESEND-MAIL.md).
 
 **D-024 Decided 2026-12-21.** Every NounIQ email uses one template: design D, "cards and numbers", drawn with the SilicaUI email engine, with a plain text part and a "More help" list that goes to the right owner first. See [ADR-033](ADR-033-EMAIL-TEMPLATE.md).
+
+**D-025 Decided 2026-12-21.** Azure watches NounIQ from outside and sends alerts to support@nouniq.com, for about $5 a month. Still proposed: the database gets no standby yet. See [ADR-034](ADR-034-LAUNCH-OPERATIONS.md).
