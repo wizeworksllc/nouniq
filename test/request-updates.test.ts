@@ -57,3 +57,27 @@ test('shared updates are replay-safe, private to the request and cannot answer q
   const events=(await f.owner.query("SELECT * FROM kernel.events WHERE tenant=$1 AND event LIKE '%.message'",[tenant])).rows;
   assert.equal(events.length,11);assert.ok(!JSON.stringify(events).includes(p.body));
 });
+
+test('an answer from a team lead reaches the customer, before somebody has the job and while somebody else has it',async t=>{
+  const f=await fixture();t.after(f.close);const k=f.kernel;
+  const {tenant}=await k.createWorkspace('admin','Owner','Lead answers');
+  const admin={tenant,actor:'admin'},one={tenant,actor:'one'},customer=randomUUID();
+  await k.join('one','one',(await k.invite(admin,'provider')).code);
+  await k.portalSettings(admin,{slug:randomUUID(),enabled:true,title:'Help',intro:'Questions',accent:'teal',revision:0,forms:[{topic:'Orders',prompt:'What is wrong?',provider:''}]});
+  const {run}=await k.support(tenant,customer,'submit',{id:randomUUID(),topic:'Orders',subject:'Late box',details:'It is late.',revision:1}) as {run:string};
+  while(await k.advance({tenant,actor:'local-worker'})){}
+  const mail=async()=>(await f.owner.query("SELECT count(*)::int AS n FROM kernel.mail WHERE tenant=$1 AND run=$2 AND recipient=$3 AND event='provider.message'",[tenant,run,'portal:'+customer])).rows[0].n;
+  const answer=async(body:string)=>{const {target}=await k.updates(admin,'manager',run,0);assert.ok(target);await k.updates(admin,'manager',run,0,{...target,id:randomUUID(),body});};
+  await answer('We look for your box.');
+  assert.equal(await mail(),1);
+  await k.reassignTask(admin,run,'fulfill',1,one.actor,'Find the box');
+  await answer('We found it.');
+  assert.equal(await mail(),2);
+  const seen=await k.updates(one,'provider',run,0);
+  assert.deepEqual(seen.rows.map(m=>[m.body,m.mine]),[['We look for your box.',false],['We found it.',false]]);
+  // The worker answers too. A manager role alone does not open the conversation as a worker.
+  await k.updates(one,'provider',run,0,{...seen.target!,id:randomUUID(),body:'It comes tomorrow.'});
+  assert.equal(await mail(),3);
+  await assert.rejects(k.updates(admin,'provider',run,0),/unavailable/);
+  await assert.rejects(k.updates(one,'manager',run,0),/denied/);
+});

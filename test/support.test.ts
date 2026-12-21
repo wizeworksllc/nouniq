@@ -169,3 +169,40 @@ test('a customer adds files while they write, puts a picture in the text, and on
   assert.deepEqual(ticket.files.map(f=>f.name).sort(),['note.txt','screen.png']);
   assert.deepEqual((await k.portalFile(admin.tenant,customer,run,picture.id)).bytes,png);
 });
+
+test('a team lead reads and writes in the conversation of a customer question, with pictures, also when somebody else has the job',async t=>{
+  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1});t.after(()=>pool.end());
+  const k=new Kernel(pool),actor=randomUUID(),customer=randomUUID(),admin={actor,...await k.createWorkspace(actor,'Operator','Lead talk')};
+  await k.portalSettings(admin,{slug:randomUUID(),enabled:true,title:'Help',intro:'Questions',accent:'teal',revision:0,forms:[{topic:'Orders',prompt:'What is wrong?',provider:actor}]});
+  const {run}=await k.support(admin.tenant,customer,'submit',{id:randomUUID(),topic:'Orders',subject:'Broken jar',details:'It came **broken**.',revision:1}) as {run:string};
+  while(await k.advance({tenant:admin.tenant,actor:'local-worker'})){}
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const first=await k.updates(admin,'manager',run,0);
+  assert.ok(first.target,'the lead can write to the customer');
+  const shot={id:randomUUID(),name:'label.png',data:png};
+  const post=(body:string)=>k.updates(admin,'manager',run,0,{...first.target!,id:randomUUID(),body});
+  await assert.rejects(post('See this:\n\n![label.png](file:'+shot.id+')'),/not with this request/);
+  assert.equal(await k.addFile(admin,run,'manager',shot),true);
+  assert.deepEqual((await k.listFiles(admin,run,'manager')).map((f:{name:string})=>f.name),['label.png']);
+  assert.equal((await k.getFile(admin,run,'manager',shot.id)).name,'label.png');
+  const words='## The new jar\n\nIt goes out **today**.\n\n![label.png](file:'+shot.id+')';
+  assert.equal((await post(words)).rows.at(-1)?.body,words);
+  // The customer reads it and writes back with a picture of their own.
+  const seen=await k.support(admin.tenant,customer,'ticket',{run}) as {node:string;revision:number;messages:{body:string;mine:boolean}[]};
+  assert.deepEqual(seen.messages.map(m=>[m.body,m.mine]),[[words,false]]);
+  const mine={id:randomUUID(),name:'box.png',data:png};
+  await k.support(admin.tenant,customer,'attach',{run,file:mine});
+  const reply='Thank you. **Here** is the box:\n\n![box.png](file:'+mine.id+')';
+  const back=await k.support(admin.tenant,customer,'message',{run,id:randomUUID(),node:seen.node,revision:seen.revision,body:reply}) as {messages:{body:string}[]};
+  assert.equal(back.messages.at(-1)?.body,reply);
+  assert.equal((await k.updates(admin,'manager',run,0)).rows.length,2);
+  // A person without the lead role cannot read it this way.
+  await assert.rejects(k.updates({tenant:admin.tenant,actor:randomUUID()},'manager',run,0),/denied/);
+  // What an employee asks stays with the person who does the job.
+  const own=await k.generalRequest(admin,randomUUID(),'A private matter','Only for the person who does it','',[],'general');
+  while(await k.advance({tenant:admin.tenant,actor:'local-worker'})){}
+  await assert.rejects(k.updates(admin,'manager',own.run,0),/unavailable/);
+  await assert.rejects(k.listFiles(admin,own.run,'manager'),/unavailable/);
+  // The lead reads the first words of the customer too.
+  assert.equal((await k.openRequest(admin,run)).description,'It came **broken**.');
+});

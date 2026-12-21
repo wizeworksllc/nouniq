@@ -319,12 +319,27 @@ try{
     await chat.getByRole('list',{name:'What happened'}).getByText(text,{exact:true}).waitFor();
   };
   await tell('We are checking the editor.');
+  // A team lead reads the same conversation and answers in it. Here the lead has the job too.
+  const lead=await admin.context().newPage();lead.setDefaultTimeout(10000);
+  await lead.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'manager',q:run}));
+  const talk=lead.getByRole('region',{name:'Messages and notes'}),about=lead.getByRole('region',{name:'About this request'});
+  await lead.getByRole('region',{name:'What they told us'}).locator('strong',{hasText:'Every time.'}).waitFor();
+  await talk.getByText('We are checking the editor.',{exact:true}).waitFor();
+  await unfold(about,'Files');await about.getByRole('link',{name:'case.txt'}).waitFor();
+  await talk.getByRole('textbox',{name:/^Write to the customer/}).fill('The team lead looks at it too.');
+  await button(talk,'Send').click();
+  await talk.getByRole('list',{name:'What happened'}).getByText('The team lead looks at it too.',{exact:true}).waitFor();
+  await scan(lead,'lead-conversation');
+  await button(about,'Open my job').click();
+  await lead.getByRole('region',{name:'This job'}).waitFor();
+  await lead.close();
   await chat.getByRole('tab',exact('Ask and wait')).click();
   await chat.getByRole('textbox',{name:/^What must the customer tell you/}).fill('Which browser are you using?');
   await button(chat,'Ask').click();
   await button(task,'Remind the customer').waitFor();
   await p.reload();
   await p.getByText('We are checking the editor.').waitFor();
+  await p.getByText('The team lead looks at it too.').waitFor();
   await p.getByRole('textbox',{name:/^Your answer/}).fill('Chrome on Windows');
   await scan(p,'support-thread');
   await button(p,'Send the answer').click();await p.getByText('We have your answer.').waitFor();

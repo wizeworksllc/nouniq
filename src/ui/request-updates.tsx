@@ -3,24 +3,25 @@ import {Paperclip} from 'lucide-react';
 import {useRef,useState} from 'react';
 import {api,Feedback,time,useAction,useResource} from './common.tsx';
 import {exact,Face} from './parts.tsx';
+import {RichView} from './rich-text.tsx';
 
 type Target={node:string;revision:number};
 type Update={id:string;role:string;sent_at:string;body:string;name:string|null;mine:boolean};
 type Messages={target:Target|null;rows:Update[];more:boolean};
 
-export function useMessages(base:string,run:string,role:'provider'|'initiator'){
+export function useMessages(base:string,run:string,role:'provider'|'initiator'|'manager'){
   const [page,setPage]=useState(0),path=base+'updates/'+role+'/'+run;
   const list=useResource<Messages>(path+'?page='+page,true,path),{data}=list;
-  const [draft,setDraft]=useState<{target:Target;id:string;body:string}>(),action=useAction(),target=data?.target;
+  const [draft,setDraft]=useState<{target:Target;id:string;body:string}>(),[round,setRound]=useState(0),action=useAction(),target=data?.target;
   const changed=!!draft&&(target?.node!==draft.target.node||target.revision!==draft.target.revision);
   const write=(body:string)=>{const previous=draft?.target??target;if(previous)setDraft(body?{body,target:previous,id:crypto.randomUUID()}:undefined);};
   const send=()=>{if(!draft||changed||!target)return;
     void action.act(async()=>{
-      try{await api(path,{...draft.target,id:draft.id,body:draft.body});setDraft(undefined);setPage(0);return 'Sent.';}
+      try{await api(path,{...draft.target,id:draft.id,body:draft.body});setDraft(undefined);setRound(r=>r+1);setPage(0);return 'Sent.';}
       finally{await list.reload();}
     });};
   const retarget=()=>{if(draft&&target)setDraft({...draft,target,id:crypto.randomUUID()});};
-  return {page,setPage,list,data,draft,target,changed,action,write,send,retarget,ready:!action.busy&&!!draft?.body.trim()&&!changed&&!!target};
+  return {page,setPage,list,data,draft,round,target,changed,action,write,send,retarget,ready:!action.busy&&!!draft?.body.trim()&&!changed&&!!target};
 }
 type Mail=ReturnType<typeof useMessages>;
 export function Pages({m:{page,setPage,data,list}}:{m:Mail}){
@@ -38,7 +39,7 @@ export function RequestStory({base,run,moments,to,me,files,filesOpen}:{base:stri
   const rows=[...moments,...(m.data?.rows??[]).map(x=>({id:x.id,at:x.sent_at,name:x.mine?'You':x.name||'The team',face:x.mine?me:x.name,text:'wrote',body:x.body}))].sort((a,b)=>b.at.localeCompare(a.at));
   return <><Feedback error={m.list.error}/><ol className="m-0 flex list-none flex-col gap-6 p-0" aria-label="What happened">{rows.map(x=><li key={x.id} className="flex gap-4"><Face name={x.face??x.name}/>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 pt-0.5"><span><strong className="font-semibold">{x.name}</strong> <span className="text-muted">{x.text}, <time dateTime={x.at} title={new Date(x.at).toLocaleString()}>{exact(x.at)}</time></span></span>
-        {x.body&&<ChatBubble color="shell" className="whitespace-pre-wrap wrap-anywhere">{x.body}</ChatBubble>}</div></li>)}</ol>
+        {x.body&&<ChatBubble color="shell" className="wrap-anywhere">{x.text==='wrote'?<RichView text={x.body} src={id=>base+'files/'+run+'/initiator/'+id+'?view'}/>:<span className="whitespace-pre-wrap">{x.body}</span>}</ChatBubble>}</div></li>)}</ol>
     <Pages m={m}/><Moved m={m}/>
     {/* ChatComposer clears its text when it sends. We keep the text until the server has it. */}
     {(m.target||m.draft)&&<ChatComposer className="items-center border-t-0 px-0 [&_textarea]:min-h-0 [&>button]:shrink-0" aria-label={'Write to '+(to??'the person who has it')} placeholder={'Write to '+(to??'the person who has it')}

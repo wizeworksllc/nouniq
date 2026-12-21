@@ -254,7 +254,7 @@ export async function supportCommand(cmd:Command,action:string,input:SupportInpu
   const page=Number(input.page??0);
   if(!Number.isSafeInteger(page)||page<0||page>100000)throw new InvalidPublication('Invalid conversation page.');
   const {rows,target,more}=await requestUpdates(cmd,run,page,action==='message'?{
-    id:id(input.id),node:typeof input.node==='string'?input.node:'fulfill',revision:Number(input.revision),body:field(input.body,1000)}:undefined);
+    id:id(input.id),node:typeof input.node==='string'?input.node:'fulfill',revision:Number(input.revision),body:field(input.body,20000)}:undefined);
   const questions=(await db.query(`SELECT id,question,answer,confirmation,verdict,asked_at FROM kernel.clarifications
     WHERE tenant=$1 AND run=$2 AND withdrawn_at IS NULL ORDER BY asked_at DESC`,[tenant,run])).rows;
   const files=(await db.query('SELECT id,name,quarantined,octet_length(bytes) AS size FROM kernel.attachments WHERE tenant=$1 AND run=$2 ORDER BY added_at,id',[tenant,run])).rows;

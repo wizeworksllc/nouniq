@@ -97,12 +97,13 @@ export async function workspaceRequest(
   if(action.startsWith('updates/')&&(post||req.method==='GET')){
     const [,role,run,...rest]=action.split('/');
     const page=Number(new URL(req.url!,'http://localhost').searchParams.get('page')??0);
-    if((role!=='initiator'&&role!=='provider')||rest.length||!runId.test(run)||!Number.isSafeInteger(page)||page<0||page>1000000)
+    if(!['initiator','provider','manager'].includes(role)||rest.length||!runId.test(run)||!Number.isSafeInteger(page)||page<0||page>1000000)
       throw new InputError('Choose a request conversation.');
-    if(!post)return k.updates(who,role,run,page);
+    const as=role as 'initiator'|'provider'|'manager';
+    if(!post)return k.updates(who,as,run,page);
     const id=word(data,'id');
     if(!runId.test(id))throw new InputError('Invalid message identifier.');
-    return k.updates(who,role,run,0,{id,node:word(data,'node',256),revision:integer(data,'revision',1),body:word(data,'body',1000)});
+    return k.updates(who,as,run,0,{id,node:word(data,'node',256),revision:integer(data,'revision',1),body:word(data,'body',20000)});
   }
   if(action.startsWith('views/')&&(post||req.method==='GET')){
     const role=action.slice('views/'.length);

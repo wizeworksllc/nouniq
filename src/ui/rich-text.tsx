@@ -81,7 +81,7 @@ type Added={id:string;name:string;url:string};
 
 // The editor for one text. It shows the marks while you write, and gives the text in the safe format.
 // pictures: the files that are still here. A picture of a file that goes out leaves the text too.
-export function RichEditor({label,hint,value,change,src,addPicture,pictures,disabled,placeholder='',max=20000}:{label:ReactNode;hint?:ReactNode;value:string;change:(text:string)=>void;
+export function RichEditor({label,hint,value,change,src,addPicture,pictures,disabled,placeholder='',max=20000,small=false}:{label:ReactNode;hint?:ReactNode;value:string;change:(text:string)=>void;small?:boolean;
   src:PictureSource;addPicture?:(file:File)=>Promise<Added|null>;pictures?:string[];disabled?:boolean;placeholder?:string;max?:number}){
   const id=useId(),picker=useRef<HTMLInputElement>(null),[linking,setLinking]=useState(false),[href,setHref]=useState(''),[long,setLong]=useState(false);
   const add=useRef(addPicture);add.current=addPicture;
@@ -95,7 +95,7 @@ export function RichEditor({label,hint,value,change,src,addPicture,pictures,disa
     extensions:[StarterKit.configure({heading:{levels:[2,3]},code:false,codeBlock:false,strike:false,underline:false,horizontalRule:false,
       link:{openOnClick:false,autolink:true,defaultProtocol:'https',isAllowedUri:url=>safeHref(url)}}),Picture,Placeholder.configure({placeholder})],
     content:toEditor(value,src),editable:!disabled,
-    editorProps:{attributes:{role:'textbox','aria-multiline':'true','aria-labelledby':id+'-label',...(hint?{'aria-describedby':id+'-hint'}:{}),class:'min-h-32 outline-none focus:outline-none focus-visible:outline-none'},
+    editorProps:{attributes:{role:'textbox','aria-multiline':'true','aria-labelledby':id+'-label',...(hint?{'aria-describedby':id+'-hint'}:{}),class:(small?'min-h-16':'min-h-32')+' outline-none focus:outline-none focus-visible:outline-none'},
       // Pictures from other places cannot come in: only files that the customer adds here.
       transformPastedHTML:h=>h.replace(/<img\b[^>]*>/gi,''),
       handlePaste:(view,event)=>{const files=[...event.clipboardData?.files??[]];if(!files.length||!add.current)return false;event.preventDefault();void put(editorRef.current!,files);return true;},

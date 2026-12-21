@@ -1476,7 +1476,8 @@ try {
       const input=p.getByRole('textbox',{name:'Write to '+to,exact:true});
       await input.fill(text);await button(p,p===requester?'Send message':'Send').press('Enter');
       await said(p).getByText(text,{exact:true}).waitFor();
-      assert.equal(await input.inputValue(),'');
+      // The reply box of the team is an editor, not a text field. Both are empty after the message goes.
+      assert.equal((await input.evaluate(e=>'value' in e?e.value:e.textContent)).trim(),'');
     };
     await send(requester,'Sky','Available after lunch.');
     await button(manager,'All open work').click();

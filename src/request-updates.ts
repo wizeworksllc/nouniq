@@ -1,21 +1,28 @@
 import {record,InvalidPublication,type Command} from './kernel.ts';
+import {fileRefs} from './rich-text.ts';
 
 export type UpdatePost={node:string;revision:number;id:string;body:string};
 export async function requestUpdates(cmd:Command,run:string,page:number,post?:UpdatePost){
   const {who,role,db}=cmd;
   const scope=[who.tenant,run];
-  const requester=role==='initiator';
+  const requester=role==='initiator',lead=role==='manager';
   const request=(await db.query(`SELECT definition,version,started_by,node,state FROM kernel.runs
     WHERE tenant=$1 AND run=$2 AND NOT EXISTS(SELECT FROM kernel.withdrawal_followups WHERE tenant=$1 AND run=$2)
     `,scope)).rows[0];
-  if(!request||requester&&request.started_by!==who.actor)throw Error('Run unavailable');
+  // A team lead reads and writes in the conversation of a customer question, also when somebody else has the job.
+  // What an employee writes stays with the person who does the job.
+  if(!request||requester&&request.started_by!==who.actor||lead&&!request.started_by.startsWith('portal:'))throw Error('Run unavailable');
   const task=request.state==='waiting'?(await db.query(`SELECT assignee,assignment_revision FROM kernel.tasks
-    WHERE tenant=$1 AND run=$2 AND node=$3 AND kind='humanTask' AND assignee IS NOT NULL
+    WHERE tenant=$1 AND run=$2 AND node=$3 AND kind='humanTask'`+(lead?'':' AND assignee IS NOT NULL')+`
     AND completed_by IS NULL AND cancelled_at IS NULL `+(post?'FOR UPDATE':'FOR SHARE'),[...scope,request.node])).rows[0]:null;
-  if(!requester&&task?.assignee!==who.actor)throw Error('Task unavailable');
+  if(role==='provider'&&task?.assignee!==who.actor)throw Error('Task unavailable');
   if(post){
     const body=post.body.trim();
-    if(!body||post.body.length>1000||body.includes('\0'))throw new InvalidPublication('Write a message of up to 1,000 characters.');
+    if(!body||post.body.length>20000||body.includes('\0'))throw new InvalidPublication('Write a message of up to 20,000 characters.');
+    // A picture in the words must be a file of this request.
+    const pictures=fileRefs(body);
+    if(pictures.length&&(await db.query('SELECT count(*)::int AS n FROM kernel.attachments WHERE tenant=$1 AND run=$2 AND id=ANY($3::uuid[]) AND NOT quarantined',[...scope,pictures])).rows[0].n!==new Set(pictures).size)
+      throw new InvalidPublication('A picture in your message is not with this request. Add it again.');
     const prior=(await db.query('SELECT * FROM kernel.request_updates WHERE tenant=$1 AND run=$2 AND id=$3',[...scope,post.id])).rows[0];
     if(prior){
       if(prior.author!==who.actor||prior.role!==role||prior.node!==post.node||prior.body!==body||prior.assignment_revision!==post.revision)

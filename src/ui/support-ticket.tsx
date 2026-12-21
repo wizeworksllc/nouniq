@@ -6,7 +6,7 @@ import {encodeFile,fileSize,type PickedFile} from './files.tsx';
 import {SubmittedAnswers} from './intake.tsx';
 import {exact,LinkButton,PathLines,RowItem,Rows,Section,Sheet,sinceDay,Strip,when,type PathLine} from './parts.tsx';
 import {RequestRating} from './request-rating.tsx';
-import {RichView,type PictureSource} from './rich-text.tsx';
+import {RichEditor,RichView,type PictureSource} from './rich-text.tsx';
 import {BackTo} from './knowledge.tsx';
 import {closed,goTo,News,PageTitle,Status,status,type Detail,type Draft,type Message,type Question as Asked,type Ticket,type Work} from './support-parts.tsx';
 
@@ -52,7 +52,7 @@ function Reply({q,send,busy}:{q:Asked;busy:boolean;send:(answer:string,verdict?:
 
 const types='.txt,.pdf,.png,.jpg,.jpeg';
 export function Question({work,run,reload}:{work:Work;run:string;reload:()=>Promise<void>}){
-  const {act,busy,call,slug,site}=work,[t,show]=useState<Detail>(),[older,add]=useState<Message[]>([]),[page,turn]=useState(0),[body,write]=useState(''),[chosen,pick]=useState<PickedFile>(),[rest,tell]=useState(''),input=useRef<HTMLInputElement>(null);
+  const {act,busy,call,slug,site}=work,[t,show]=useState<Detail>(),[older,add]=useState<Message[]>([]),[page,turn]=useState(0),[body,write]=useState(''),[chosen,pick]=useState<PickedFile>(),[rest,tell]=useState(''),input=useRef<HTMLInputElement>(null),[round,next]=useState(0);
   const key=useRef<string>(crypto.randomUUID()),company=site.identityLabel||site.title;
   const take=(d:Detail)=>{show(d);add([]);turn(0);};
   const open=()=>act(async()=>take(await call<Detail>('ticket',{run,page:0})));
@@ -62,25 +62,33 @@ export function Question({work,run,reload}:{work:Work;run:string;reload:()=>Prom
   if(!t)return <main className="flex flex-1 flex-col gap-5 px-page"><BackTo href="#questions">All your questions</BackTo><News error={work.error} notice=""/>{work.error?<LinkButton href="#questions" color="primary" className="self-start">See all your questions</LinkButton>:<p className="m-0">We open your question…</p>}</main>;
   const over=closed(t),waits=t.questions.filter(q=>q.answer===null);
   const file=(id:string)=>'/api/support/'+slug+'/files/'+t.run+'/'+id,picture=(id:string)=>t.files.some(f=>f.id===id&&!f.quarantined)?file(id)+'?view':null;
-  const lines:Line[]=[...(!t.more?[t.description?{id:'first',at:t.queued_at,mine:true,body:t.description,rich:picture}:{id:'first',at:t.queued_at,mine:true,body:own(t)}]:[]),...[...older,...t.messages].map(m=>({id:m.id,at:m.sent_at,mine:m.mine,body:m.body})),
+  const lines:Line[]=[...(!t.more?[t.description?{id:'first',at:t.queued_at,mine:true,body:t.description,rich:picture}:{id:'first',at:t.queued_at,mine:true,body:own(t)}]:[]),...[...older,...t.messages].map(m=>({id:m.id,at:m.sent_at,mine:m.mine,body:m.body,rich:picture})),
     ...t.questions.flatMap(q=>[{id:q.id,at:q.asked_at,mine:false,body:q.question},...(q.answer===null?[]:[{id:q.id+'/a',at:q.asked_at,mine:true,body:q.answer}])])];
   // Array.sort keeps the order of equal times, so an answer stays after its question.
   lines.sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
   const say=()=>act(async()=>{
     if(chosen){take(await call<Detail>('attach',{run,file:await encodeFile(chosen)}));pick(undefined);if(input.current)input.current.value='';}
-    if(body.trim()){take(await call<Detail>('message',{run,id:key.current,node:t.node,revision:t.revision,body}));key.current=crypto.randomUUID();write('');}
+    if(body.trim()){take(await call<Detail>('message',{run,id:key.current,node:t.node,revision:t.revision,body}));key.current=crypto.randomUUID();write('');next(round+1);}
     return 'We have it.';
   });
   const room=!over&&t.files.length<10,talk=!over&&!!t.revision;
+  // A picture in a message goes with the question as one of its files.
+  const addPicture=async(f:File)=>{
+    if(!room){void act(async()=>{throw Error('This question has ten files. It cannot take more.');});return null;}
+    if(!f.size||f.size>10485760){void act(async()=>{throw Error('The picture can be up to 10 MB.');});return null;}
+    const id=crypto.randomUUID();
+    try{take(await call<Detail>('attach',{run,file:await encodeFile({file:f,id})}));return {id,name:f.name,url:file(id)+'?view'};}catch{return null;}
+  };
   return <main className="flex flex-1 flex-col gap-6.5 px-page"><div className="flex flex-col gap-3"><BackTo href="#questions">All your questions</BackTo><PageTitle small lead={<>{t.topic}. Number {t.run.slice(0,8)}</>}>{t.subject}</PageTitle></div>
     <div className="grid items-start gap-x-12 gap-y-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]"><section aria-label="Messages" className="flex min-w-0 flex-col gap-4.5">
       {t.more&&<Button variant="link" color="primary" className="self-center" disabled={busy} onClick={()=>void act(async()=>{const d=await call<Detail>('ticket',{run,page:page+1});add([...d.messages,...older]);turn(page+1);show({...t,more:d.more});})}>Show older messages</Button>}
       <ol className="m-0 flex list-none flex-col gap-4.5 p-0">{lines.map(l=><Says key={l.id} l={l} company={company}/>)}</ol>
       {!over&&waits.map(q=><Reply key={q.id} q={q} busy={busy} send={(answer,verdict)=>void send('answer',{id:q.id,answer,verdict},'We have your answer.')}/>)}
       <News error={work.error} notice={work.notice}/>
-      {(talk||room)&&<form className="m-0 flex flex-col gap-2 rounded-2xl border border-line bg-base-100 p-1.5 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-primary" onSubmit={e=>{e.preventDefault();void say();}}>
+      {(talk||room)&&<form className="m-0 flex flex-col gap-2 rounded-2xl border border-line bg-base-100 p-1.5" onSubmit={e=>{e.preventDefault();void say();}}>
         {chosen&&<div className="flex items-center gap-2 px-3 pt-2"><Paperclip size={17} className="flex-none text-primary" aria-hidden="true"/><span className="min-w-0 wrap-anywhere">{chosen.file.name}, {fileSize(chosen.file.size)}</span><Button size="sm" variant="ghost" className="btn-square" aria-label={'Take out '+chosen.file.name} onClick={()=>{pick(undefined);if(input.current)input.current.value='';}}><X size={17}/></Button></div>}
-        <div className="flex items-end gap-1">{talk?<Textarea aria-label={'Write to '+company} placeholder={'Write to '+company} rows={1} maxLength={1000} value={body} onChange={e=>write(e.target.value)} className="bare field-sizing-content max-h-60 min-h-11 min-w-0 flex-1 resize-none border-0 bg-transparent px-3"/>:<span className="min-w-0 flex-1 px-3 py-2.5 text-muted">You can write to us when somebody has your question.</span>}
+        {talk&&<RichEditor key={round} small label={<span className="sr-only">{'Write to '+company}</span>} placeholder={'Write to '+company} value={body} change={write} src={picture} addPicture={addPicture}/>}
+        <div className="flex items-end gap-1">{talk?<span className="min-w-0 flex-1"/>:<span className="min-w-0 flex-1 px-3 py-2.5 text-muted">You can write to us when somebody has your question.</span>}
           {room&&<><FileInput ref={input} className="sr-only" tabIndex={-1} aria-hidden="true" accept={types} onChange={e=>{const f=e.target.files?.[0];if(!f)return;if(!f.size||f.size>10485760){e.target.value='';return void act(async()=>{throw Error('The file can be up to 10 MB, and it cannot be empty.');});}pick({file:f,id:crypto.randomUUID()});}}/>
             <Button variant="ghost" className="btn-square" aria-label="Add a file" title="Text, PDF, PNG or JPEG. Up to 10 MB." disabled={busy} onClick={()=>input.current?.click()}><Paperclip size={20}/></Button></>}
           <Button type="submit" color="primary" disabled={busy||!chosen&&!body.trim()}>Send</Button></div></form>}

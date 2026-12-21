@@ -21,7 +21,7 @@ BEGIN
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='055-portal-content.sql') OR EXISTS(
     SELECT FROM kernel.request_updates u WHERE NOT EXISTS(
       SELECT FROM kernel.events e WHERE (e.tenant,e.run,e.node,e.actor,e.cause)=(u.tenant,u.run,u.node,u.author,u.id::text)
-        AND e.event=CASE WHEN u.role='provider' THEN 'provider.message' ELSE 'requester.message' END)) THEN
+        AND e.event=CASE WHEN u.role='initiator' THEN 'requester.message' ELSE 'provider.message' END)) THEN
     RAISE EXCEPTION 'Request conversation is missing its audit reference';
   END IF;
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='051-worker-discovery.sql') OR EXISTS(

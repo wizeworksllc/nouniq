@@ -46,6 +46,8 @@ export async function requireFileAccess(db:PoolClient,tenant:string,actor:string
   const r=parent.rows[0];
   if (role==='initiator') {
     if (r.started_by!==actor) throw Error('Run unavailable');
+  } else if (role==='manager'&&r.started_by.startsWith('portal:')) {
+    // A team lead sees and adds the files of a customer question, the same as its words. The command already checked the lead role.
   } else {
     const task=await db.query(`SELECT 1 FROM kernel.tasks WHERE tenant=$1 AND run=$2 AND node=$3 AND assignee=$4
       AND kind=$5 AND completed_by IS NULL AND cancelled_at IS NULL AND kernel.coverage_valid(tenant,coverage_id)`+(lockRead?' FOR SHARE':''),[tenant,run,r.node,actor,role==='manager'?'approval':'humanTask']);
