@@ -1,4 +1,4 @@
-# ADR-034: A team lead reads and answers customer questions
+# ADR-035: A team lead reads and answers customer questions
 
 **Status:** Accepted · 2026-12-21  
 **Owner:** Brandon Korous

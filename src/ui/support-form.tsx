@@ -50,7 +50,7 @@ export function AskForm({work,form,draft,reload}:{work:Work;form:SupportForm;dra
     {visibleQuestions(form.questions??[],answers).map(q=><AskField key={q.id} q={q} disabled={busy} value={answers[q.id]??''} change={value=>answer({...answers,[q.id]:value})}/>)}
     <div className="flex flex-col gap-3"><span className="text-section font-semibold">Files</span>
       {files.length>0&&<ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Files that go with your question">{files.map(f=><li key={f.id} className="flex items-center gap-3 rounded-field border border-base-300 bg-base-100 p-2">
-        {/^image\//.test(f.type)?<img src={src(f.id)!} alt="" className="size-12 flex-none rounded-field object-cover"/>:<span className="grid size-12 flex-none place-items-center rounded-field bg-base-200"><FileText size={22} className="text-muted"/></span>}
+        {/^image\//.test(f.type)?<img src={src(f.id)!} alt="" className="size-12 flex-none rounded-field bg-line object-cover"/>:<span className="grid size-12 flex-none place-items-center rounded-field bg-base-200"><FileText size={22} className="text-muted"/></span>}
         <span className="flex min-w-0 flex-1 flex-col"><span className="truncate font-semibold">{f.name}</span><span className="text-sm text-muted">{fileSize(f.size)}{inText.includes(f.id)?', in the text':''}</span></span>
         <Button type="button" variant="ghost" size="sm" shape="square" aria-label={'Take out '+f.name} disabled={wait} onClick={()=>drop(f.id)}><X size={18}/></Button></li>)}</ul>}
       {files.length<most&&<label className="m-0 flex flex-col gap-1.5">Add photos or files<FileInput multiple accept=".txt,.pdf,.png,.jpg,.jpeg" disabled={wait} onChange={e=>{const picked=[...e.target.files??[]];e.target.value='';
