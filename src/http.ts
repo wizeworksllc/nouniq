@@ -59,12 +59,20 @@ const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + t
 const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
 const completion = new RegExp('^/api/tenants/(' + tenantId + ')/tasks/(' + tenantId + ')/([^/]+)/complete$', 'i');
 
-async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>) {
+const pictureType=(b:Buffer)=>b.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))?'image/png':b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':null;
+// view: show a PNG or JPEG picture in the page. Every other file, and every picture without view, is a download.
+async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>,view=false) {
   const data=await checkDownload(read);
   if(typeof data==='string'){
     res.writeHead(data==='blocked'?403:503,{'Content-Type':'text/plain; charset=utf-8'});
     res.end(data==='blocked'?'Download blocked by file screening. Contact support.':'File screening unavailable. Please try again later.');
     return;
+  }
+  const picture=view?pictureType(data.bytes):null;
+  if(picture){
+    res.writeHead(200,{'Content-Type':picture,'Content-Length':data.bytes.length,'Content-Disposition':'inline','Cache-Control':'private, max-age=3600',
+      'Content-Security-Policy':"default-src 'none'; sandbox",'X-Content-Type-Options':'nosniff'});
+    res.end(data.bytes);return;
   }
   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':data.bytes.length,
     'Content-Disposition':`attachment; filename="${data.name.replace(/[^A-Za-z0-9 ._()-]/g,'_')}"; filename*=UTF-8''`+encodeURIComponent(data.name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))});
@@ -213,7 +221,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       const file=req.method==='GET' && fileDownload.exec(path);
       if (file && (file[3]==='initiator' || file[3]==='provider' || file[3]==='manager')) {
         const role=file[3];
-        return await download(res,()=>kernel.getFile({tenant:file[1],actor:session.user.id},file[2],role,file[4]));
+        return await download(res,()=>kernel.getFile({tenant:file[1],actor:session.user.id},file[2],role,file[4]),new URL(req.url??'',origin).searchParams.has('view'));
       }
       const draftFile=req.method==='GET' && draftDownload.exec(path);
       if (draftFile) {

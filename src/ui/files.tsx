@@ -10,11 +10,11 @@ export function FilePicker({change,multiple=false,disabled=false,keepOnInvalid=f
   return <><label className={field}>{multiple?'Add photos or files':'Pick a file'}
     <FileInput disabled={disabled} multiple={multiple} accept={accept} onChange={e=>{
       const files=Array.from(e.target.files ?? []);
-      if (files.length>5 || files.some(f=>!f.size || f.size>2097152)) {
-        setError('Pick up to five files. Each file can be up to 2 MB, and it cannot be empty.'); if (!keepOnInvalid) change([]);e.target.value='';return;
+      if (files.length>10 || files.some(f=>!f.size || f.size>10485760)) {
+        setError('Pick up to ten files. Each file can be up to 10 MB, and it cannot be empty.'); if (!keepOnInvalid) change([]);e.target.value='';return;
       }
       setError('');change(files.map(file=>({file,id:crypto.randomUUID()})));
-    }}/></label><small className="text-sm text-muted">Text, PDF, PNG or JPEG. Up to 2 MB each.</small><Feedback error={error}/></>;
+    }}/></label><small className="text-sm text-muted">Text, PDF, PNG or JPEG. Up to 10 MB each.</small><Feedback error={error}/></>;
 }
 export async function encodeFile({id,file}:PickedFile) {
   const data=await new Promise<string>((resolve,reject)=>{
@@ -41,7 +41,7 @@ export function FileList({base,run,role,closed}:FileProps) {
   const action=useAction();
   return <><Feedback error={error}/>{data?.length===0 && <p>No files yet.</p>}
     <ul>{data?.map(f=><li key={f.id}>{f.quarantined?<strong>{f.name}. We look at this file first.</strong>:<a href={path+'/'+f.id} download>{f.name}</a>} <span className="text-muted">{fileSize(f.size)}</span></li>)}</ul>
-    {!closed && data && data.length<5 && <form ref={form} onSubmit={e=>{e.preventDefault();void action.act(async()=>{
+    {!closed && data && data.length<10 && <form ref={form} onSubmit={e=>{e.preventDefault();void action.act(async()=>{
       if (!selected.length) return;
       await api(base+'files/add',{run,role,file:await encodeFile(selected[0])});
       form.current?.reset();setSelected([]);await reload();return 'The file is added.';

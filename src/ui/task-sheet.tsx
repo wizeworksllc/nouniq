@@ -9,6 +9,7 @@ import {EquipmentWork} from './equipment.tsx';
 import {FileList} from './files.tsx';
 import type {Go} from './frame.tsx';
 import {SubmittedAnswers} from './intake.tsx';
+import {RichView} from './rich-text.tsx';
 import {dueWords,Face,firstName,isLate,onDay,Pair,Path,Pic,Tag,when} from './parts.tsx';
 import {TaskTalk} from './task-talk.tsx';
 import {FalseAlarm,ReportDisposition} from './withdrawals.tsx';
@@ -64,7 +65,8 @@ export function TaskSheet({base,task:t,me,reload,finish,close,go}:Props){
             {!unproven&&<Button variant="ghost" color="primary" className="max-md:hidden" disabled={a.busy} onClick={()=>setAsking(true)}>Ask {who} first</Button>}
             {back&&<span className="max-md:hidden">{back}</span>}</div>:
           back&&<div>{back}</div>}{a.notice}</section>
-      {!!t.answers?.length&&<Collapse open ghost><CollapseTitle className="px-0"><span className="inline-flex items-center gap-2"><FileText size={18}/>What {t.requester_id?who:'they'} told us</span></CollapseTitle><CollapseContent className="px-0"><SubmittedAnswers answers={t.answers}/></CollapseContent></Collapse>}
+      {(!!t.answers?.length||!!t.description)&&<Collapse open ghost><CollapseTitle className="px-0"><span className="inline-flex items-center gap-2"><FileText size={18}/>What {t.requester_id?who:'they'} told us</span></CollapseTitle><CollapseContent className="flex flex-col gap-4 px-0">
+        {t.description&&<RichView text={t.description} src={id=>base+'files/'+t.run+'/provider/'+id+'?view'}/>}<SubmittedAnswers answers={t.description?(t.answers??[]).filter(a=>!a.value.startsWith('Support / ')):t.answers??[]}/></CollapseContent></Collapse>}
       <div id="task-talk" className="scroll-mt-4"><TaskTalk key={t.run+t.node} base={base} task={t} who={who} me={me} reload={reload}/></div></div>
     <aside aria-label="About this job" className="flex min-w-0 flex-col gap-5">
       {t.requester_id&&<div className="max-md:hidden"><Pair shape={<Face name={t.requester} size="lg"/>} label={<To onClick={()=>go({role:'provider',view:'People',query:t.requester_id!})}>{t.requester}</To>} value={'Asked '+onDay(t.queued_at)}/></div>}

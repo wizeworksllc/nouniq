@@ -74,7 +74,7 @@ export async function workspaceRequest(
   const post = req.method === 'POST';
   const route=tenantRoute.exec(path)?.[2];
   const packageRoute=['workflows/import','workflows/package-preview','workflows/package-update'].includes(route??'');
-  const limit=route==='support-portal'?2*1024*1024:packageRoute?2*1024*1024:['records/import-preview','records/import'].includes(route??'')?1050624:route==='start' || route==='general-draft' || route==='general-request' || route==='intake/save' ? 14*1024*1024 : route==='files/add' ? 3*1024*1024 : 131072;
+  const limit=route==='support-portal'?2*1024*1024:packageRoute?2*1024*1024:['records/import-preview','records/import'].includes(route??'')?1050624:route==='start' || route==='general-draft' || route==='general-request' || route==='intake/save' ? 14*1024*1024 : route==='files/add' ? 14*1024*1024 : 131072;
   const data = post ? await body(req,limit) : {};
   if (path === '/api/workspaces') {
     if (post) {

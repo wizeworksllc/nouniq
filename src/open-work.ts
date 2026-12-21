@@ -39,7 +39,8 @@ export async function finishedWork(db:PoolClient,who:Identity,term:string,page:n
 // One request, open or closed. The answers keep the same rule as the old queue:
 // a manager reads them to decide, or to find the right person for a general request.
 export async function oneRequest({db,who}:Command,run:string){
-  const row=(await db.query(`SELECT d.*,x.version,x.request_type,x.started,x.requester,x.requester_id,link.primary_run,link.primary_title,link.others FROM (${details} AND r.run=$3) d JOIN LATERAL (
+  const row=(await db.query(`SELECT d.*,x.version,x.request_type,x.started,x.requester,x.requester_id,link.primary_run,link.primary_title,link.others,
+    CASE WHEN d.answers IS NOT NULL THEN (SELECT s.description FROM kernel.support_tickets s WHERE s.tenant=$1 AND s.run=d.run) END AS description FROM (${details} AND r.run=$3) d JOIN LATERAL (
       SELECT r.version,r.request_type,CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE p.name END AS requester,CASE WHEN p.actor IS NOT NULL THEN r.started_by END AS requester_id,
         (SELECT min(e.occurred_at) FROM kernel.events e WHERE e.tenant=$1 AND e.run=r.run AND e.event='run.started') AS started
       FROM kernel.runs r LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by) WHERE r.tenant=$1 AND r.run=d.run) x ON true

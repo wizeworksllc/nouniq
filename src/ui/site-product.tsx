@@ -35,7 +35,7 @@ function Asking(){
       <p>Maya opens her request and sees the whole path: she asked, Elena said yes, Theo has it, and it is due on Tuesday.</p><p>When Theo needs something, his question sits at the top of the page with a box for the answer. If your workspace has email, Maya gets it there too. Her answer goes back to the same job, and the clock of the deadline can wait for it.</p>
       <p>If a manager says no, the reason is on the page as well.</p></Beside></Part>
     <Part className="bg-base-100"><H2 width="max-w-[24ch]">What people can do without a call to your team</H2><div className="pt-8"><Facts head={['They want to','In NounIQ']} rows={[
-      ['Send a photo','Up to five files for each request, each up to 2 MB. PDF, PNG, JPEG and text files work.'],
+      ['Send a photo','Up to ten files for each request, each up to 10 MB. PDF, PNG, JPEG and text files work.'],
       ['Stop a request','They say why and cancel it. If somebody did a part of the work already, a manager looks at it first.'],
       ['Know about a bigger problem','Managers can post a note such as “Wi-Fi is slow in the Boise warehouse”. It shows up while people type, and they can ask for a message when it is fixed.'],
       ['Read how to do it themselves','Guides sit next to the service that they belong to.'],

@@ -48,7 +48,7 @@ import type {WebhookJob} from './webhook.ts';
 import {planPackageUpdate,type PackageUpdateOptions,type PackageMember} from './package-update.ts';
 import {signWorkflow,verifyWorkflow} from './package-trust.ts';
 import {readWorkflowPackage,childRefs,entryKey,importEntries,packageReferences,type PackageEntry,type SignedWorkflowFile,type WorkflowPackage} from './workflow-package.ts';
-import { parseFiles, insertFile, manifest, requireFileAccess, type FileRole } from './attachments.ts';
+import { parseFiles, insertFile, manifest, maxFiles, requireFileAccess, type FileRole } from './attachments.ts';
 import type { MailClaim } from './mail-events.ts';
 import { isCalendarDate, collectAnswers, InvalidAnswers, type Answer } from './intake.ts';
 import { matchesCondition,matchesIntakeAnswer, validate, type ReceiptScenario } from './definition.ts';
@@ -1646,6 +1646,13 @@ export class Kernel {
       return this.readFile(cmd,run,id);
     });
   }
+  async portalUpload(tenant:string,customer:string,id:string){
+    return this.transaction({tenant,actor:'portal:'+customer},'initiator',async cmd=>{
+      const found=await cmd.db.query<{name:string;bytes:Buffer}>('SELECT name,bytes FROM kernel.support_uploads WHERE tenant=$1 AND actor=$2 AND id=$3',[tenant,cmd.who.actor,id]);
+      if(!found.rowCount)throw Error('Run unavailable');
+      return found.rows[0];
+    });
+  }
   async findPortal(slug:string){
     return (await this.pool.query('SELECT p.*,kernel.portal_draft_days($1) AS "draftDays" FROM kernel.public_portal($1) p',[slug])).rows[0];
   }
@@ -3008,7 +3015,7 @@ export class Kernel {
       throw new InvalidAnswers('File reference already in use.');
     }
     const count=await cmd.db.query('SELECT count(*)::int AS count FROM kernel.attachments WHERE tenant=$1 AND run=$2',[who.tenant,run]);
-    if (count.rows[0].count>=5) throw new InvalidAnswers('Each request can hold up to five files.');
+    if (count.rows[0].count>=maxFiles) throw new InvalidAnswers('Each request can hold up to ten files.');
     await insertFile(cmd.db,who.tenant,run,who.actor,file,false);
     const r=(await cmd.db.query('SELECT definition,version,node FROM kernel.runs WHERE tenant=$1 AND run=$2',[who.tenant,run])).rows[0];
     await record(cmd,{definition:r.definition,revision:r.version,node:r.node,run},'attachment.added',file.id);

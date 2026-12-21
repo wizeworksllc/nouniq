@@ -13,7 +13,7 @@ export type Draft={expires_at:string|null;id:string;revision:number;form_revisio
 export type Ticket={closure_kind?:Closure|null;run:string;subject:string;state:string;topic:string;queued_at:string;respond:boolean};
 export type Question={id:string;question:string;answer:string|null;confirmation:boolean;verdict?:string;asked_at:string};
 export type Message={id:string;body:string;mine:boolean;sent_at:string};
-export type Detail=Ticket&{rating:Rating|null;links:{run:string;subject:string}[];details:string;responses:Answer[];files:{name:string;id:string;size:number;quarantined:boolean}[];
+export type Detail=Ticket&{rating:Rating|null;links:{run:string;subject:string}[];details:string;description:string|null;responses:Answer[];files:{name:string;id:string;size:number;quarantined:boolean}[];
   node?:string;revision?:number;more:boolean;closing:boolean;questions:Question[];messages:Message[]};
 export type Call=<T>(action:string,data?:object)=>Promise<T>;
 export type Work={call:Call;act:(task:()=>Promise<string|void>)=>Promise<void>;busy:boolean;error:string;notice:string;slug:string;site:Site};
