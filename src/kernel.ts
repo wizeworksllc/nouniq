@@ -948,7 +948,7 @@ export class Kernel {
     return this.command(who,'initiator',async({db})=>({...await requestCatalog(db,who),runs:await requesterRows(db,who)}));
   }
 
-  updates(who:Identity,role:'initiator'|'provider',run:string,page:number,post?:UpdatePost){
+  updates(who:Identity,role:'initiator'|'provider'|'manager',run:string,page:number,post?:UpdatePost){
     return this.command(who,role,cmd=>requestUpdates(cmd,run,page,post));
   }
 

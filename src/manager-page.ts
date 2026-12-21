@@ -20,7 +20,7 @@ export const details=`SELECT r.run,r.priority,r.priority_revision,r.subject,r.pa
         t.voting,(SELECT count(*)::int FROM jsonb_each_text(t.ballots)) AS cast_count,
         (SELECT count(*)::int FROM jsonb_each_text(t.ballots) WHERE value='approved') AS yes_count,
         t.required_skills,t.team,t.kind IS NOT NULL AND t.assignee IS NULL AS unassigned,t.kind='approval' AND t.assignee IS NULL AS missing_manager,t.team IS NOT NULL AND t.assignee IS NULL AS queued_team,COALESCE(t.assignee,t.team::text,'unrouted') AS assignee_id,t.paused_remaining IS NOT NULL AS deadline_paused,t.due_at,t.escalated_at,t.deadline_policy ? 'onTimeout' AS auto_decline,t.assignment_revision,t.coverage_id,t.assignee=$2 AND kernel.coverage_valid(t.tenant,t.coverage_id) AS mine,t.node,t.instructions,
-        CASE WHEN (t.assignee=$2 AND t.kind='approval' AND kernel.coverage_valid(t.tenant,t.coverage_id) OR r.subject IS NOT NULL AND t.assignee IS NULL) THEN (
+        CASE WHEN (t.assignee=$2 AND t.kind='approval' AND kernel.coverage_valid(t.tenant,t.coverage_id) OR r.subject IS NOT NULL) THEN (
           SELECT coalesce(jsonb_agg(answer ORDER BY pos),'[]'::jsonb) FROM jsonb_array_elements(
             r.answers || COALESCE((SELECT s.responses FROM kernel.support_tickets s
               WHERE (s.tenant,s.run)=(r.tenant,r.run)),'[]'::jsonb)

@@ -155,7 +155,8 @@ export function span(minutes:number|null|undefined){
 }
 
 export function stepWords(step:PathStep):string{
-  const who=step.me?'You':step.who?firstName(step.who):step.team;
+  // A customer has no name here. "A customer" stays whole, so it does not turn into "A".
+  const who=step.me?'You':step.who==='A customer'?'The customer':step.who?firstName(step.who):step.team;
   switch(step.type){
     case 'start':return (who??'Somebody')+' asked';
     case 'approval':

@@ -65,7 +65,7 @@ export async function serveSupport(req:IncomingMessage,res:ServerResponse,path:s
   }
   if(req.method!=='POST')return reply(405,{error:'Use POST.'});
   if(!customer&&action!=='code'&&action!=='verify')return reply(401,{error:'Type your email again to go on.'});
-  const input=await body(req,action==='upload'||action==='attach'?14*1024*1024:action==='submit'||action==='save-draft'?128000:10000);
+  const input=await body(req,action==='upload'||action==='attach'?14*1024*1024:action==='submit'||action==='save-draft'||action==='message'?128000:10000);
   function cookies(response:Response){
     res.setHeader('Set-Cookie',response.headers.getSetCookie().map(c=>c.replace(/Path=\/(?=;|$)/i,'Path=/api/support/'+slug)));
   }

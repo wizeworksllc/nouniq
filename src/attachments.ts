@@ -41,11 +41,13 @@ export async function insertFile(db:PoolClient,tenant:string,run:string,actor:st
 }
 export async function requireFileAccess(db:PoolClient,tenant:string,actor:string,run:string,role:FileRole,write:boolean,lockRead=false) {
   // All file writes serialize on the parent run, including the per-run quota.
-  const parent=await db.query('SELECT started_by,state,node,definition,version FROM kernel.runs WHERE tenant=$1 AND run=$2'+(write?' FOR UPDATE':lockRead?' FOR SHARE':''),[tenant,run]);
+  const parent=await db.query('SELECT started_by,state,node,definition,version,subject FROM kernel.runs WHERE tenant=$1 AND run=$2'+(write?' FOR UPDATE':lockRead?' FOR SHARE':''),[tenant,run]);
   if (!parent.rowCount) throw Error('Run unavailable');
   const r=parent.rows[0];
   if (role==='initiator') {
     if (r.started_by!==actor) throw Error('Run unavailable');
+  } else if (role==='manager'&&r.subject!==null) {
+    // A team lead sees and adds the files of a general request, the same as its words. The command already checked the lead role.
   } else {
     const task=await db.query(`SELECT 1 FROM kernel.tasks WHERE tenant=$1 AND run=$2 AND node=$3 AND assignee=$4
       AND kind=$5 AND completed_by IS NULL AND cancelled_at IS NULL AND kernel.coverage_valid(tenant,coverage_id)`+(lockRead?' FOR SHARE':''),[tenant,run,r.node,actor,role==='manager'?'approval':'humanTask']);

@@ -15,8 +15,8 @@ import {YourTeam} from './your-team.tsx';
 // One page for each line of the manager menu. An address with a request number opens that request.
 export function Lead({base,view,query,section,name,w,go}:{base:string;view:string;query:string;section:string;name:string;w:Workspace;go:Frame['go']}){
   switch(view){
-    case '':return query?<OneRequest key={query} base={base} run={query} stop={false} go={go}/>:<OpenWork base={base} me={name} go={go} start={section==='Recent outcomes'?'done':section==='System waits'?'system':''}/>;
-    case 'Withdrawal review':if(query)return <OneRequest key={query} base={base} run={query} stop go={go}/>;break;
+    case '':return query?<OneRequest key={query} base={base} run={query} stop={false} go={go} me={name}/>:<OpenWork base={base} me={name} go={go} start={section==='Recent outcomes'?'done':section==='System waits'?'system':''}/>;
+    case 'Withdrawal review':if(query)return <OneRequest key={query} base={base} run={query} stop go={go} me={name}/>;break;
     case 'Same':return <Same key={query} base={base} query={query} go={go}/>;
     case 'Team':return <YourTeam base={base} w={w} section={section} go={go}/>;
     case 'Plan':return <Plan base={base} go={go}/>;
