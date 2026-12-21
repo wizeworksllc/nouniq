@@ -132,8 +132,55 @@ export function resetLetter(url:string,origin:string):Letter{
     headline:'Reset your NounIQ password',lead:'Someone asked to reset the password of your NounIQ account. Choose a new one with the button.',
     button:{label:'Choose a password',href:url},
     aside:{title:'Did not ask for it?',text:'You can ignore this email. Your password stays the same.'},
-    help:[{icon:'shield',title:'Keep your account safe',text:'What protects your data in NounIQ.',href:origin+'/security'},...nounHelp(origin)],
+    help:[safe(origin),...nounHelp(origin)],
     footer:[{text:'You get this email because someone asked to reset the password for this address.'}]
+  };
+}
+
+// A person changes the email of an account (ADR-036). The code goes to the new address.
+const safe=(origin:string):Help=>({icon:'shield',title:'Keep your account safe',text:'What protects your data in NounIQ.',href:origin+'/security'});
+const day=(at:Date)=>at.toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'});
+const moment=(at:Date)=>at.toLocaleString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'})+' UTC';
+export function changeCodeLetter(code:string,origin:string):Letter{
+  return {
+    subject:'Your code to change your email',preview:'Type it in NounIQ. It works for 10 minutes.',badge:'key-calm',
+    headline:'Your code to change your email',lead:'Type it in NounIQ. Then you sign in with this address.',
+    card:{label:'Your code',code,facts:[{label:'Works for',value:'10 minutes'},{label:'Use it',value:'One time'}]},
+    aside:{title:'Not you?',text:'You can ignore this email. Nothing changes without the code. Do not give it to anybody.'},
+    help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone typed this address in NounIQ.'}]
+  };
+}
+// To an address that has an account already. The screen of the other person says nothing about it.
+export function takenLetter(origin:string):Letter{
+  return {
+    subject:'You have a NounIQ account already',preview:'Someone typed this address for another account.',badge:'mail-mist',
+    headline:'You have a NounIQ account already',lead:'Someone wants to use this address for another account. One address can have only one account, so nothing changed.',
+    button:{label:'Sign in',href:origin+'/login'},
+    aside:{title:'Was it you?',text:'Sign in with this address, or pick a different address for the other account. Not you? You can ignore this email.'},
+    help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone typed this address in NounIQ.'}]
+  };
+}
+// To the old address, with the way back.
+export function changedLetter(address:string,at:Date,until:Date,from:string,undo:string,origin:string):Letter{
+  return {
+    subject:'Your NounIQ email changed',preview:'Not you? You have 7 days to undo it.',badge:'alert-note',
+    headline:'Your NounIQ email changed',lead:'Your account has a new address now. You sign in with that one, and our emails go there.',
+    card:{label:'New email',title:address,facts:[{label:'When',value:moment(at)},{label:'From',value:from}],
+      note:{label:'Not you?',text:'Press the button before '+day(until)+'. We put this address back, and we sign out every device.'}},
+    button:{label:'This was not me',href:undo},
+    aside:{title:'Was it you?',text:'Then you do not need to do anything. This is our last email to this address.'},
+    help:[safe(origin),{icon:'chat',title:'Write to us',text:'A person reads it and answers.',href:origin+'/contact'}],
+    footer:[{text:'You get this email because this was the address of a NounIQ account.'}]
+  };
+}
+export function backLetter(address:string,at:Date,origin:string):Letter{
+  return {
+    subject:'Your NounIQ email changed back',preview:'This address does not work for sign-in now.',badge:'alert-note',
+    headline:'Your NounIQ email changed back',lead:'Someone used the link in our email to the old address. You cannot sign in with this address now.',
+    card:{label:'Your email now',title:address,facts:[{label:'When',value:moment(at)},{label:'Devices',value:'All signed out'}]},
+    button:{label:'Write to us',href:origin+'/contact'},
+    aside:{title:'Was it you?',text:'Then you do not need to do anything. Not you? Write to us, and we look at it together.'},
+    help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because this was the address of a NounIQ account.'}]
   };
 }
 

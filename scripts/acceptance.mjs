@@ -51,6 +51,7 @@ browser('browser-test','--navigation-only','--all-route-scans','--role-actions',
 browser('browser-test','--access-only');
 browser('browser-test','--nouns-only');
 browser('browser-account');
+browser('browser-email-change');
 browser('browser-marketing');
 browser('browser-portal');
 browser('browser-fallback');

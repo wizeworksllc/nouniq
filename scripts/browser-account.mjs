@@ -36,7 +36,7 @@ try{
   assert.equal(reads,2);assert.equal(writes,0);
   console.log('Account recovered from a throttled session read without replaying signup.');
   await signIn(other,initial);
-  await page.getByLabel('Password now').fill(initial);
+  await page.locator('#change-password').getByLabel('Password now').fill(initial);
   await page.locator('#change-password').getByLabel('New password').fill(changed);
   await page.getByRole('button',{name:'Save my new password'}).click();
   await page.getByText('Your new password is ready. We signed you out on your other devices.').waitFor();

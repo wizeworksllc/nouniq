@@ -96,7 +96,7 @@ The privacy page promises an answer in 30 days. Write down the day of the questi
 
 1. Check that the person is who they say. Send a message to the address of the account and wait for an answer from there. Never ask for an identity card.
 2. Is it data in the workspace of a company, or a question on a support page? The company decides. Send the question to its administrator and tell the person.
-3. Make a copy of the account, and compare the account number: `docker compose -p nouniq-kernel run --rm --no-deps dev node scripts/personal-data.ts copy-account EMAIL`. It shows the account, the open sign-ins and the names of the workspaces. It shows no password and no request.
+3. Make a copy of the account, and compare the account number: `docker compose -p nouniq-kernel run --rm --no-deps dev node scripts/personal-data.ts copy-account EMAIL`. It shows the account, an old address that can still undo a change, the open sign-ins and the names of the workspaces. It shows no password and no request.
 4. Delete the account with the number from the copy: `… scripts/personal-data.ts delete-account EMAIL ACCOUNT_NUMBER`. The tool stops if the person is the only administrator of a workspace. The records in a workspace stay with the company.
 5. Delete a workspace only when its administrator asks in writing. First offer an export with `scripts/workspace-archive.ts export`. Then use `… scripts/personal-data.ts delete-workspace WORKSPACE_UUID "WORKSPACE NAME"`. The tool stops if a file or a message has a hold. Nobody can undo this, except with a database copy of the last 7 days.
 6. Also delete the messages of this person in the mailbox of the contact form, if you do not need them for a dispute.

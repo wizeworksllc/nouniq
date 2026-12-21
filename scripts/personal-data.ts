@@ -22,7 +22,8 @@ const places=async(db:pg.Client,actor:string)=>(await db.query(`SELECT w.tenant,
 export async function copyAccount(db:pg.Client,email:string){
   const person=await account(db,email);
   const signIns=(await db.query('SELECT "createdAt","expiresAt","ipAddress","userAgent" FROM auth.session WHERE "userId"=$1 ORDER BY "createdAt"',[person.id])).rows;
-  return {account:person,signIns,workspaces:await places(db,person.id)};
+  const oldAddresses=(await db.query('SELECT "oldEmail","newEmail","changedAt","expiresAt" FROM auth.email_change WHERE "userId"=$1 AND "changedAt" IS NOT NULL ORDER BY "changedAt"',[person.id])).rows;
+  return {account:person,signIns,oldAddresses,workspaces:await places(db,person.id)};
 }
 export async function eraseAccount(db:pg.Client,email:string,id:string){
   return inside(db,async()=>{
@@ -32,7 +33,7 @@ export async function eraseAccount(db:pg.Client,email:string,id:string){
       AND NOT EXISTS(SELECT FROM kernel.memberships o WHERE o.tenant=m.tenant AND o.role='designer' AND o.actor<>m.actor)`,[id])).rows;
     if(alone.length)throw Error('This person is the only administrator of '+alone.length+' workspace(s). Add another administrator or delete the workspace first.');
     const workspaces=await places(db,id);
-    await db.query('DELETE FROM auth."user" WHERE id=$1',[id]); // Sign-ins and the password go with it.
+    await db.query('DELETE FROM auth."user" WHERE id=$1',[id]); // Sign-ins, the password and old addresses go with it.
     return {deleted:id,workspaces};
   });
 }

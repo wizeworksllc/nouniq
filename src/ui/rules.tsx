@@ -24,6 +24,7 @@ const Privacy=()=><Paper title="Your data is yours." lead="This page says what w
     <p><strong>Data that a company decides about.</strong> This is everything inside the workspace of a company: requests, answers, files and records. The company decides what goes in, who sees it and how long it stays. We only keep it and show it for the company. Is your question about that data? Ask the company first.</p></>},
   {id:'what',title:'What we keep',body:<><Grid head={['What','What is in it','Why']} rows={[
     ['Your account','Your name, your email address, a scrambled form of your password, and which terms you said yes to. We cannot read the password.','So you can sign in'],
+    ['Your old email address','Only if you change your email: the old address, the new address, the time and the browser that did it','So that the old address can undo the change'],
     ['Your sign-ins','The time, your internet address (IP address) and the name of your browser','To keep you signed in and to stop attacks'],
     ['The workspace','Requests, answers, messages, files, people, places, things, and who did what and when','To do the work that your company asks for'],
     ['Questions from customers','The email address, the words and the files that a customer sends to a support page','So the company can answer'],
@@ -45,6 +46,7 @@ const Privacy=()=><Paper title="Your data is yours." lead="This page says what w
     <p><strong>A new owner.</strong> If another company buys NounIQ, it gets the data too. It must keep the promises on this page. We tell you before that happens.</p></>},
   {id:'long',title:'How long we keep it',body:<><Grid head={['What','How long']} rows={[
     ['Your account','Until you ask us to delete it'],
+    ['Your old email address','We delete it within a day after the 7 days to undo a change'],
     ['A sign-in to a workspace','It ends after 7 days without a visit, or when you sign out'],
     ['A sign-in to a support page','It ends after one hour'],
     ['The internet address and browser of a sign-in','We delete them within a day after the sign-in ends'],
@@ -208,10 +210,12 @@ const Safety=()=><Paper title="How we keep it safe." lead="No big words. This is
   {id:'sign',title:'Signing in',body:<Points>{[
     'A password has 12 letters or more. We keep only a scrambled form (scrypt).',
     'When you make a new password with a link from an email, we sign you out everywhere.',
+    'To change your email, you need your password and a code that we send to the new address. For 7 days, the old address can undo it.',
     'A customer signs in with a code of 8 numbers. It works for 10 minutes and stops after 5 wrong tries.',
     'An administrator can stop a person at any time. The next click of that person does not work.',
     'We slow down anybody who tries too often.']}</Points>},
   {id:'history',title:'The history',body:<><p>NounIQ writes down who did what, and when. The app may add a line, but the database does not let it change or delete one.</p>
+    <p>When you change your email, the administrators of your company see that it changed, and the part after the @. They do not see the whole address.</p>
     <p>When an administrator looks at private answers or at the access list, that is a line too.</p></>},
   {id:'web',title:'On the way and at rest',body:<Points>{[
     'The connection to your browser is encrypted. That means that nobody on the way can read it.',

@@ -1,6 +1,7 @@
 import {Button,Checkbox,Table,ToggleGroup,ToggleGroupItem} from '@wizeworks/silicaui-react';
-import {Bell,BookOpen,Box,ChevronRight,KeyRound,Laptop,LogOut,Smartphone} from 'lucide-react';
+import {Bell,BookOpen,Box,ChevronRight,KeyRound,Laptop,LogOut,Mail,Smartphone} from 'lucide-react';
 import {useEffect,useState} from 'react';
+import {device} from '../device.ts';
 import {api,Feedback,useAction,useResource,type Role,type Workspace} from './common.tsx';
 import {Face,Heading,RowItem,Rows,Shape,Sheet,sides,Tag,when} from './parts.tsx';
 import {jobNames,signOut,type Go} from './frame.tsx';
@@ -25,19 +26,15 @@ function Looks(){
     setLook(value);document.dispatchEvent(new CustomEvent('nouniq-appearance',{detail:value}));}}>{looks.map(([value,label])=><ToggleGroupItem key={value} value={value}>{label}</ToggleGroupItem>)}</ToggleGroup>;
 }
 type Session={id:string;token:string;updatedAt:string;userAgent?:string|null};
-function device(agent?:string|null){
-  const a=agent??'';
-  const browser=/Edg\//.test(a)?'Edge':/Firefox\//.test(a)?'Firefox':/Chrome\//.test(a)?'Chrome':/Safari\//.test(a)?'Safari':'a browser';
-  const system=/iPhone/.test(a)?'iPhone':/iPad/.test(a)?'iPad':/Android/.test(a)?'Android phone':/Windows/.test(a)?'Windows computer':/Mac OS/.test(a)?'Mac':/Linux/.test(a)?'Linux computer':'Computer';
-  return {name:system+', '+browser,phone:/iPhone|Android|iPad/.test(a)};
-}
 function SignIn({user}:{user:string}){
-  const list=useResource<Session[]>('/api/auth/list-sessions'),current=useResource<{session:{id:string}}|null>('/api/auth/get-session'),action=useAction();
+  const list=useResource<Session[]>('/api/auth/list-sessions'),current=useResource<{session:{id:string};user:{email:string}}|null>('/api/auth/get-session'),can=useResource<{emailChange:boolean}>('/api/account-capabilities'),action=useAction();
   const here=current.data?.session.id;
   const rows=[...list.data??[]].sort((a,b)=>Number(b.id===here)-Number(a.id===here)||b.updatedAt.localeCompare(a.updatedAt));
   return <Sheet title="Sign-in" id="sign-in"><Feedback error={list.error}/>{action.notice}
-    <Rows><RowItem shape={<Shape noun="process"><KeyRound/></Shape>} title="Password" detail="A change signs you out everywhere else.">
-        <Button variant="outline" onClick={()=>location.assign('/?account')}>Change it</Button></RowItem>
+    <Rows><RowItem shape={<Shape noun="process"><Mail/></Shape>} title="Email" detail={<span className="wrap-anywhere">{current.data?.user.email??'…'}</span>}>
+        {can.data?.emailChange&&<Button variant="outline" aria-label="Change it: email" onClick={()=>location.assign('/?account=email')}>Change it</Button>}</RowItem>
+      <RowItem shape={<Shape noun="process"><KeyRound/></Shape>} title="Password" detail="A change signs you out everywhere else.">
+        <Button variant="outline" aria-label="Change it: password" onClick={()=>location.assign('/?account')}>Change it</Button></RowItem>
       {rows.map(s=>{const d=device(s.userAgent);return <RowItem key={s.id} shape={<Shape noun="thing">{d.phone?<Smartphone/>:<Laptop/>}</Shape>} title={d.name}
         detail={s.id===here?'You are here now.':'Last used '+when(s.updatedAt,true)+'.'}>{s.id===here?<Tag tone="primary">Now</Tag>:
           <Button variant="outline" disabled={action.busy} aria-label={'Sign out '+d.name} onClick={()=>void action.act(async()=>{await api('/api/auth/revoke-session',{token:s.token});await list.reload();return d.name+' is signed out.';})}>Sign it out</Button>}</RowItem>;})}</Rows>
