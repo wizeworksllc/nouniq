@@ -38,7 +38,7 @@ const Privacy=()=><Paper title="Your data is yours." lead="This page says what w
     <p>No other company collects on our pages what you do over time and on other websites.</p></>},
   {id:'videos',title:'Videos in the guides',body:<p>Some guides have a video. The video comes from YouTube, a service of Google. Nothing comes from YouTube until you press play. When you press play, YouTube gets your internet address and can store notes in your browser. Then the <a href="https://policies.google.com/privacy">privacy rules of Google</a> apply to that video.</p>},
   {id:'see',title:'Who can see it',body:<><p><strong>Your company.</strong> People in your workspace see what their role lets them see. A question can be private. Then fewer people see the answer, and NounIQ writes down when an administrator looks at it.</p>
-    <p><strong>Two companies that help us.</strong> Microsoft keeps the data. Cloudflare carries it between you and us. See <a href="/subprocessors">who helps us</a>.</p>
+    <p><strong>Four companies that help us.</strong> Microsoft keeps the data. Cloudflare carries it between you and us. Resend sends our emails. Google keeps our mailbox. See <a href="/subprocessors">who helps us</a>.</p>
     <p><strong>Systems that your company connects.</strong> An administrator can connect other systems. Then your company decides what goes there.</p>
     <p><strong>Us.</strong> We look at the data in a workspace only to fix a problem, to keep NounIQ safe, or when the company asks us.</p>
     <p><strong>The law.</strong> If a court or the law makes us give data, we give only what we must. We tell you first, if the law lets us.</p>
@@ -179,11 +179,13 @@ const DataAgreement=()=><Paper title="The data agreement." lead="Lawyers call th
   {id:'first',title:'Which paper wins',body:<p>This agreement is part of our <a href="/terms">terms</a>. The limits in “If there is damage” also work here, as far as the law allows. For data about people, this agreement wins over the terms. A standard contract of the European Union wins over both.</p>},
   {id:'sign',title:'Do you need a signed copy?',body:<p><a href="/contact?topic=privacy">Write to us</a> with the name of your company. We send you a copy to sign.</p>}]}/>;
 
-const Helpers=()=><Paper title="Who helps us." lead="Lawyers call them subprocessors. They are the companies that work for us and can touch your data. There are two."
+const Helpers=()=><Paper title="Who helps us." lead="Lawyers call them subprocessors. They are the companies that work for us and can touch your data. There are four."
   parts={[
   {id:'list',title:'The list',body:<Grid head={['Company','What they do for us','What they can touch','Where']} rows={[
     ['Microsoft Azure','They run our servers and keep our database','Everything in NounIQ','Central US, United States'],
-    ['Cloudflare','They carry the traffic between you and us, and stop attacks','Your internet address, and the pages and forms on their way','In a city near you']]}/>},
+    ['Cloudflare','They carry the traffic between you and us, and stop attacks','Your internet address, and the pages and forms on their way','In a city near you'],
+    ['Resend','They send the emails of NounIQ, like codes, notices and password links','The email address and the text of each email','United States'],
+    ['Google Workspace','They keep our mailbox','What you write to us, by email or with the contact form','United States']]}/>},
   {id:'not',title:'Who is not on the list',body:<><p>We have no ad company, no company that counts visits, and no AI company.</p><p>Your company can connect its own systems to NounIQ, like Microsoft Entra. Those work for your company, not for us.</p></>},
   {id:'change',title:'If the list changes',body:<p>We change this page first. We tell the administrators of each workspace at least 30 days before a new company gets data.</p>}]}/>;
 

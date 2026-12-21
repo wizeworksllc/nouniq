@@ -4,6 +4,7 @@ import { connectionFor,grantMembership } from './entra.ts';
 import pg from 'pg';
 import { Kernel, type Identity } from './kernel.ts';
 import { sendMail } from './send-mail.ts';
+import { mailReady } from './smtp.ts';
 import { sendReceipt } from './send-receipt.ts';
 import { currentSetup } from './address-config.ts';
 import { publicLookup } from './address-dns.ts';
@@ -46,7 +47,7 @@ async function receipt(who:Identity){
 }
 
 async function notify(who:Identity) {
-  if(process.env.NOUNIQ_RELEASE&&!process.env.NOUNIQ_SMTP)return false;
+  if(process.env.NOUNIQ_RELEASE&&!mailReady())return false;
   const mail=await kernel.claimMail(who);
   if (!mail) return false;
   const result=await sendMail(mail,process.env.LOCAL_ORIGIN ?? 'http://localhost:4310');
