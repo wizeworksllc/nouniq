@@ -11,7 +11,7 @@ import {dispositions,type Disposition,type FollowupAssignment,type FollowupRepor
 import {executionFilter} from './execution-filter.ts';
 import {isCalendarDate} from './intake.ts';
 import type { IncomingMessage } from 'node:http';
-import type { Kernel } from './kernel.ts';
+import type { Identity, Kernel } from './kernel.ts';
 import { validate } from './definition.ts';
 
 export class InputError extends Error {}
@@ -40,6 +40,13 @@ function word(b: Body, key: string, max = 100) {
   if (typeof s !== 'string' || !s.trim() || s.length > max || s.includes('\0'))
     throw new InputError('Check the ' + key + ' field');
   return s.trim();
+}
+// The full id of a request, or its short number: the first 8 characters that the request page shows.
+async function requestNumber(k: Kernel, who: Identity, b: Body) {
+  const run = word(b, 'run').toLowerCase().replace(/^number\s+/, '');
+  if (runId.test(run)) return run;
+  if (!/^[0-9a-f]{8}[0-9a-f-]{0,27}$/.test(run)) throw new InputError('Use the number of the request.');
+  return k.findRun(who, run);
 }
 export async function taskReport(req:IncomingMessage):Promise<{report?:FollowupReport;revision?:number}>{
   if(!req.headers['transfer-encoding']&&Number(req.headers['content-length']??0)===0)return {};
@@ -687,9 +694,9 @@ export async function workspaceRequest(
         action:word(data,'action'),confirm:data.confirm===true});
     }
     case 'retention/hold':{
-      const run=word(data,'run');
-      if(!runId.test(run)||data.hold!==undefined&&typeof data.hold!=='boolean')throw new InputError('Check the request and hold.');
-      return k.messageHold(who,run,typeof data.hold==='boolean'?{hold:data.hold,revision:integer(data,'revision',1)}:undefined);
+      const run=await requestNumber(k,who,data);
+      if(data.hold!==undefined&&typeof data.hold!=='boolean')throw new InputError('Check the request and hold.');
+      return {run,...await k.messageHold(who,run,typeof data.hold==='boolean'?{hold:data.hold,revision:integer(data,'revision',1)}:undefined)};
     }
     case 'retention/save':
       return k.retention(who,{revision:integer(data,'revision',0),draft_days:data.draft_days===null?null:integer(data,'draft_days',1),
@@ -704,13 +711,13 @@ export async function workspaceRequest(
       if(data.confirm!==true)throw new InputError('Confirm permanent removal.');
       return k.retentionBatch(who,integer(data,'revision',1),word(data,'token',64));
     case 'files/dispose':{
-      const run=word(data,'run'),id=word(data,'id');
-      if(data.confirm!==true||!runId.test(run)||!runId.test(id))throw new InputError('Confirm the permanent removal of this attachment.');
+      const id=word(data,'id');
+      if(data.confirm!==true||!runId.test(id))throw new InputError('Confirm the permanent removal of this attachment.');
+      const run=await requestNumber(k,who,data);
       return k.disposeAttachment(who,run,id,integer(data,'revision',1),word(data,'digest',64),word(data,'reason',30));
     }
     case 'files/control':{
-      const run=word(data,'run');
-      if(!runId.test(run))throw new InputError('Use a full request ID.');
+      const run=await requestNumber(k,who,data);
       if(data.id===undefined)return k.fileControls(who,run);
       const id=word(data,'id');if(!runId.test(id))throw new InputError('Choose a file.');
       return k.fileControls(who,run,{id,revision:integer(data,'revision',1),action:word(data,'action'),reason:word(data,'reason',300)});

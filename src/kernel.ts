@@ -1,4 +1,4 @@
-import {backups,type BackupEdit,conversationHold,policy,savePolicy,cleanup,type Policy} from './retention.ts';
+import {backups,type BackupEdit,conversationHold,fullRun,policy,savePolicy,cleanup,type Policy} from './retention.ts';
 import {demandSeries} from './workforce.ts';
 import {draftTotals} from './draft-activity.ts';
 import {experience,rateRequest,ratingSummary} from './experience.ts';
@@ -2913,6 +2913,9 @@ export class Kernel {
 
   backupReview(who:Identity,page:number,edit?:BackupEdit){
     return this.command(who,'designer',cmd=>backups(cmd,page,edit),!!edit);
+  }
+  findRun(who:Identity,start:string){
+    return this.command(who,'designer',cmd=>fullRun(cmd,start));
   }
   messageHold(who:Identity,run:string,edit?:{hold:boolean;revision:number}){
     return this.command(who,'designer',cmd=>conversationHold(cmd,run,edit),true);
