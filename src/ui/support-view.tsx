@@ -1,5 +1,5 @@
 import {Alert,Button,Input} from '@wizeworks/silicaui-react';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Article,useGuides} from './knowledge.tsx';
 import {field,LinkButton} from './parts.tsx';
 import {AskForm} from './support-form.tsx';
@@ -75,15 +75,19 @@ export function Portal({slug}:{slug:string}){
   const work:Work={call,act,busy,error,notice,slug,site},[kind,key='']=page.split(/\/(.*)/s);
   const article=kind.startsWith('article-')?site.articles?.find(a=>'article-'+a.id===kind):undefined,form=kind==='ask'?site.forms.find(f=>f.topic===key):undefined;
   const inside=!!form||kind==='questions'||kind==='question';
-  const buttons=site.signedIn?<><LinkButton href="#questions" color={inside||article?undefined:'paper'} variant={inside||article?'outline':'solid'}><span className="max-md:sr-only">All my </span><span className="max-md:capitalize">questions</span>, {items.length}</LinkButton>
-    <Button variant="ghost" className={inside||article?'':'text-primary-content hover:text-base-content'} disabled={busy} onClick={()=>void act(async()=>{await call('logout',{});history.replaceState(null,'',location.pathname);location.reload();})}>Sign out</Button></>:
-    <LinkButton href="#questions" color={inside||article?undefined:'neutral'} variant={inside||article?'outline':'solid'}>Follow my question</LinkButton>;
+  const buttons=site.signedIn?<><LinkButton href="#questions" color="paper"><span className="max-md:sr-only">All my </span><span className="max-md:capitalize">questions</span>, {items.length}</LinkButton>
+    <Button variant="ghost" className="text-primary-content hover:text-base-content" disabled={busy} onClick={()=>void act(async()=>{await call('logout',{});history.replaceState(null,'',location.pathname);location.reload();})}>Sign out</Button></>:
+    <LinkButton href="#questions" color="neutral">Follow my question</LinkButton>;
+  // Signed out, the top bar is white. Signed in, it has the color of the company. It is the same on every page.
+  const shell=(body:ReactNode,plain=false)=><div className="flex min-h-dvh flex-col">{site.signedIn?<div className="bg-primary text-primary-content"><PortalTop slug={slug} site={site} onBrand>{buttons}</PortalTop></div>:
+    <div className="border-b border-base-300 bg-base-100"><PortalTop slug={slug} site={site}>{!plain&&buttons}</PortalTop></div>}{body}<PortalFoot site={site}/></div>;
+  const inner=(body:ReactNode)=><div className="flex flex-1 flex-col pt-6 pb-14 md:pt-8">{body}</div>;
 
-  if(article)return <div className={frame}><PortalTop slug={slug} site={site}>{buttons}</PortalTop><Article a={article}/><PortalFoot site={site}/></div>;
-  if(inside&&!site.signedIn)return <div className={frame}><PortalTop slug={slug} site={site}/><CodeSignIn work={work} done={load} about={form?.topic}/><PortalFoot site={site}/></div>;
-  if(inside)return <div className={frame}><PortalTop slug={slug} site={site}>{buttons}</PortalTop>{form?<AskForm key={form.topic+site.revision} work={work} form={form} draft={drafts.find(d=>d.topic===form.topic&&d.form_revision===site.revision)} reload={load}/>:
-    kind==='question'?<Question key={key} work={work} run={key} reload={load}/>:<Questions work={work} items={items} drafts={drafts} reload={load}/>}<PortalFoot site={site}/></div>;
+  if(article)return shell(inner(<Article a={article} all={site.articles??[]}/>));
+  if(inside&&!site.signedIn)return shell(inner(<CodeSignIn work={work} done={load} about={form?.topic}/>),true);
+  if(inside)return shell(inner(form?<AskForm key={form.topic+site.revision} work={work} form={form} draft={drafts.find(d=>d.topic===form.topic&&d.form_revision===site.revision)} reload={load}/>:
+    kind==='question'?<Question key={key} work={work} run={key} reload={load}/>:<Questions work={work} items={items} drafts={drafts} reload={load}/>));
   // Signed out, the page is white at the top and the color band holds the search. Signed in, the color band is the top.
-  if(!site.signedIn)return <div className="flex min-h-dvh flex-col"><div className="border-b border-base-300 bg-base-100"><PortalTop slug={slug} site={site}>{buttons}</PortalTop></div><Welcome site={site} guides={guides} drafts={drafts} error={error} notice={notice}/><PortalFoot site={site}/></div>;
-  return <div className="flex min-h-dvh flex-col"><div className="bg-primary text-primary-content"><PortalTop slug={slug} site={site} onBrand>{buttons}</PortalTop></div><Home site={site} guides={guides} items={items} drafts={drafts} error={error} notice={notice}/><PortalFoot site={site}/></div>;
+  if(!site.signedIn)return shell(<Welcome site={site} guides={guides} drafts={drafts} error={error} notice={notice}/>);
+  return shell(<Home site={site} guides={guides} items={items} drafts={drafts} error={error} notice={notice}/>);
 }
