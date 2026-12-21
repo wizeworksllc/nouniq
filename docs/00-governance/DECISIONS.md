@@ -58,3 +58,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-024 Decided 2026-12-21.** Every NounIQ email uses one template: design D, "cards and numbers", drawn with the SilicaUI email engine, with a plain text part and a "More help" list that goes to the right owner first. See [ADR-033](ADR-033-EMAIL-TEMPLATE.md).
 
 **D-025 Decided 2026-12-21.** Azure watches NounIQ from outside and sends alerts to support@nouniq.com, for about $5 a month. Still proposed: the database gets no standby yet. See [ADR-034](ADR-034-LAUNCH-OPERATIONS.md).
+
+**D-026 Decided 2026-12-21.** A team lead reads and answers customer questions, with their files. Answers marked "only the worker sees this" stay hidden, and requests from employees stay with the person who does the job. See [ADR-035](ADR-035-CUSTOMER-CONVERSATION.md).
