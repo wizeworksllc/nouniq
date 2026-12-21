@@ -135,8 +135,22 @@ The alert comes from Azure to support@nouniq.com. Its name says what stopped.
 4. The email line is wrong: `kubectl --context aks-sparx-prod-cus -n nouniq logs deploy/nouniq-worker --tail=50`, and the same with `--previous`. No work is lost. It waits in the database.
 5. Did it start after a release? Open Actions, Release, Run workflow and pick `rollback`.
 
-**`nouniq-database-stopped`**: see step 3. For lost data, use the restore plan in [the release guide](../../deploy/README.md).
+**`nouniq-database-stopped`**: see step 3. For lost data, use runbook 19.
 
 **`nouniq-database-disk`**: the disk is 80% full. Raise the size in wize-infrastructure. Azure cannot make a disk smaller again.
 
 **`nouniq-database-credits`**: the small server is busy for too long and gets slow soon. Find the cause first. Take a larger size if it comes back.
+
+## 19. The database lost data: restore the Azure backup
+
+Azure keeps 7 days. A restore always makes a **new** server. The old one stays as it is. In the rehearsal the new server was ready after 8 minutes.
+
+1. Stop new writes: `kubectl --context aks-sparx-prod-cus -n nouniq scale deployment nouniq-api nouniq-worker --replicas=0`. The site is down from here on.
+2. Pick the time just before the loss, in UTC. Everything after that time is gone in the new server.
+3. Restore: `az postgres flexible-server restore -g rg-sparx-prod-cus --name psql-nouniq-restored-cus --source-server psql-nouniq-prod-cus --restore-time 2026-12-21T09:59:40Z`. It takes the same network, size and passwords.
+4. Check it before you use it. Compare the count of each table with the old server, if that one still answers. Run `deploy/check-db.mjs` against the new server name with the two app logins.
+5. Switch: the server name is in `deploy/Release.ps1`, `deploy/migrate.yaml`, `deploy/personal-data.yaml` and `scripts/migrate-release.ts`. Change all four and release. The release also starts the pods again.
+6. Change the server in wize-infrastructure too, before its next release. Its alerts watch the old name.
+7. Tell the companies which minutes are lost. Keep the old server until everybody agrees that nothing is missing.
+
+**Rehearsed on 2026-12-21:** steps 2, 3 and 4. All 79 tables came back. The only difference was one event from after the restore point. Both app logins worked and the release check passed. We deleted the test server. **Not rehearsed:** steps 1, 5 and 6, because they stop the site.
