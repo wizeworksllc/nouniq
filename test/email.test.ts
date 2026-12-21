@@ -78,7 +78,9 @@ test('the admins hear when their own address is live, and why it is stuck',()=>{
   const base=claim('portal.address_live','designer',{run:null,definition:null,hostname:'help.kestrel.example'});
   const live=render(addressLetter(base,origin),origin);
   assert.equal(live.subject,'Your own address works');
-  assert.ok(live.html.includes('href="https://help.kestrel.example/"')&&live.text.includes('https://help.kestrel.example/'));
+  // The exact link, in both parts.
+  const page='https://help.kestrel.example/';
+  assert.ok(links(live.html).some(l=>l===page)&&live.text.split(/\s+/).some(w=>w===page));
   assert.ok(live.text.includes(origin+'/docs#domain'));
   const stuck=render(addressLetter({...base,event:'portal.address_stuck',problem:'Cloudflare said <no> (1411).'},origin),origin);
   assert.equal(stuck.subject,'Your own address needs help');
