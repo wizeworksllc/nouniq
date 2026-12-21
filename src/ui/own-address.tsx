@@ -28,11 +28,13 @@ const shortName=(a:Address)=>a.zone&&a.hostname.endsWith('.'+a.zone)?a.hostname.
 export function OwnAddress({url,slug,page}:{url:string;slug:string;page:string}){
   const at=url+'/address';
   const [quick,setQuick]=useState(false);
-  const now=useResource<Answer>(at,quick?5000:false);
+  // Keep the answer while the poll speed changes. Without it, the answer goes blank,
+  // the speed flips back, and the screen loads again and again.
+  const now=useResource<Answer>(at,quick?5000:false,'own-address');
   const a=useAction();
   const address=now.data?.address;
   const busy=!!address&&['waiting','pending','removing'].includes(address.state);
-  if(busy!==quick)setQuick(busy);
+  if(now.data&&busy!==quick)setQuick(busy);
   const send=(path:string,body:unknown,done:string)=>void a.act(async()=>{await api(at+path,body);await now.reload();changed();return done;});
   if(!open&&!address)return null;
   return <Sheet title="Your own address" id="own-address" lead={address?undefined:'Customers can open the page at an address of your company, such as help.yourcompany.com.'}>
