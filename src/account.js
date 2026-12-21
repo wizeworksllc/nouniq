@@ -20,6 +20,10 @@ async function request(path, body) {
       ? 'That was a lot of tries. Try again in ' + Math.ceil(delay) + (Math.ceil(delay) === 1 ? ' second.' : ' seconds.')
       : 'That was a lot of tries. Wait a moment.');
   }
+  if (path === 'sign-up/email' && response.status === 400) {
+    const { message, field } = await response.json().catch(() => ({}));
+    if (field === 'code') throw Object.assign(Error(message), { field });
+  }
   if (!response.ok) throw Error({
     'sign-in/email': 'This email and password do not match. Look at them again.',
     'sign-up/email': 'We cannot make this account. Look at your words, or sign in if you have an account.',
@@ -37,6 +41,7 @@ async function refresh() {
   const session = await request('get-session');
   if(session&&!new URLSearchParams(location.search).has('account'))return openWorkspace();
   if(session&&new URLSearchParams(location.search).get('account')==='email'&&(await can).emailChange)return changeEmail();
+  document.querySelector('#sign-code').hidden = true;
   document.querySelector('#guest').hidden = Boolean(session);
   document.querySelector('#member').hidden = !session;
   document.querySelector('#email').textContent = session?.user.email ?? '';
@@ -75,13 +80,33 @@ document.querySelector('#switch').addEventListener('click', event => {
 form.addEventListener('submit', event => submitAccountForm(event, async () => {
   const body = { email: form.elements.email.value, password: form.elements.password.value };
   if (creating) Object.assign(body, { name: form.elements.name.value, terms: form.elements.terms.checked });
-  await request(creating ? 'sign-up/email' : 'sign-in/email', body);
-  form.reset();
+  if (creating && (await can).signUpCode) { newcomer = body; return sendSignCode(); }
+  await enter(creating ? 'sign-up/email' : 'sign-in/email', body);
+}));
+async function enter(path, body) {
+  await request(path, body);
+  newcomer = null; form.reset();
   // The workspace validates its own session. Do not strand a successful
   // sign-in on this form if the optional account lookup is throttled.
   if(!new URLSearchParams(location.search).has('account'))return openWorkspace();
   await refresh();
-}));
+}
+// A new account needs the code from its inbox (ADR-037). Until then, the words stay in this page only.
+let newcomer = null, ticket = '';
+const signCodeForm = document.querySelector('#sign-code form');
+async function sendSignCode() {
+  const answer = await post('/api/account/sign-up/code', { email: newcomer.email });
+  ticket = answer.ticket;
+  signCodeForm.reset(); screen('sign-code', { new: answer.email });
+}
+signCodeForm.onsubmit = event => submitAccountForm(event, async () => {
+  await enter('sign-up/email', { ...newcomer, ticket, code: signCodeForm.elements.code.value });
+});
+document.querySelector('#sign-other').onclick = () => { screen('guest'); form.elements.email.focus(); };
+document.querySelector('#sign-again').onclick = async event => {
+  event.target.disabled = true;
+  try { await sendSignCode(); status.textContent = 'A new code is on its way.'; } catch (error) { failure(error); } finally { event.target.disabled = false; }
+};
 document.querySelector('#sign-out').addEventListener('click', async () => {
   try { await request('sign-out', {}); await refresh(); } catch (error) { failure(error); }
 });
@@ -151,8 +176,9 @@ function screen(id,values={}){
   document.title=now.querySelector('h1').textContent+' | NounIQ';
   (now.querySelector('form:not([hidden]) input')??now.querySelector('h1')).focus();
 }
-async function account(path,body){
-  const response=await fetch('/api/account/email'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+const account=(path,body)=>post('/api/account/email'+path,body);
+async function post(path,body){
+  const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
   const value=await response.json().catch(()=>({}));
   if(!response.ok)throw Object.assign(Error(value.error??'That did not work. Try it again.'),{field:value.field,status:response.status});
   return value;

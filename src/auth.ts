@@ -2,15 +2,17 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { Pool } from 'pg';
 import { rulesDate } from './company.ts';
+import { wrongCode } from './email-domains.ts';
+import type { SignUpCheck } from './email-proof.ts';
 
 // An old sign-in keeps an internet address and a browser name. The privacy page says that they go away within a day.
 // An old address goes away the same way, 7 days after its change (ADR-036).
 export async function forgetOldSignIns(accounts:Pool){
-  for(const table of ['session','verification','support_session','support_verification','email_change'])
+  for(const table of ['session','verification','support_session','support_verification','email_change','email_proof'])
     await accounts.query('DELETE FROM '+table+' WHERE "expiresAt"<now()');
 }
 
-export function localAuth(database: Pool, baseURL: string, secret: string, sendResetLink?:(email:string,url:string)=>Promise<void>) {
+export function localAuth(database: Pool, baseURL: string, secret: string, sendResetLink?:(email:string,url:string)=>Promise<void>, signUpCheck?:SignUpCheck) {
   return betterAuth({
     appName: 'NounIQ',
     baseURL,
@@ -25,13 +27,20 @@ export function localAuth(database: Pool, baseURL: string, secret: string, sendR
     // Nobody gets an account without a yes to the terms. We keep which version it was. The time is the creation time of the account.
     user: { additionalFields: { termsVersion: { type: 'string', required: false, input: false, returned: false } } },
     hooks: { before: createAuthMiddleware(async ctx => {
-      if (ctx.path === '/sign-up/email' && ctx.body?.terms !== true) throw new APIError('BAD_REQUEST', { message: 'Say yes to the terms first.' });
+      if (ctx.path !== '/sign-up/email') return;
+      const { terms, email, password, name, ticket, code } = ctx.body ?? {};
+      if (terms !== true) throw new APIError('BAD_REQUEST', { message: 'Say yes to the terms first.' });
+      if (!signUpCheck) return;
+      // A code works one time, so look at the other words before it.
+      if (typeof email !== 'string' || typeof name !== 'string' || !name.trim() || typeof password !== 'string' || password.length < 12 || password.length > 128)
+        throw new APIError('BAD_REQUEST', { message: 'Look at your name, your email and your password again.' });
+      if (!await signUpCheck(email, ticket, code)) throw new APIError('BAD_REQUEST', { message: wrongCode, field: 'code' });
     }) },
     databaseHooks: { user: { create: { before: async user => {
       // For 7 days, the old address of an account can take that account back. Until then, nobody else can use it.
       if ((await database.query('SELECT FROM email_change WHERE "oldEmail"=$1 AND "changedAt" IS NOT NULL AND "undoneAt" IS NULL AND "expiresAt">now()', [user.email])).rowCount)
         throw new APIError('UNPROCESSABLE_ENTITY', { message: 'User already exists. Use another email.' });
-      return { data: { ...user, termsVersion: rulesDate } };
+      return { data: { ...user, termsVersion: rulesDate, ...(signUpCheck ? { emailVerified: true } : {}) } };
     } } } },
     session: { cookieCache: { enabled: false } },
     rateLimit: { enabled: true },

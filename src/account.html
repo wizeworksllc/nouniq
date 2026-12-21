@@ -13,7 +13,7 @@
 <div class="my-auto flex w-full max-w-105 flex-col gap-4.5 py-10">
 <section id="guest" class="flex flex-col gap-4.5"><h1 id="title" class="m-0 text-title font-bold">Hello again</h1>
 <form id="account" class="m-0 flex flex-col gap-4.5" method="post" action="/api/auth/sign-in/email">
-<label id="name-field" class="m-0 flex flex-col gap-1.5 font-semibold" hidden>Your name<input class="input w-full font-normal" name="name" autocomplete="name" maxlength="120"></label>
+<label id="name-field" class="m-0 flex flex-col gap-1.5 font-semibold" hidden>Your name<input class="input w-full font-normal" name="name" autocomplete="name" maxlength="120" pattern=".*\S.*"></label>
 <label class="m-0 flex flex-col gap-1.5 font-semibold">Work email<input class="input w-full font-normal" name="email" type="email" autocomplete="username" placeholder="you@company.com" required></label>
 <div class="relative"><label class="m-0 flex flex-col gap-1.5 font-semibold">Password<input class="input w-full font-normal pr-20" name="password" type="password" autocomplete="current-password" required></label>
 <button class="show btn btn-ghost btn-primary btn-sm absolute top-8.5 right-1.5" type="button" aria-label="Show the password">Show</button><small id="signup-tip" hidden class="mt-1.5 block text-sm text-muted">12 letters or more. A short sentence works well.</small></div>
@@ -22,6 +22,11 @@
 <button class="btn btn-primary btn-lg w-full" id="submit">Sign in</button></form>
 
 <div class="flex flex-wrap justify-between gap-x-4 gap-y-1"><button class="btn btn-link btn-primary px-0 no-underline" id="switch" type="button">I am new here</button><button id="forgot" class="btn btn-link btn-primary px-0 no-underline" type="button" hidden>I forgot my password</button></div></section>
+<section id="sign-code" class="flex flex-col gap-4.5" hidden><div><h1 class="m-0 text-balance text-title font-bold" tabindex="-1">Look in your inbox</h1><p class="mt-2 mb-0 text-muted wrap-anywhere">We sent 8 numbers to <strong class="font-semibold text-base-content" data-new></strong>. They work for 10 minutes.</p></div><p class="problem alert alert-alarm m-0" role="alert" hidden></p>
+<form class="m-0 flex flex-col gap-4.5"><label class="m-0 flex flex-col gap-1.5 font-semibold">Your code<input class="input input-lg w-full text-2xl font-semibold tracking-[.22em] tabular-nums" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="12" required></label>
+<button class="btn btn-primary btn-lg w-full">Open my account</button></form>
+<div class="flex flex-wrap justify-between gap-x-4 gap-y-1"><button class="btn btn-link btn-primary px-0 no-underline" id="sign-other" type="button">Other address</button><button class="btn btn-link btn-primary px-0 no-underline" id="sign-again" type="button">New code</button></div>
+<p class="m-0 text-sm text-muted">Nothing there? Look in your spam folder. Do you have an account already? Then our email says so.</p></section>
 <section id="recovery" class="flex flex-col gap-4.5" hidden><div><h1 id="recovery-title" class="m-0 text-title font-bold">No problem</h1><p id="recovery-lead" class="mt-2 mb-0 text-muted">We send you a link to make a new password.</p></div>
 <form id="request-reset" class="m-0 flex flex-col gap-4.5"><label class="m-0 flex flex-col gap-1.5 font-semibold">Work email<input class="input w-full font-normal" name="email" type="email" autocomplete="email" placeholder="you@company.com" required></label>
 <button class="btn btn-primary btn-lg w-full">Send me the link</button></form>

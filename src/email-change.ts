@@ -4,6 +4,8 @@ import type {IncomingMessage} from 'node:http';
 import type {Pool,PoolClient} from 'pg';
 import type {localAuth} from './auth.ts';
 import {device} from './device.ts';
+import {emailPattern,wrongCode} from './email-domains.ts';
+import {doesNotFit} from './email-rules.ts';
 import {backLetter,changeCodeLetter,changedLetter,takenLetter} from './letters.ts';
 import type {AccountMail} from './recovery-mail.ts';
 import {limit} from './support-auth.ts';
@@ -14,14 +16,14 @@ import {body,InputError} from './workspace-api.ts';
 type Auth=ReturnType<typeof localAuth>;
 type Answer={status:number;value:unknown};
 type Row={id:string;userId:string;oldEmail:string;newEmail:string;codeHash:string|null;device:string|null;createdAt:Date;expiresAt:Date;changedAt:Date;undoneAt:Date|null};
-const wrongCode='This code is not right, or it is too old. Look at the newest email, or ask for a new code.';
 const tooMany:Answer={status:429,value:{error:'That was a lot of tries. Try again in 10 minutes.'}};
 const gone:Answer={status:410,value:{error:'This link is too old.'}};
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 // The old address may see where the account went, but not the whole address.
 export const masked=(email:string)=>email[0]+'•••@'+email.split('@')[1];
 
-export function emailChange(accounts:Pool,auth:Auth,secret:string,origin:string,mail:AccountMail|undefined){
+export function emailChange(accounts:Pool,auth:Auth,secret:string,origin:string,mail:AccountMail|undefined,
+  limits:(user:string)=>Promise<{title:string;domains:string[]}[]>=async()=>[]){
   const key=createHmac('sha256',secret).update('email-change').digest();
   const seal=(words:string)=>createHmac('sha256',key).update(words).digest('base64url');
   const same=(a:string,b:string)=>a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -59,10 +61,18 @@ export function emailChange(accounts:Pool,auth:Auth,secret:string,origin:string,
   }
   const tell=()=>void deliver().catch(()=>console.error('Account email delivery failed'));
 
+  // Each workspace of this person can have a list (ADR-037). The way back to an old address does not look at it.
+  async function outside(user:string,email:string):Promise<Answer|null>{
+    const error=doesNotFit(await limits(user),email.split('@')[1]);
+    return error?{status:400,value:{error,field:'newEmail'}}:null;
+  }
+
   async function begin(session:{id:string},user:{id:string;email:string},headers:Headers,input:Record<string,unknown>):Promise<Answer>{
     const fresh=typeof input.newEmail==='string'?input.newEmail.toLowerCase().trim():'';
-    if(fresh.length>254||!/^[-a-z0-9._+%']+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(fresh))throw new InputError('Look at the new email again.');
+    if(fresh.length>254||!emailPattern.test(fresh))throw new InputError('Look at the new email again.');
     if(fresh===user.email)throw new InputError('This is your email now. Type a different one.');
+    const no=await outside(user.id,fresh);
+    if(no)return no;
     if(typeof input.password!=='string'||!input.password)throw new InputError('Type your password.');
     if(limit('email-password:'+user.id,10))return tooMany;
     try{await auth.api.verifyPassword({headers,body:{password:input.password}});}
@@ -95,6 +105,8 @@ export function emailChange(accounts:Pool,auth:Auth,secret:string,origin:string,
       AND "expiresAt">now() AND tries<5 RETURNING *`,[user.id,session.id])).rows[0];
     const wrong:Answer={status:400,value:{error:wrongCode,field:'code'}};
     if(!row?.codeHash||!same(row.codeHash,seal(row.id+':'+code)))return wrong;
+    const no=await outside(user.id,row.newEmail);
+    if(no)return no;
     try{
       const done=await together(async db=>{
         const now=(await db.query('SELECT email FROM "user" WHERE id=$1 FOR UPDATE',[user.id])).rows[0]?.email;

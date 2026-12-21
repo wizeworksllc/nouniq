@@ -30,7 +30,7 @@ export async function ownService(cmd:Command,id:string,revision:number){
 export type Asks={approvals:number;held:number;mail:number;receipts:number;stopped:number;schedules:number;files:number;paused:boolean;
   webhooks:{connection:string;definition:string;count:number}[];services:{id:string;definition:string;issue:string}[];backup:'none'|'late'|'failed'|'fine'};
 export type Settings={asks:Asks;facts:{people:number;workers:number;managers:number;administrators:number;suspended:number;invites:number;teams:number;covers:number;
-  live:number;types:number;schedules:number;mapped:number;connections:number;mail:number;topics:number|null;keeps:number;backupHours:number|null;latest:string|null}};
+  live:number;types:number;schedules:number;mapped:number;connections:number;mail:number;emails:string[]|null;topics:number|null;keeps:number;backupHours:number|null;latest:string|null}};
 export async function settingsPage(cmd:Command):Promise<Settings>{
   const {db,who}=cmd,services=(await serviceReadiness(cmd) as Service[]).filter(s=>!s.retired&&s.version!==null);
   const n=(await db.query(`SELECT
@@ -48,6 +48,7 @@ export async function settingsPage(cmd:Command):Promise<Settings>{
     (SELECT count(*)::int FROM kernel.memberships WHERE tenant=$1 AND role='designer') AS administrators,
     (SELECT count(*)::int FROM kernel.member_access WHERE tenant=$1 AND suspended) AS suspended,
     (SELECT count(*)::int FROM kernel.invites WHERE tenant=$1 AND redeemed_by IS NULL AND revoked_at IS NULL AND expires_at>now()) AS invites,
+    (SELECT domains FROM kernel.email_rules WHERE tenant=$1 AND enabled) AS emails,
     (SELECT count(*)::int FROM kernel.teams WHERE tenant=$1) AS teams,
     (SELECT count(*)::int FROM kernel.approval_coverage WHERE tenant=$1 AND cancelled_at IS NULL AND starts_at<=now() AND ends_at>now()) AS covers,
     (SELECT count(*)::int FROM kernel.noun_types WHERE tenant=$1) AS types,
@@ -64,7 +65,7 @@ export async function settingsPage(cmd:Command):Promise<Settings>{
       services:services.filter(s=>s.issues.length).map(s=>({id:s.id,definition:s.definition,issue:s.issues[0]})),
       backup:!copy?'none':copy.failed&&(!copy.latest||new Date(copy.failed)>new Date(copy.latest))?'failed':copy.overdue?'late':'fine'},
     facts:{people:n.people,workers:n.workers,managers:n.managers,administrators:n.administrators,suspended:n.suspended,invites:n.invites,teams:n.teams,covers:n.covers,live:services.filter(s=>!s.child_only).length,
-      types:n.types,schedules:n.schedules,mapped:n.mapped,connections:n.connections,mail:n.mail,topics:n.topics,keeps:n.keeps??0,backupHours:copy?.hours??null,latest:copy?.latest??null}};
+      types:n.types,schedules:n.schedules,mapped:n.mapped,connections:n.connections,mail:n.mail,emails:n.emails,topics:n.topics,keeps:n.keeps??0,backupHours:copy?.hours??null,latest:copy?.latest??null}};
 }
 
 export type AccessRow={actor:string;name:string;teams:string[];roles:string[];suspended:boolean;revision:number;protected:boolean;me:boolean;last:string|null};

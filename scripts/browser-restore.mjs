@@ -1,4 +1,4 @@
-import {submitSignup} from './browser-signup.mjs';
+import {signUpSubject,submitSignup} from './browser-signup.mjs';
 // Standalone rehearsal for the dedicated integration Compose stack. All accounts and stores are synthetic.
 import {execFileSync} from 'node:child_process';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -28,7 +28,7 @@ async function waitFor(check){
   for(let i=0;i<120;i++){const result=await check();if(result)return result;await new Promise(r=>setTimeout(r,500));}
   throw Error('Timed out waiting for the restored service');
 }
-async function mail(port){return (await (await fetch(origin(port)+'/api/v1/search?query='+encodeURIComponent('to:'+email))).json()).messages;}
+async function mail(port){return (await (await fetch(origin(port)+'/api/v1/search?query='+encodeURIComponent('to:'+email))).json()).messages.filter(m=>m.Subject!==signUpSubject);}
 let stopped=false,created=false;
 try{
   await page.goto(origin(sourcePort)+'/login');

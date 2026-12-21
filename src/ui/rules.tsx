@@ -47,6 +47,7 @@ const Privacy=()=><Paper title="Your data is yours." lead="This page says what w
   {id:'long',title:'How long we keep it',body:<><Grid head={['What','How long']} rows={[
     ['Your account','Until you ask us to delete it'],
     ['Your old email address','We delete it within a day after the 7 days to undo a change'],
+    ['The email of somebody that a company invites','We delete the part before the @ within a day after the code is used or too old'],
     ['A sign-in to a workspace','It ends after 7 days without a visit, or when you sign out'],
     ['A sign-in to a support page','It ends after one hour'],
     ['The internet address and browser of a sign-in','We delete them within a day after the sign-in ends'],
@@ -210,12 +211,13 @@ const Safety=()=><Paper title="How we keep it safe." lead="No big words. This is
   {id:'sign',title:'Signing in',body:<Points>{[
     'A password has 12 letters or more. We keep only a scrambled form (scrypt).',
     'When you make a new password with a link from an email, we sign you out everywhere.',
+    'To make an account, you need a code of 8 numbers that we send to your email.',
     'To change your email, you need your password and a code that we send to the new address. For 7 days, the old address can undo it.',
     'A customer signs in with a code of 8 numbers. It works for 10 minutes and stops after 5 wrong tries.',
     'An administrator can stop a person at any time. The next click of that person does not work.',
     'We slow down anybody who tries too often.']}</Points>},
   {id:'history',title:'The history',body:<><p>NounIQ writes down who did what, and when. The app may add a line, but the database does not let it change or delete one.</p>
-    <p>When you change your email, the administrators of your company see that it changed, and the part after the @. They do not see the whole address.</p>
+    <p>When you change your email, the administrators of your company see that it changed, and the part after the @. They do not see the whole address.</p><p>A company can say which email addresses may join. Then its administrators see the part after the @ of the people in the company.</p>
     <p>When an administrator looks at private answers or at the access list, that is a line too.</p></>},
   {id:'web',title:'On the way and at rest',body:<Points>{[
     'The connection to your browser is encrypted. That means that nobody on the way can read it.',

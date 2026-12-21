@@ -1,5 +1,6 @@
 import {button,label,heading,css,say,pause,show,click,see,type,pick,scroll} from '../steps.mjs';
 
+// This video cannot read an email yet. Run the stack without account mail for it, or it stops at the sign-up code (ADR-037).
 // Jordan makes an account and a workspace, and finds where to invite the team.
 export default (demo,more)=>({path:'/signup',scenes:[
   {name:'Make an account',steps:[

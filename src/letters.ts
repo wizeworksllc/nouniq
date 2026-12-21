@@ -150,6 +150,35 @@ export function changeCodeLetter(code:string,origin:string):Letter{
     help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone typed this address in NounIQ.'}]
   };
 }
+// The code that opens a new account (ADR-037).
+export function signUpLetter(code:string,origin:string):Letter{
+  return {
+    subject:'Your code for NounIQ',preview:'Type it to open your new account. It works for 10 minutes.',badge:'key-calm',
+    headline:'Your code for NounIQ',lead:'Type it in NounIQ to open your new account.',
+    card:{label:'Your code',code,facts:[{label:'Works for',value:'10 minutes'},{label:'Use it',value:'One time'}]},
+    aside:{title:'Not you?',text:'You can ignore this email. Nobody gets an account with your address without the code. Do not give it to anybody.'},
+    help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone typed this address in NounIQ.'}]
+  };
+}
+// To an account from before, the first time that a workspace checks the address.
+export function proveLetter(code:string,origin:string):Letter{
+  return {
+    subject:'Your code to join a workspace',preview:'Type it in NounIQ. It works for 10 minutes.',badge:'key-calm',
+    headline:'Your code to join a workspace',lead:'The workspace checks who comes in. Type the code in NounIQ to show that this address is yours.',
+    card:{label:'Your code',code,facts:[{label:'Works for',value:'10 minutes'},{label:'Use it',value:'One time'}]},
+    aside:{title:'Not you?',text:'Do not give the code to anybody. Somebody else is in your account. Make a new password now.'},
+    help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone uses a NounIQ account with this address.'}]
+  };
+}
+export function haveLetter(origin:string):Letter{
+  return {
+    subject:'You have a NounIQ account already',preview:'Someone tried to make a new account with this address.',badge:'mail-mist',
+    headline:'You have a NounIQ account already',lead:'Someone tried to make a new account with this address. Nothing changed.',
+    button:{label:'Sign in',href:origin+'/login'},
+    aside:{title:'Was it you?',text:'Sign in with this address. You can make a new password there. Not you? You can ignore this email.'},
+    help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone typed this address in NounIQ.'}]
+  };
+}
 // To an address that has an account already. The screen of the other person says nothing about it.
 export function takenLetter(origin:string):Letter{
   return {

@@ -18,6 +18,7 @@ import {QueueHealth} from './queue-health.tsx';
 import {Safety} from './retention.tsx';
 import {Schedules} from './schedules.tsx';
 import {Services} from './services.tsx';
+import {Emails} from './emails.tsx';
 import {Settings} from './settings.tsx';
 import {WhoChanged} from './who-changed.tsx';
 import {WorkflowTransfer} from './workflow-transfer.tsx';
@@ -45,6 +46,7 @@ export function Admin({base,view,query,go,actor,w,onDirty}:Props){
 function Setting({base,area,go,w}:{base:string;area:string;go:Go;w:Workspace}){
   switch(area){
     case 'Access':return <Access base={base} start="" go={go}/>;
+    case 'Emails':return <Emails base={base} go={go}/>;
     case 'Directory':return <Things base={base} role="designer" initial="" go={go} canAsk={false}/>;
     case 'Services':return <Services base={base} go={go}/>;
     case 'Automation':return <Schedules base={base} go={go}/>;

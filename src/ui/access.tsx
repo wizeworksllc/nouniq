@@ -1,7 +1,8 @@
-import {Button,Checkbox,DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger,Input,NativeSelect,SearchInput,Table} from '@wizeworks/silicaui-react';
+import {Button,Checkbox,DropdownMenu,DropdownMenuContent,DropdownMenuItem,DropdownMenuTrigger,Fieldset,FieldsetLegend,Input,NativeSelect,Radio,SearchInput,Table} from '@wizeworks/silicaui-react';
 import {Ellipsis,TriangleAlert} from 'lucide-react';
 import {Fragment,useState} from 'react';
 import type {AccessPage,AccessRow} from '../admin-page.ts';
+import {atList,type EmailRules} from '../email-domains.ts';
 import {api,Feedback,pageFrom,useAction,useResource,type Person,type Role} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
@@ -57,17 +58,22 @@ export function Access({base,start,go}:{base:string;start:string;go:Go}){
     <Invites base={base}/></div>;
 }
 
-type Invite={id:string;role:Role;expires_at:string;issuer:string;recipient:string|null;status:string};
+type Invite={id:string;role:Role;expires_at:string;address:string|null;issuer:string;recipient:string|null;status:string};
 function Invites({base}:{base:string}){
   const [index,turn]=useState(0),list=useResource<{rows:Invite[];more:boolean}>(base+'invites?page='+index,15000,base),[role,setRole]=useState('initiator'),[made,setMade]=useState<{code:string;id:string}>(),a=useAction();
+  // With an email list, a code is for the list, or for one other person (ADR-037).
+  const rules=useResource<EmailRules>(base+'email-rules').data,[one,setOne]=useState(false),[email,setEmail]=useState(''),address=rules?.on&&one?email.trim():null;
   const states:Record<string,string>={Accepted:'Here now',Revoked:'Stopped',Expired:'Too late'};
   const waiting=list.data?.rows.filter(i=>i.status==='Pending')??[],used=list.data?.rows.filter(i=>i.status!=='Pending')??[],turns=<Turns page={index} more={!!list.data?.more} turn={turn} label="More codes"/>;
-  return <div className="grid items-start gap-4 lg:grid-cols-2"><Sheet title="Invite somebody" id="invite-person" lead="You get a code. Send it to the person yourself. It works one time, for 24 hours."><div className="flex flex-wrap items-end gap-3">
-        <label className={field+' min-w-0 flex-[1_1_12rem]'}>The person can<NativeSelect value={role} onChange={e=>{setMade(undefined);setRole(e.target.value);}}>{jobs.map(([r])=><option key={r} value={r}>{joins[r]}</option>)}</NativeSelect></label>
-        <Button color="primary" disabled={a.busy} onClick={()=>void a.act(async()=>{setMade(await api<{code:string;id:string}>(base+'invites',{role}));turn(0);await list.reload();changed();})}>Make a code</Button></div>{a.notice}
+  return <div className="grid items-start gap-4 lg:grid-cols-2"><Sheet title="Invite somebody" id="invite-person" lead="You get a code. Send it to the person yourself. It works one time, for 24 hours."><form className={'m-0 flex '+(rules?.on?'flex-col items-start gap-4':'flex-wrap items-end gap-3')} onSubmit={e=>{e.preventDefault();void a.act(async()=>{setMade(await api<{code:string;id:string}>(base+'invites',{role,...(address===null?{}:{address})}));turn(0);await list.reload();changed();});}}>
+        <label className={field+(rules?.on?' w-full':' min-w-0 flex-[1_1_12rem]')}>The person can<NativeSelect value={role} onChange={e=>{setMade(undefined);setRole(e.target.value);}}>{jobs.map(([r])=><option key={r} value={r}>{joins[r]}</option>)}</NativeSelect></label>
+        {rules?.on&&<Fieldset className="m-0 w-full min-w-0 border-0 p-0"><FieldsetLegend className="mb-1 font-semibold">Who can use the code</FieldsetLegend>{([[false,'An address from your list',atList(rules.domains.map(d=>d.domain)).replace(/ and (?=[^ ]*$)/,' or ')],[true,'One other address','For a helper from outside, for example']] as const).map(([value,title,detail])=><label key={title} className="m-0 flex cursor-pointer items-start gap-3 py-2 font-normal">
+          <Radio name="who-can-use" color="primary" className="mt-0.5 flex-none" checked={one===value} onChange={()=>{setOne(value);setMade(undefined);}}/><span className="min-w-0 wrap-anywhere"><span className="block font-semibold">{title}</span><span className="block text-sm text-muted">{detail}</span></span></label>)}</Fieldset>}
+        {address!==null&&<label className={field+' w-full'}>Their email<Input required type="email" maxLength={254} autoComplete="off" placeholder="name@other-company.com" value={email} onChange={e=>{setEmail(e.target.value);setMade(undefined);}}/><small>The code works only for this address.</small></label>}
+        <Button type="submit" color="primary" disabled={a.busy}>Make a code</Button></form>{a.notice}
       {made&&<div className="flex flex-wrap items-end gap-3"><label className={field+' min-w-0 flex-[1_1_12rem]'}>The code<Input readOnly value={made.code} onFocus={e=>e.target.select()}/></label><Button variant="outline" onClick={()=>void a.act(async()=>{await navigator.clipboard.writeText(made.code);return 'Copied.';})}>Copy it</Button></div>}</Sheet>
     <Sheet title="Waiting to join" id="waiting-to-join"><Feedback error={list.error}/>{list.data&&!waiting.length&&<p className="m-0 text-muted">Nobody waits now.</p>}
-      <Rows>{waiting.map(i=><RowItem key={i.id} title={'Can '+(joins[i.role]??'change settings')} detail={'Until '+when(i.expires_at,true)+'. '+i.issuer+' made the code.'}><Button variant="outline" size="sm" disabled={a.busy} aria-label={'Stop the code that '+i.issuer+' made'} onClick={()=>void a.act(async()=>{await api(base+'invites/revoke',{id:i.id});if(made?.id===i.id)setMade(undefined);await list.reload();changed();return 'The code does not work anymore.';})}>Stop it</Button></RowItem>)}</Rows>
+      <Rows>{waiting.map(i=><RowItem key={i.id} title={'Can '+(joins[i.role]??'change settings')} detail={(i.address?'Only '+i.address+'. ':rules?.on?'An address from your list. ':'')+'Until '+when(i.expires_at,true).replace(/^To/,'to')+'. '+i.issuer+' made the code.'}><Button variant="outline" size="sm" disabled={a.busy} aria-label={'Stop the code that '+i.issuer+' made'} onClick={()=>void a.act(async()=>{await api(base+'invites/revoke',{id:i.id});if(made?.id===i.id)setMade(undefined);await list.reload();changed();return 'The code does not work anymore.';})}>Stop it</Button></RowItem>)}</Rows>
       {waiting.length===10&&turns}{(used.length>0||index>0)&&<Fold title="Codes from before"><Rows>{used.map(i=><RowItem key={i.id} title={i.recipient??'Can '+(joins[i.role]??'change settings')} detail={i.issuer+' made the code.'}><Tag tone={i.status==='Accepted'?'primary':'neutral'}>{states[i.status]??i.status}</Tag></RowItem>)}</Rows>{waiting.length<10&&turns}</Fold>}</Sheet></div>;
 }
 

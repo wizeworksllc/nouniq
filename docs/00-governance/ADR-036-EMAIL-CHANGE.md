@@ -1,6 +1,6 @@
 # ADR-036: a person changes the email of an account
 
-**Status:** Accepted. The list of allowed email domains is still proposed.  
+**Status:** Accepted. [ADR-037](ADR-037-EMAIL-LIST.md) adds the list of allowed addresses.  
 **Date:** 2026-12-21  
 **Owner:** Brandon Korous
 
@@ -35,17 +35,6 @@ Somebody who still reads the old mailbox can take the account back for 7 days. T
 The limits on how often somebody can ask for a code count for each web pod. The limit of 5 tries is in the database.
 
 The trigger on the account table belongs to the database owner. A staged copy of one workspace has no accounts, so it has no trigger.
-
-## Proposed next: allowed email domains
-
-An administrator writes a list for a workspace, such as `kestrel.example`. An empty list means "everybody", as today. Jira, Freshservice and Zendesk have such a list.
-
-- **Join:** a person outside the list cannot use an invitation code.
-- **Change:** a member cannot change to an address outside the list.
-- **Members from before:** they stay, and the administrator sees who is outside the list.
-- **Needed first:** a sign-up must prove its address with a code. Without that, anybody can type an address of the company.
-
-One person can be in more than one workspace. The change must then fit the list of each one. The owner decides about this.
 
 ## Verification
 

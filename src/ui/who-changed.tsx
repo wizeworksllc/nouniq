@@ -2,6 +2,7 @@ import {Button,Input} from '@wizeworks/silicaui-react';
 import {Download,Settings as Gear} from 'lucide-react';
 import {useEffect,useState} from 'react';
 import type {AuditKind,AuditRow,Names} from '../admin-page.ts';
+import {listWords} from '../email-domains.ts';
 import {api,Feedback,useAction,useResource} from './common.tsx';
 import type {Destination,Go} from './frame.tsx';
 import {Face,firstName,Heading,listOf,RowItem,Rows,Shape,Sheet,when} from './parts.tsx';
@@ -20,8 +21,8 @@ export const words:Record<string,Say>={
   'service.owner_changed':r=>'looks after '+name(r)+' now.','service.policy_updated':r=>'changed the hours or the promises of '+name(r)+'.','service.recertified':r=>'checked '+name(r)+'. It is still right.','service.defaults_applied':r=>'filled in the empty settings of '+name(r)+'.','service.update_published':r=>'wrote a note for people who ask for '+name(r)+'.',
   'service.update_withdrawn':r=>'took back a note about '+name(r)+'.','service.update_response':r=>'answered a note about '+name(r)+'.',
   'schedule.created':r=>'made a plan: '+name(r)+' starts by itself.','schedule.paused':r=>'stopped the plan for '+name(r)+'.','schedule.resumed':r=>'started the plan for '+name(r)+' again.','schedule.rescheduled':r=>'moved the next '+name(r)+'.','schedule.started':r=>'started '+name(r)+' because of a plan.','schedule.blocked':r=>'could not start '+name(r)+'.',
-  'membership.roles_changed':(r,c)=>'changed what '+(r.about??'somebody')+' can do. Now: '+rolesOf(c.to)+'.','membership.email_changed':(_,c)=>'changed the email address for sign-in. '+(c.from===c.to?'It still ends with @'+c.to+'.':'It ended with @'+c.from+'. Now it ends with @'+c.to+'.'),'membership.suspended':r=>'took all access away from '+(r.about??'somebody')+'.','membership.restored':r=>'gave '+(r.about??'somebody')+' the access back.',
-  'invitation.created':(_,c)=>'made a code for somebody who can '+(can[String(c.role)]??'come in')+'.','invitation.redeemed':()=>'joined with a code.','invitation.revoked':()=>'stopped a code.',
+  'membership.roles_changed':(r,c)=>'changed what '+(r.about??'somebody')+' can do. Now: '+rolesOf(c.to)+'.','membership.email_changed':(_,c)=>'changed the email address for sign-in. '+(c.from===c.to?'It still ends with @'+c.to+'.':'It ended with @'+c.from+'. Now it ends with @'+c.to+'.'),'membership.email_rules_changed':(_,c)=>listWords(c),'membership.suspended':r=>'took all access away from '+(r.about??'somebody')+'.','membership.restored':r=>'gave '+(r.about??'somebody')+' the access back.',
+  'invitation.created':(_,c)=>'made a code for somebody who can '+(can[String(c.role)]??'come in')+'.'+(c.domain?' Only one address at '+c.domain+' can use it.':''),'invitation.redeemed':()=>'joined with a code.','invitation.revoked':()=>'stopped a code.',
   'team.created':()=>'made a team.','team.member_added':r=>'put '+(r.about??'somebody')+' in '+(r.team??'a team')+'.','team.member_removed':r=>'took '+(r.about??'somebody')+' out of '+(r.team??'a team')+'.','team.capacity_changed':r=>'changed the hours of '+(r.about??'somebody')+' in '+(r.team??'a team')+'.','team.capacity_ended':r=>'stopped the hours of '+(r.about??'somebody')+' in '+(r.team??'a team')+'.',
   'provider.limits_changed':r=>'changed how much work '+(r.about??'somebody')+' gets.','reporting_line.updated':(r,c,who)=>c.manager?'made '+who(c.manager)+' the manager of '+(r.about??'somebody')+'.':'took away the manager of '+(r.about??'somebody')+'.','approval_group.saved':()=>'changed a group that decides.','approval_group.member_removed':r=>'took '+(r.about??'somebody')+' out of a group that decides.',
   'identity.mapping_changed':(r,c)=>(c.objectId?'connected ':'disconnected ')+(r.about??'somebody')+(c.objectId?' to':' from')+' a Microsoft account.','directory.dispatch_paused':()=>'turned the Microsoft connection off.','directory.dispatch_resumed':()=>'turned the Microsoft connection on.',
@@ -51,6 +52,7 @@ function open(r:AuditRow):Destination|undefined{
   if(r.run)return to('Requests',r.run);
   if(/^(draft|version)\./.test(r.event))return to('Changes',r.definition);
   if(/^service\./.test(r.event))return to('Administration','Services');
+  if(r.event==='membership.email_rules_changed')return to('Administration','Emails');
   if(/^membership\./.test(r.event)&&r.about)return to('Access',r.about);
   if(/^(team|provider|reporting_line|approval_group)\./.test(r.event))return to('Administration','Teams');
   if(/^(retention|messages)\./.test(r.event))return to('Administration','Safety');

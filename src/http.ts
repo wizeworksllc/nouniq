@@ -13,6 +13,7 @@ import { readdirSync,readFileSync } from 'node:fs';
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node';
 import type { localAuth } from './auth.ts';
 import type {emailChange} from './email-change.ts';
+import type {EmailProof} from './email-proof.ts';
 import { InvalidPublication, type Kernel } from './kernel.ts';
 import { workspaceRequest, taskReport, InputError, uuidPattern } from './workspace-api.ts';
 
@@ -82,7 +83,7 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
 }
 
 // zone: the support zone, such as nouniq.support. Empty keeps every support page at /support/<slug>.
-export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>,change?:ReturnType<typeof emailChange>) {
+export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>,change?:ReturnType<typeof emailChange>,proof?:EmailProof) {
   const handleAuth = toNodeHandler(auth);
   // The settings page shows each support address before it is saved, so it must know the zone.
   // It also says if a company can connect its own address yet (ADR-031).
@@ -210,10 +211,15 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         return reply(response.status,response.value);
       }
       if(req.method==='GET' && path==='/api/account-capabilities')
-        return reply(200,{passwordRecovery:!!auth.options.emailAndPassword?.sendResetPassword,emailChange:!!change?.on});
+        return reply(200,{passwordRecovery:!!auth.options.emailAndPassword?.sendResetPassword,emailChange:!!change?.on,signUpCode:!!proof?.on});
       if(change&&(path==='/api/account/email'||path.startsWith('/api/account/email/'))){
         if(req.method!=='GET'&&req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
         const answer=await change.serve(req,path);
+        return reply(answer.status,answer.value);
+      }
+      if(proof&&(path==='/api/account/sign-up/code'||path.startsWith('/api/account/proof/'))){
+        if(req.method!=='GET'&&req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
+        const answer=await proof.serve(req,path,async()=>(await auth.api.getSession({headers:fromNodeHeaders(req.headers)}))?.user);
         return reply(answer.status,answer.value);
       }
       if (path.startsWith('/api/auth/')) {
@@ -239,7 +245,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         return await download(res,()=>kernel.requestDraftFile({tenant:draftFile[1],actor:session.user.id},draftFile[2],Number(draftFile[3]),draftFile[4]));
       }
       if (!match) {
-        const result = await workspaceRequest(req,path,session.user,kernel);
+        const result = await workspaceRequest(req,path,session.user,kernel,proof);
         if (result === undefined) return reply(404,{ error:'Unknown endpoint' });
         return reply(200,result);
       }

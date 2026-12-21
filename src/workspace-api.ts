@@ -13,6 +13,9 @@ import {isCalendarDate} from './intake.ts';
 import type { IncomingMessage } from 'node:http';
 import type { Identity, Kernel } from './kernel.ts';
 import { validate } from './definition.ts';
+import {domainOf,type EmailRules} from './email-domains.ts';
+import type {EmailProof} from './email-proof.ts';
+import {inviteAddress} from './email-rules.ts';
 
 export class InputError extends Error {}
 export const uuidPattern = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -68,8 +71,9 @@ function integer(b: Body, key: string, min: number) {
 export async function workspaceRequest(
   req: IncomingMessage,
   path: string,
-  user: { id: string; name: string },
-  k: Kernel
+  user: { id: string; name: string; email?: string; emailVerified?: boolean },
+  k: Kernel,
+  proof?: EmailProof
 ) {
   const post = req.method === 'POST';
   const route=tenantRoute.exec(path)?.[2];
@@ -86,7 +90,10 @@ export async function workspaceRequest(
     }
     if (req.method === 'GET') return k.workspaces(user.id);
   }
-  if (path === '/api/workspaces/join' && post) return k.join(user.id, user.name, word(data, 'code'));
+  if (path === '/api/workspaces/join' && post) {
+    const answer = await k.join(user.id, user.name, word(data, 'code'), user.email, user.emailVerified);
+    return answer.tenant ? answer : { ...answer, email: user.email };
+  }
   const match = tenantRoute.exec(path);
   if (!match) return undefined;
   const who = { tenant: match[1], actor: user.id };
@@ -141,6 +148,14 @@ export async function workspaceRequest(
   if(action==='look-alike'&&req.method==='GET')return k.lookAlike(who);
   if(action==='workflow-list'&&req.method==='GET')return k.workflowList(who);
   if(action==='settings'&&req.method==='GET')return k.settingsPage(who);
+  if(action==='email-rules'&&(post||req.method==='GET')){
+    if(post){
+      if(typeof data.on!=='boolean'||!Array.isArray(data.domains)||data.domains.length>1000)throw new InputError('Check the list of addresses.');
+      if(data.on&&!proof?.on)throw new InputError('NounIQ cannot send email here, so it cannot check an address.');
+      await k.saveEmailRules(who,{on:data.on,domains:data.domains,revision:integer(data,'revision',0)});
+    }
+    return emailPage(await k.emailRules(who),domainOf(user.email),proof);
+  }
   if(action==='admin-names'&&req.method==='GET')return k.adminNames(who);
   if(action==='access-page'&&req.method==='GET'){
     const params=new URL(req.url!,'http://localhost').searchParams,term=(params.get('term')??'').trim(),page=Number(params.get('page')??0);
@@ -786,7 +801,9 @@ export async function workspaceRequest(
       const role = data.role;
       if (role !== 'provider' && role !== 'initiator' && role !== 'manager')
         throw new InputError('Choose a workspace role');
-      return k.invite(who, role);
+      const address=inviteAddress(data.address);
+      if(address&&!proof?.on)throw new InputError('NounIQ cannot send email here, so it cannot check an address.');
+      return k.invite(who, role, address);
     }
     case 'drafts': {
       try {
@@ -831,6 +848,15 @@ export async function workspaceRequest(
       return {completed:await k.complete(who,run,word(data,'node',256),verdict,undefined,review)};
     }
   }
+}
+
+// The kernel says who is in. The account side says how their addresses end. Nobody gets the whole address (ADR-037).
+async function emailPage(rules:Awaited<ReturnType<Kernel['emailRules']>>,mine:string|null,proof?:EmailProof):Promise<EmailRules>{
+  const ends=await proof?.domains(rules.people.map(p=>p.actor))??new Map<string,string>(),people=rules.people.map(p=>({...p,domain:ends.get(p.actor)}));
+  const outside=people.flatMap(p=>p.domain&&!rules.domains.includes(p.domain)?[{actor:p.actor,name:p.name,domain:p.domain,invited:p.invited===p.domain}]:[]);
+  return {on:rules.on,revision:rules.revision,mine,mail:!!proof?.on,
+    domains:rules.domains.map(domain=>({domain,people:proof?people.filter(p=>p.domain===domain).length:null})),
+    outside:{total:outside.length,rows:outside.slice(0,50)}};
 }
 
 // A company's own address for its support page (ADR-031). The kernel checks the role first.
