@@ -110,7 +110,7 @@ them on nouniq.com:
   there (`NOUNIQ_CONTACT_TO` in `runtime.yaml`). Each rule page sends people to
   that form, and `/.well-known/security.txt` names it. nouniq.com needs
   Google's MX records first, or the messages bounce.
-- Put the Resend key in Key Vault as `nouniq-resend-key`, release, and send
+- Put the Resend key in Key Vault as `nouniq-resend-apikey`, release, and send
   one test message. Without the key, NounIQ sends no mail and the contact form
   answers 503. See [ADR-032](../docs/00-governance/ADR-032-RESEND-MAIL.md).
 - Somebody answers requests to copy or delete data in 30 days. The app has no
@@ -124,7 +124,7 @@ them on nouniq.com:
 
 - Interactive accounts use Better Auth email and password. No Entra setup.
 - Mail goes out through Resend's HTTPS API from notifications@nouniq.com,
-  only when the Key Vault secret `nouniq-resend-key` exists. No SMTP.
+  only when the Key Vault secret `nouniq-resend-apikey` exists. No SMTP.
 - Egress permits cluster DNS, the private database subnet, and HTTPS to
   Cloudflare's ranges for the API and worker (Cloudflare and Resend). External
   webhooks and provisioning require separately approved configuration.

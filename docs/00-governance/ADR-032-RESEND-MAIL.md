@@ -13,7 +13,7 @@ The production network lets the API and the worker reach Cloudflare's ranges on 
 
 - All mail goes to `https://api.resend.com/emails` when `NOUNIQ_RESEND_KEY` is set. SMTP stays for local work and tests.
 - The sender is `NounIQ <notifications@nouniq.com>` (`NOUNIQ_MAIL_FROM`).
-- The release reads the Key Vault secret `nouniq-resend-key` and writes the cluster secret `nouniq-mail`. Without it, NounIQ sends no mail.
+- The release reads the Key Vault secret `nouniq-resend-apikey` and writes the cluster secret `nouniq-mail`. Without it, NounIQ sends no mail.
 - Each mail's message id is the Resend idempotency key, so a retried notice is not sent twice.
 - The contact form goes to `support@nouniq.com`, a Google group. Replies from people go to Google, not to Resend.
 - `/subprocessors` and `/privacy` name Resend and Google Workspace.
