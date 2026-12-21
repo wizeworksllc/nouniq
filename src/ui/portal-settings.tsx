@@ -11,6 +11,13 @@ import type {Organization} from './organization.tsx';
 import {field,firstName,pictureFor,RowItem,Rows,Sheet,Strip,Tag,tick} from './parts.tsx';
 import {Fold} from './service-report.tsx';
 import {row,SettingPage,wide} from './setting-page.tsx';
+import {portalAddress,reservedSlugs} from '../portal-address.ts';
+import {OwnAddress} from './own-address.tsx';
+
+// The server writes the support zone into the page. Without it, pages stay at /support/<name>.
+const zone=document.querySelector<HTMLMetaElement>('meta[name="support-zone"]')?.content??'';
+// The address as a person reads it, without https:// and the last slash.
+const shown=(slug:string,domain?:string|null)=>portalAddress(location.origin,slug,domain,zone).replace(/^https?:\/\//,'').replace(/\/$/,'');
 
 const fresh:PortalSettings={slug:'',title:'How can we help you?',intro:'Tell us what is wrong, or look at your request.',enabled:false,revision:0,accent:'teal',forms:[
   {topic:'Something is wrong',prompt:'What did you expect, and what happened?',provider:''},{topic:'I have a question',prompt:'What do you want to know?',provider:''}]};
@@ -21,7 +28,7 @@ export function PortalPage({base,title,people,go}:{base:string;title:string;peop
   const url=base+'support-portal',saved=useResource<PortalSettings|null>(url),services=useResource<PortalService[]>(url+'/routes'),org=useResource<Organization>(base+'organization');
   const [draft,setDraft]=useState<PortalSettings>(),[open,setOpen]=useState(-1),[guide,setGuide]=useState(''),a=useAction();
   const now=draft??saved.data??fresh,change=(patch:Partial<PortalSettings>)=>setDraft({...now,...patch}),form=(i:number,patch:Partial<SupportForm>)=>change({forms:now.forms.map((f,n)=>n===i?{...f,...patch}:f)});
-  const routes={services:services.data,org:org.data,workers:people.filter(p=>p.roles.includes('provider'))},guides=now.articles??[],isNew=saved.data===null,live=!!saved.data?.enabled,home=saved.data?.verified&&saved.data.domain?location.protocol+'//'+saved.data.domain+(location.port?':'+location.port:''):'/support/'+saved.data?.slug;
+  const routes={services:services.data,org:org.data,workers:people.filter(p=>p.roles.includes('provider'))},guides=now.articles??[],isNew=saved.data===null,live=!!saved.data?.enabled,home=saved.data?portalAddress(location.origin,saved.data.slug,saved.data.verified?saved.data.domain:null,zone):'';
   const save=(next:PortalSettings)=>void a.act(async()=>{await api(url,next);await saved.reload();setDraft(undefined);changed();return next.enabled?'It is on the page now.':'Saved. The page is off.';});
   if(saved.data===undefined)return <SettingPage go={go} title="Support page for customers"><Feedback error={saved.error}/></SettingPage>;
   return <SettingPage go={go} title="Support page for customers" lead="People outside the company ask here. They need no account." actions={live&&<Button variant="outline" className="no-underline" render={<a href={home} target="_blank" rel="noopener"/>}><ExternalLink size={18}/>Open the page</Button>}>
@@ -29,10 +36,11 @@ export function PortalPage({base,title,people,go}:{base:string;title:string;peop
     {!draft&&!live&&!isNew&&<Strip actions={<Button color="primary" disabled={a.busy} onClick={()=>save({...now,enabled:true})}>Turn it on</Button>}><strong>The page is off.</strong> Only you see what is here.</Strip>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]"><div className="flex min-w-0 flex-col gap-4">
       <Sheet label="How it looks"><div className="flex flex-col gap-5">
-        {isNew&&<label className={field}>Short name in the web address<Input required maxLength={40} placeholder="kestrel-foods" value={now.slug} onChange={e=>change({slug:e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'-')})}/><small>The page is at {location.host}/support/{now.slug||'your-name'}. You cannot change this name later.</small></label>}
+        {isNew&&<label className={field}>Short name in the web address<Input required maxLength={40} placeholder="kestrel-foods" value={now.slug} onChange={e=>change({slug:e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'-')})}/><small>{reservedSlugs.includes(now.slug)?'This name is not free. Choose another name.':'The page is at '+shown(now.slug||'your-name')+'. You cannot change this name later.'}</small></label>}
         <label className={field}>Title<Input required maxLength={80} value={now.title} onChange={e=>change({title:e.target.value})}/></label>
         <div role="group" aria-labelledby="page-color" className="flex flex-col gap-1.5"><span id="page-color" className="font-semibold">Color</span><div className="flex flex-wrap gap-3.5 p-1">{colors.map(([id,name])=><Button key={id} color="primary" data-accent={id} aria-label={name} aria-pressed={now.accent===id} className={'btn-square '+(now.accent===id?'outline-2 outline-offset-3 outline-base-content':'')} onClick={()=>change({accent:id})}/>)}</div></div>
-        <Address now={now} saved={saved.data} change={change} url={url} reload={saved.reload} dirty={!!draft}/></div></Sheet>
+        {saved.data&&<p className="m-0 text-sm text-muted">The page is at {shown(saved.data.slug,saved.data.verified?saved.data.domain:null)}.</p>}</div></Sheet>
+      {saved.data&&<OwnAddress url={url} slug={saved.data.slug} page={shown(saved.data.slug)}/>}
       <Sheet title="What they can ask about" id="portal-topics"><Rows>{now.forms.map((f,i)=><RowItem key={i} title={f.topic||'A new topic'} detail={goesTo(f,routes)} label={'Change the topic '+(f.topic||'without a name')} open={()=>setOpen(open===i?-1:i)} below={open===i&&<Topic f={f} routes={routes} change={patch=>form(i,patch)} remove={now.forms.length>1?()=>{change({forms:now.forms.filter((_,n)=>n!==i)});setOpen(-1);}:undefined}/>}>
           <Switch color="primary" className="relative z-1" aria-label={'Customers can ask about '+(f.topic||'this topic')} checked={!f.off} onCheckedChange={on=>form(i,{off:on?undefined:true})}/></RowItem>)}</Rows>
         {now.forms.length<8&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>{change({forms:[...now.forms,{topic:'',prompt:'What can we do for you?',provider:''}]});setOpen(now.forms.length);}}><Plus size={18}/>Add a topic</Button>}</Sheet>
@@ -67,14 +75,6 @@ function Topic({f,routes:{services,org,workers},change,remove}:{f:SupportForm;ro
     <Questions external questions={f.questions??[]} change={questions=>change({questions})}/>{remove&&<Button variant="ghost" size="sm" color="error" className="self-end" onClick={remove}>Take the topic out</Button>}</div>;
 }
 
-function Address({now,saved,change,url,reload,dirty}:{now:PortalSettings;saved:PortalSettings|null;change:(patch:Partial<PortalSettings>)=>void;url:string;reload:()=>Promise<void>;dirty:boolean}){
-  const a=useAction(),same=!!saved?.domain&&saved.domain===(now.domain??''),local=!!now.domain?.endsWith('.localhost');
-  return <div className="flex flex-col gap-2"><label className={field}>Web address<Input maxLength={240} placeholder="help.example.com" value={now.domain??''} onChange={e=>change({domain:e.target.value.trim().toLowerCase()})}/>
-      <small>{same&&saved.verified?'This address is yours. We checked it.':!now.domain?saved?'The page is at '+location.host+'/support/'+saved.slug+'. You can use your own address too.':'You can add your own address later.':same?'We did not check this address yet.':'Save it first. Then we check that it is yours.'}</small></label>
-    {!now.domain&&saved&&['localhost','127.0.0.1'].includes(location.hostname)&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>change({domain:saved.slug+'.localhost'})}>Use a test address on this computer</Button>}
-    {same&&!saved.verified&&<div className="flex flex-col items-start gap-3 rounded-2xl bg-shell p-4">{!local&&<><p className="m-0">Ask the person who looks after your web address to add this TXT record (a small text that shows that it is yours):</p><p className="m-0 text-sm wrap-anywhere"><strong>_nouniq.{saved.domain}</strong><br/>nouniq-verification={saved.challenge}</p></>}
-      <Button color="primary" disabled={dirty||a.busy} onClick={()=>void a.act(async()=>{await api(url+'/verify',{revision:saved.revision});await reload();changed();return 'This address is yours.';})}>Check it now</Button></div>}{a.notice}</div>;
-}
 function More({now,change}:{now:PortalSettings;change:(patch:Partial<PortalSettings>)=>void}){
   const a=useAction();
   return <div className="flex flex-col gap-5 pt-3"><label className={field}>Company name<Input maxLength={60} value={now.identityLabel??''} onChange={e=>change({identityLabel:e.target.value})}/></label>

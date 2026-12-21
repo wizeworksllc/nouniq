@@ -6,9 +6,10 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {smtpConnection} from './smtp.ts';
 import {body,InputError,uuidPattern} from './workspace-api.ts';
 import type {Kernel} from './kernel.ts';
+import {portalAddress} from './portal-address.ts';
 
 // This instance has no public authentication routes and cannot mint workspace sessions.
-export function supportAuth(database:Pool,baseURL:string,secret:string){
+export function supportAuth(database:Pool,baseURL:string,secret:string,zone=''){
   const {smtp:mail,from}=smtpConnection();
   return betterAuth({
     database,baseURL,secret:createHmac('sha256',secret).update('support').digest('hex'),
@@ -20,8 +21,10 @@ export function supportAuth(database:Pool,baseURL:string,secret:string){
       async sendVerificationOTP({otp},ctx){
         const to=ctx?.headers?.get('recipient'),slug=ctx?.headers?.get('support-site');
         if(!to||!slug)throw Error('Missing verification context');
+        // The page that asked for the code is where the customer types it.
+        const asked=ctx?.headers?.get('portal-origin'),page=asked&&asked!==baseURL?asked+'/':portalAddress(baseURL,slug,null,zone);
         await mail.sendMail({from,to:{name:'',address:to},
-          subject:'Your code for the support page',text:'Your code is '+otp+'. Type it at '+(ctx?.headers?.get('portal-origin')||baseURL)+'/support/'+slug+
+          subject:'Your code for the support page',text:'Your code is '+otp+'. Type it at '+page+
           '. It works for 10 minutes. Do not give it to anybody. If you did not ask for it, you can ignore this email.'});
       }})]
   });

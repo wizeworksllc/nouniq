@@ -60,6 +60,8 @@ The [website](http://localhost:4310/) links to [sign in](http://localhost:4310/l
 - Write guides for customers. A guide that is not on the page stays a draft.
 - Attach up to five files per ticket, including files added by staff. Each file must be a nonempty UTF-8 text file, PDF, PNG or JPEG no larger than 2 MiB. Customers can download attachments on their own closed tickets. Uploads stop at closure.
 - To test a second address, choose **Use a test address on this computer**, save, then choose **Check it now**. The address is `http://<slug>.localhost:4310/`. Clear the hostname and save to disconnect it. Disabling a portal takes both addresses offline.
+- To give each page its own host, start the stack with `NOUNIQ_SUPPORT_DOMAIN=support.localhost`. A page is then at `http://<slug>.support.localhost:4310/`, and `/support/<slug>` sends people there. Production uses `nouniq.support`. See [ADR-030](docs/00-governance/ADR-030-SUPPORT-ZONE.md).
+- A company can connect its own address on the settings page. On this computer, a fake edge makes the lock at once, and **Use a test address** fills in `<slug>.localhost`. Production needs `NOUNIQ_CLOUDFLARE_TOKEN` and `NOUNIQ_CLOUDFLARE_ZONE`. See [ADR-031](docs/00-governance/ADR-031-OWN-ADDRESS.md).
 - For an external hostname, save the name without a scheme, port or path. Add the generated TXT value at `_nouniq.<hostname>` and choose **Check it now**. Domain verification checks the record once. DNS routing and TLS termination must be arranged separately. This checkout binds to localhost and makes no external DNS changes. See [ADR-013](docs/00-governance/ADR-013-PUBLIC-CONTENT.md).
 
 ## First walkthrough

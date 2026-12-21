@@ -2,7 +2,10 @@ import {workOrders,workStates} from './work-filter.ts';
 import {thingFilters} from './lookups.ts';
 import {isAuditKind} from './admin-page.ts';
 import {isFirst} from './first-workflows.ts';
-import {resolveTxt} from 'node:dns/promises';
+import {currentSetup} from './address-config.ts';
+import {dnsHost,publicLookup} from './address-dns.ts';
+import {ownHostname} from './own-address.ts';
+import {addCloudflareRecord,DnsKeyError,keyPage} from './their-cloudflare.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {dispositions,type Disposition,type FollowupAssignment,type FollowupReport} from './reconciliation.ts';
 import {executionFilter} from './execution-filter.ts';
@@ -82,7 +85,7 @@ export async function workspaceRequest(
   const who = { tenant: match[1], actor: user.id };
   const action = match[2];
   if(action==='support-portal/routes'&&req.method==='GET')return k.portalServices(who);
-  if(action==='support-portal/verify'&&post)return k.verifyPortal(who,integer(data,'revision',1),resolveTxt);
+  if(action==='support-portal/address'||action.startsWith('support-portal/address/'))return ownAddress(action.slice(22),post,data,who,k);
   if(action==='support-portal'&&(post||req.method==='GET'))return k.portalSettings(who,post?data:undefined);
   if(action.startsWith('updates/')&&(post||req.method==='GET')){
     const [,role,run,...rest]=action.split('/');
@@ -820,4 +823,31 @@ export async function workspaceRequest(
       return {completed:await k.complete(who,run,word(data,'node',256),verdict,undefined,review)};
     }
   }
+}
+
+// A company's own address for its support page (ADR-031). The kernel checks the role first.
+// DNS and Cloudflare calls happen between commands, never inside one.
+async function ownAddress(step:string,post:boolean,data:unknown,who:{tenant:string;actor:string},k:Kernel){
+  const setup=currentSetup();
+  const input=(data??{}) as Record<string,unknown>;
+  // An address that works now can always be seen and stopped, also while new ones are closed.
+  if(step===''&&!post)return {address:await k.address(who),keyPage:keyPage()};
+  if(!post)return undefined;
+  if(step==='/stop')return {address:await k.stopAddress(who),keyPage:keyPage()};
+  if(!setup.on)throw new InputError('Own addresses are not open yet.');
+  if(step===''){
+    await k.address(who);
+    const hostname=ownHostname(input.hostname,setup.local);
+    const found=hostname.endsWith('.localhost')?{zone:'localhost',provider:'This computer'}:await dnsHost(hostname,publicLookup);
+    return {address:await k.startAddress(who,hostname,found,setup.base),keyPage:keyPage()};
+  }
+  if(step==='/check')return {address:await k.retryAddress(who),keyPage:keyPage()};
+  if(step==='/cloudflare'){
+    const now=await k.address(who);
+    if(!now||now.legacy||now.state!=='waiting')throw new InputError('Add the address first.');
+    try{await addCloudflareRecord(typeof input.key==='string'?input.key.trim():'',now.hostname,now.target);}
+    catch(e){if(e instanceof DnsKeyError)throw new InputError(e.message);throw e;}
+    return {address:await k.retryAddress(who,'portal.address_record_added'),keyPage:keyPage()};
+  }
+  return undefined;
 }

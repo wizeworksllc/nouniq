@@ -35,9 +35,13 @@ spec:
           envFrom:
             - secretRef: { name: nouniq-db }
             - secretRef: { name: nouniq-api }
+            # NOUNIQ_CLOUDFLARE_TOKEN and NOUNIQ_CLOUDFLARE_ZONE open own addresses (ADR-031).
+            - secretRef: { name: nouniq-edge, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: NOUNIQ_TRUST_CADDY, value: "1" }
+            # Each support page is at <name>.nouniq.support (ADR-030).
+            - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
           ports: [{ name: http, containerPort: 4310 }]
           readinessProbe:
             httpGet: { path: /readyz, port: http }
@@ -88,7 +92,10 @@ spec:
             limits: { cpu: "1", memory: 512Mi }
           envFrom:
             - secretRef: { name: nouniq-db }
+            - secretRef: { name: nouniq-edge, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: WORKER_ACTOR, value: local-worker }
+            # Notice emails link to <name>.nouniq.support (ADR-030).
+            - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
           command: ["node", "src/worker.ts"]

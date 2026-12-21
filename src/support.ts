@@ -1,4 +1,5 @@
 import {record,InvalidPublication,type Command} from './kernel.ts';
+import {reservedSlugs} from './portal-address.ts';
 import {countDraft} from './draft-activity.ts';
 import {rateRequest} from './experience.ts';
 import {staffed} from './service-routing.ts';
@@ -36,16 +37,13 @@ function questions(raw:unknown){
   }catch(e){throw new InvalidPublication((e as Error).message);}
 }
 
-function content(input:SupportInput,slug:string){
+function content(input:SupportInput){
   const articles=input.articles??[];
   if(!Array.isArray(articles)||articles.length>30)throw new InvalidPublication('Use up to 30 articles.');
   const items=articles.map(a=>({id:id(a?.id),title:field(a?.title,120),category:field(a?.category,60),
     body:field(a?.body,6000),published:a?.published===true}));
   if(new Set(items.map(a=>a.id)).size!==items.length)throw new InvalidPublication('Duplicate article.');
-  const domain=input.domain?field(input.domain,240).toLowerCase():'';
-  if(domain&&(!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)
-    ||domain.endsWith('.localhost')&&domain!==slug+'.localhost'))
-    throw new InvalidPublication('Enter a hostname without a scheme, port or path. Local previews must use '+slug+'.localhost.');
+  // The own address is not a setting. Its own commands change it (own-address.ts).
   let logo=null;
   if(input.logo){
     const image=parseFiles([input.logo])[0];
@@ -53,7 +51,7 @@ function content(input:SupportInput,slug:string){
     logo={name:image.name,id:image.id,data:image.bytes.toString('base64'),type:image.type};
   }
   return [JSON.stringify(items),input.identityLabel?field(input.identityLabel,60):'',input.footer?field(input.footer,180):'',
-    logo?JSON.stringify(logo):null,domain];
+    logo?JSON.stringify(logo):null];
 }
 
 // Only explicit, version-pinned human services can accept outside input.
@@ -88,6 +86,8 @@ export async function configurePortal(cmd:Command,input?:SupportInput){
        typeof accent!=='string'||!['teal','plum','slate'].includes(accent)||
        !Array.isArray(input.forms)||input.forms.length<1||input.forms.length>8)
       throw new InvalidPublication('Check the portal address, theme and support forms.');
+    // A new page cannot take a name that the support zone uses for itself.
+    if(revision===0&&reservedSlugs.includes(slug))throw new InvalidPublication('This name is not free. Choose another name.');
     const forms:SupportForm[]=input.forms.map(f=>({topic:field(f?.topic,48),prompt:field(f?.prompt,160),
       ...questions(f?.questions),...(f?.team?{team:id(f.team)}:{}),...(f?.service?{service:field(f.service,65),includeService:f.includeService===true}:{}),provider:f?.provider===''?'':field(f?.provider,128),...(f?.off===true?{off:true}:{})}));
     if(enabled&&forms.every(f=>f.off))throw new InvalidPublication('Keep at least one topic on.');
@@ -111,7 +111,7 @@ export async function configurePortal(cmd:Command,input?:SupportInput){
     for(const f of forms)if(live(f)&&f.provider&&!(await db.query(
       "SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='provider'",[tenant,f.provider])).rowCount)
       throw new InvalidPublication('Select an active provider or manager triage.');
-    const extra=content(input,slug);
+    const extra=content(input);
     const days=input.draftDays;
     if(days!=null&&(typeof days!=='number'||![7,30,90,180,365].includes(days)))
       throw new InvalidPublication('Choose a supported draft lifetime.');
@@ -122,31 +122,15 @@ export async function configurePortal(cmd:Command,input?:SupportInput){
        WHERE tenant=$1 AND slug=$2 AND revision=$8`,[...args,revision]);
     if(!changed.rowCount)throw new InvalidPublication(revision?'Portal settings changed. Reload before editing.':'That portal address is unavailable.');
     await db.query(`UPDATE kernel.support_portals SET articles=$2,identity_label=$3,footer=$4,logo=$5,
-      challenge=CASE WHEN domain=$6 THEN challenge ELSE gen_random_uuid() END,
-      verified=CASE WHEN domain=$6 THEN verified ELSE false END,domain=$6,draft_days=CASE WHEN $8 THEN $7 ELSE draft_days END WHERE tenant=$1`,[tenant,...extra,days??null,days!==undefined]);
+      draft_days=CASE WHEN $7 THEN $6 ELSE draft_days END WHERE tenant=$1`,[tenant,...extra,days??null,days!==undefined]);
     await record(cmd,{definition:'Support portal',revision:revision+1},enabled?'portal.published':'portal.disabled','settings');
   }
-  const saved=(await db.query<PortalSettings>('SELECT slug,enabled,title,intro,accent,forms,revision,draft_days AS "draftDays",articles,identity_label AS "identityLabel",footer,logo,domain,verified,challenge FROM kernel.support_portals WHERE tenant=$1',[tenant])).rows[0]??null;
+  const saved=(await db.query<PortalSettings>('SELECT slug,enabled,title,intro,accent,forms,revision,draft_days AS "draftDays",articles,identity_label AS "identityLabel",footer,logo,domain,verified FROM kernel.support_portals WHERE tenant=$1',[tenant])).rows[0]??null;
   if(saved)for(const form of saved.forms)if(form.serviceCount){
     form.questions=form.questions?.slice(0,-form.serviceCount);
     delete form.serviceCount;
   }
   return saved;
-}
-
-export async function enableDomain(cmd:Command,revision:number,domain:string,challenge:string){
-  const {db,who:{tenant}}=cmd;
-  try{
-    const saved=await db.query(`UPDATE kernel.support_portals SET verified=true,revision=revision+1
-      WHERE tenant=$1 AND revision=$2 AND domain=$3 AND challenge=$4 AND domain<>'' AND NOT verified`,
-      [tenant,revision,domain,challenge]);
-    if(!saved.rowCount)throw new InvalidPublication('Settings changed. Reload the portal editor.');
-  }catch(e){
-    if((e as {code?:string}).code==='23505')throw new InvalidPublication('This domain is already connected.');
-    throw e;
-  }
-  await record(cmd,{definition:'Support portal',revision:revision+1},'portal.domain_verified','domain');
-  return {verified:true};
 }
 
 type Submit=(key:string,subject:string,details:string,files:unknown,service?:PortalService,values?:Record<string,string>)=>Promise<{run:string}>;

@@ -35,42 +35,31 @@ test('portal access is scoped to the published workspace and verified customer a
   assert.equal((await k.support(second.tenant,customer,'tickets',{}) as unknown[]).length,1);
 });
 
-test('domain activation needs a current challenge, published projection hides drafts and third party hosts are unique',async t=>{
+test('the published projection hides drafts and portal answers are checked',async t=>{
   const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1});
   t.after(()=>pool.end());
-  const k=new Kernel(pool),actor=randomUUID(),domain=randomUUID()+'.example.test';
+  const k=new Kernel(pool),actor=randomUUID();
   const a={actor,...await k.createWorkspace(actor,'Operator','Domain A')};
-  const b={actor,...await k.createWorkspace(actor,'Operator','Domain B')};
-  const config={slug:randomUUID(),domain,title:'Help',intro:'Questions',enabled:true,revision:0,verified:true,accent:'teal',
+  const config={slug:randomUUID(),title:'Help',intro:'Questions',enabled:true,revision:0,accent:'teal',
     articles:[{id:randomUUID(),category:'Guides',title:'Draft',body:'Private',published:false}],
     forms:[{topic:'Help',prompt:'Describe the issue',provider:'',questions:[
       {id:'tool',kind:'choice',label:'Tool',required:true,options:['Editor','Viewer']},
       {id:'date',kind:'date',label:'First seen',required:true,when:{question:'tool',equals:'Editor'}}
     ]}]};
-  await assert.rejects(k.portalSettings(a,{...config,domain:'someone-else.localhost'}),/hostname/);
   await assert.rejects(k.portalSettings(a,{...config,forms:[{...config.forms[0],questions:[
     {id:'assetRef',label:'Asset',kind:'asset',required:true}]}]}),/dates only/);
-  const x=await k.portalSettings(a,config),y=await k.portalSettings(b,{...config,slug:randomUUID()});
-  const challenge=x.challenge;assert.ok(challenge);assert.equal(x.verified,false);assert.notEqual(x.challenge,y.challenge);
-  assert.equal(await k.portalHost(domain),null);
-  await assert.rejects(k.verifyPortal(a,1,async()=>[['wrong']]),/TXT record/);
-  await k.verifyPortal(a,1,async name=>{
-    assert.equal(name,'_nouniq.'+domain);
-    return [['nouniq-verification=',challenge]];
-  });
-  assert.equal(await k.portalHost(domain),config.slug);
-  await assert.rejects(k.verifyPortal(b,1,async()=>[['nouniq-verification='+y.challenge]]),/already connected/);
+  // The own address is not a setting: a saved domain is ignored (ADR-031).
+  const x=await k.portalSettings(a,{...config,domain:randomUUID()+'.example.test',verified:true});
+  assert.equal(x?.domain,'');assert.equal(x?.verified,false);
   const site=await k.findPortal(config.slug);
-  assert.deepEqual(site.articles,[]);assert.equal(site.challenge,undefined);
-  const customer=randomUUID(),request={topic:'Help',revision:2,id:randomUUID(),subject:'File error',details:'Unable to open'};
+  assert.deepEqual(site.articles,[]);assert.equal(site.challenge,undefined);assert.equal(site.domain,null);
+  const customer=randomUUID(),request={topic:'Help',revision:1,id:randomUUID(),subject:'File error',details:'Unable to open'};
   const send=(responses:unknown)=>k.support(a.tenant,customer,'submit',{...request,responses});
   await assert.rejects(send({tool:'Editor'}),/required question/);
   await assert.rejects(send({tool:'Wrong'}),/listed answer/);
   await assert.rejects(send({tool:'Editor',date:'2026-02-30'}),/valid date/);
   await send({tool:'Viewer'});
   await assert.rejects(send({tool:'Editor',date:'2026-01-01'}),/Start key conflicts/);
-  const updated=await k.portalSettings(a,{...config,domain:'',revision:2});
-  assert.equal(await k.portalHost(domain),null);assert.notEqual(updated.challenge,x.challenge);
 });
 
 test('reviewed service questions, conditional answers and private drafts stay versioned and single use',async t=>{

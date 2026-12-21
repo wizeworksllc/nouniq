@@ -5,6 +5,9 @@ import pg from 'pg';
 import { Kernel, type Identity } from './kernel.ts';
 import { sendMail } from './send-mail.ts';
 import { sendReceipt } from './send-receipt.ts';
+import { currentSetup } from './address-config.ts';
+import { publicLookup } from './address-dns.ts';
+import { workAddress } from './own-address.ts';
 
 const tenant = process.env.WORKER_TENANT;
 const actor = process.env.WORKER_ACTOR;
@@ -65,8 +68,18 @@ async function provision(who:Identity){
   return true;
 }
 
+// A company's own address: look for its CNAME, then ask the edge for the certificate (ADR-031).
+async function address(who:Identity){
+  const setup=currentSetup();
+  if(!setup.on)return false;
+  const job=await kernel.claimAddress(who);
+  if(!job)return false;
+  await kernel.settleAddress(who,job,await workAddress(job,setup.edge,publicLookup,setup.local));
+  return true;
+}
+
 // SMTP timeouts must not hold up workflow transitions or deadline sweeps.
 try {
-  const results=await Promise.allSettled([poll(actor,'workflow',advance,8),poll(actor,'receipt',receipt),poll(actor,'mail',notify),poll(actor,'directory',provision),poll(actor,'webhook',webhook)]);
+  const results=await Promise.allSettled([poll(actor,'workflow',advance,8),poll(actor,'receipt',receipt),poll(actor,'mail',notify),poll(actor,'directory',provision),poll(actor,'webhook',webhook),poll(actor,'address',address)]);
   for (const result of results) if (result.status==='rejected') throw result.reason;
 } finally { await pool.end(); }

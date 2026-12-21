@@ -3,6 +3,8 @@ import {checkDownload} from './scan-download.ts';
 import {contact} from './contact.ts';
 import {pageTitle,sitePages} from './company.ts';
 import {serveSupport,type supportAuth} from './support-auth.ts';
+import {portalAddress,zoneLabel,zoneSlug} from './portal-address.ts';
+import {currentSetup} from './address-config.ts';
 import {inboundRequest} from './inbound.ts';
 import { InvalidAnswers } from './intake.ts';
 import { createServer, type ServerResponse } from 'node:http';
@@ -66,8 +68,13 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
   res.end(data.bytes);
 }
 
-export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>) {
+// zone: the support zone, such as nouniq.support. Empty keeps every support page at /support/<slug>.
+export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='') {
   const handleAuth = toNodeHandler(auth);
+  // The settings page shows each support address before it is saved, so it must know the zone.
+  // It also says if a company can connect its own address yet (ADR-031).
+  const workspacePage=Buffer.from(workspace.toString().replace('<head>','<head>'+(zone?'<meta name="support-zone" content="'+zone+'">':'')+
+    '<meta name="own-address" content="'+(currentSetup().on?'on':'off')+'">'));
   // A page asks for this at the end of each visit, so one answer serves everybody for ten seconds.
   let health={at:0,works:true};
   const status=async()=>{
@@ -103,7 +110,8 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       if(host!==platform.host){
         const hostname=host.split(':')[0];
         const valid=/^[a-z0-9.-]{3,240}$/.test(hostname)&&host===hostname+platform.host.slice(platform.hostname.length);
-        const slug=valid&&await kernel.portalHost(hostname);
+        // A host in the support zone names its page. Any other host must be a checked company address.
+        const slug=valid&&(zoneSlug(hostname,zone)??await kernel.portalHost(hostname));
         if(!slug)return reply(403,{error:'Unknown support host.'});
         portalOrigin=platform.protocol+'//'+host;
         if(req.method==='GET'&&(path==='/'||path==='/support/'+slug||path==='/support/'+slug+'/')){
@@ -113,6 +121,13 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         if(!path.startsWith('/api/support/'+slug+'/')&&
           !(req.method==='GET'&&['/public.css','/public.js','/silica.css','/branding/nouniq-horizontal-color.svg','/icons/favicon.ico','/icons/favicon.svg','/favicon.ico',...fonts.keys()].includes(path)))
           return reply(404,{error:'Unknown portal page.'});
+      }
+      // The old address of a support page goes to its own host. The query stays, and the browser keeps the #page.
+      const old=zone&&req.method==='GET'&&host===platform.host&&/^\/support\/([a-z0-9-]{3,40})\/?$/.exec(path);
+      if(old&&zoneLabel(old[1])){
+        const page=await kernel.findPortal(old[1]);
+        res.writeHead(308,{Location:portalAddress(origin,old[1],page?.domain,zone)+new URL(req.url??'/',origin).search});
+        return res.end();
       }
       if(req.method==='GET'&&path==='/api/status')return reply(200,await status());
       if(req.method==='GET'&&['/robots.txt','/sitemap.xml','/.well-known/security.txt'].includes(path)){
@@ -142,7 +157,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         res.writeHead(200,{'Content-Type':brand.type});return res.end(brand.content);
       }
       if (req.method === 'GET' && ['/workspace','/workspace.js','/workspace.css'].includes(path)) {
-        const asset = path === '/workspace' ? ['text/html', workspace] as const :
+        const asset = path === '/workspace' ? ['text/html', workspacePage] as const :
           path.endsWith('.js') ? ['text/javascript',bundle] as const : ['text/css',Buffer.concat([design,dashboardStyle])] as const;
         res.writeHead(200, { 'Content-Type': asset[0] + '; charset=utf-8' });
         return res.end(asset[1]);

@@ -27,14 +27,18 @@ const origin = process.env.LOCAL_ORIGIN ?? 'http://localhost:4310';
 if(process.env.NOUNIQ_RELEASE&&(!origin.startsWith('https://')||new URL(origin).origin!==origin))
   throw Error('Set the canonical HTTPS origin');
 const secret=signingSecret();
+// Support pages live at <slug>.<zone> when this is set, such as nouniq.support.
+const zone=supportZone(process.env.NOUNIQ_SUPPORT_DOMAIN);
+if(process.env.NOUNIQ_SUPPORT_DOMAIN&&!zone)throw Error('NOUNIQ_SUPPORT_DOMAIN is not a hostname');
 import {supportAuth} from './support-auth.ts';
-const server = localhostServer(localAuth(accounts, origin, secret, recoveryMailer(process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP)), new Kernel(database), origin,supportAuth(accounts,origin,secret),async()=>{
+import {supportZone} from './portal-address.ts';
+const server = localhostServer(localAuth(accounts, origin, secret, recoveryMailer(process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP)), new Kernel(database), origin,supportAuth(accounts,origin,secret,zone),async()=>{
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
-});
+},zone);
 const forget = () => void forgetOldSignIns(accounts).catch(() => console.error('Old sign-ins could not be deleted'));
 forget();
 setInterval(forget, 3600000).unref();
-server.listen(4310, '0.0.0.0', () => console.log('NounIQ is available at ' + origin));
+server.listen(4310, '0.0.0.0', () => console.log('NounIQ is available at ' + origin+(zone?'. Support pages are at <name>.'+zone:'')));
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
   server.close(async () => { await Promise.all([database.end(), accounts.end()]); });
 });

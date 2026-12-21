@@ -21,6 +21,13 @@ function Get-ReleaseValue([string]$key) {
     if ($LASTEXITCODE -or $value -cnotmatch '^[A-Za-z0-9]{48}$') { throw "Invalid secret for $key" }
     $value
 }
+# A value that can be missing. Own addresses stay closed without it (ADR-031).
+function Get-OptionalValue([string]$key, [string]$pattern) {
+    $value = az keyvault secret show --vault-name kv-nouniq-prod-cus --name "nouniq-$key" --only-show-errors --query value -o tsv 2>$null
+    if ($LASTEXITCODE -or !$value) { return $null }
+    if ($value -cnotmatch $pattern) { throw "Invalid secret for $key" }
+    $value
+}
 function Set-ReleaseSecret([string]$name, [hashtable]$values) {
     $data = @{}
     foreach ($key in $values.Keys) {
@@ -67,6 +74,13 @@ try {
 }
 Set-ReleaseSecret nouniq-db @{DATABASE_URL="postgresql://nouniq_app:$dbPassword@$($server):5432/nouniq?sslmode=verify-full"}
 Set-ReleaseSecret nouniq-api @{AUTH_DATABASE_URL="postgresql://nouniq_auth:$authPassword@$($server):5432/nouniq?sslmode=verify-full"; NOUNIQ_SIGNING_SECRET=$signing}
+$edgeToken = Get-OptionalValue cloudflare-token '^[A-Za-z0-9_-]{30,200}$'
+$edgeZone = Get-OptionalValue cloudflare-zone '^[a-f0-9]{32}$'
+if ($edgeToken -and $edgeZone) {
+    Set-ReleaseSecret nouniq-edge @{NOUNIQ_CLOUDFLARE_TOKEN=$edgeToken; NOUNIQ_CLOUDFLARE_ZONE=$edgeZone}
+} else {
+    Write-Output 'No Cloudflare key in Key Vault. Own addresses stay closed.'
+}
 Set-ReleaseObjects runtime.yaml
 foreach ($deployment in @('nouniq-api','nouniq-worker')) {
     Invoke-ReleaseCluster rollout status "deployment/$deployment" --timeout=4m
