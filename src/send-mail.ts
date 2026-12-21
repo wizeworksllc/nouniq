@@ -2,13 +2,20 @@ import {smtpConnection} from './smtp.ts';
 import {notificationView,type MailClaim} from './mail-events.ts';
 import {portalAddress,supportZone} from './portal-address.ts';
 import {render} from './email.ts';
-import {customerLetter,noticeLetter} from './letters.ts';
+import {addressLetter,customerLetter,noticeLetter} from './letters.ts';
 
 const capture=smtpConnection();
 const {smtp,from}=smtpConnection(process.env.NOUNIQ_NOTIFICATION_SMTP);
 
 export async function sendMail(claim:MailClaim,origin:string,zone=supportZone(process.env.NOUNIQ_SUPPORT_DOMAIN)):Promise<'sent'|'suppressed'|'failed'> {
   if (!claim.recipient_email) return 'suppressed';
+  // An email about the own address of the support page has no request.
+  if(!claim.run){
+    try{
+      await smtp.sendMail({from,to:{name:'',address:claim.recipient_email},messageId:'<'+claim.id+'@nouniq.test>',...render(addressLetter(claim,origin),origin)});
+      return 'sent';
+    }catch{return 'failed';}
+  }
   const link=new URL('/workspace',origin);
   link.searchParams.set('workspace',claim.tenant);
   link.searchParams.set('role',claim.required_role);

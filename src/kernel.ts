@@ -2733,14 +2733,19 @@ export class Kernel {
       await db.query(`UPDATE kernel.mail SET state='sending',lease=$3,attempts=attempts+1,cycle=cycle+1,
         due_at=clock_timestamp()+interval '30 seconds' WHERE tenant=$1 AND id=$2`,[who.tenant,id,lease]);
       return (await db.query<MailClaim>(`SELECT m.id,m.lease,m.tenant,m.run,m.event,m.required_role,r.definition,w.title AS workspace,
-        CASE WHEN m.recipient LIKE 'portal:%' THEN p.title END AS site,c.question,c.confirmation,CASE
+        CASE WHEN m.recipient LIKE 'portal:%' THEN p.title END AS site,c.question,c.confirmation,a.hostname,a.problem,CASE
           WHEN m.event IN ('information.requested','information.reminded') AND (c.id IS NULL OR c.withdrawn_at IS NOT NULL OR c.answer IS NOT NULL) THEN NULL
+          -- An address email waits for no request. It goes only while the address is still in the state that it tells about.
+          WHEN m.run IS NULL AND a.hostname IS NULL THEN NULL
           WHEN r.state='cancelled' AND m.event<>'run.cancelled' THEN NULL
           WHEN m.recipient LIKE 'portal:%' THEN kernel.support_address(m.id,m.lease)
           ELSE kernel.mail_address(m.id,m.lease) END AS recipient_email,
           CASE WHEN m.recipient LIKE 'portal:%' THEN p.slug END AS portal,CASE WHEN p.verified AND m.recipient LIKE 'portal:%' THEN p.domain END AS domain
-        FROM kernel.mail m JOIN kernel.runs r USING(tenant,run) JOIN kernel.workspaces w ON w.tenant=m.tenant
+        FROM kernel.mail m LEFT JOIN kernel.runs r USING(tenant,run) JOIN kernel.workspaces w ON w.tenant=m.tenant
         LEFT JOIN kernel.support_portals p ON p.tenant=m.tenant
+        LEFT JOIN kernel.events ae ON m.run IS NULL AND ae.tenant=m.tenant AND ae.seq=m.seq AND ae.event IN ('portal.address_live','portal.address_stuck')
+        LEFT JOIN kernel.portal_addresses a ON a.tenant=ae.tenant AND a.hostname=(ae.cause::jsonb)->>'address'
+          AND a.state=CASE ae.event WHEN 'portal.address_live' THEN 'active' ELSE 'stuck' END
         LEFT JOIN kernel.events e ON e.tenant=m.tenant AND e.seq=m.seq AND e.event IN ('information.requested','information.reminded')
         LEFT JOIN kernel.clarifications c ON (e.tenant,e.run,e.node,e.cause)=(c.tenant,c.run,c.node,c.id::text)
         WHERE m.tenant=$1 AND m.id=$2`,[who.tenant,id])).rows[0];
@@ -2853,7 +2858,8 @@ export class Kernel {
   async mailReport(who:Identity,source:string,event:string,id:string,status:'delivered'|'bounced'|'delayed',code:string){
     return this.command(who,'designer',async cmd=>{
       const key=createHash('sha256').update(event).digest('hex');
-      const mail=(await cmd.db.query(`SELECT m.run,m.node,r.definition,r.version FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+      const mail=(await cmd.db.query(`SELECT m.run,m.node,coalesce(r.definition,'Support portal') AS definition,coalesce(r.version,1) AS version
+        FROM kernel.mail m LEFT JOIN kernel.runs r USING(tenant,run)
         WHERE m.tenant=$1 AND m.id=$2 AND m.attempts>0 AND m.state<>'suppressed' FOR UPDATE OF m`,[who.tenant,id])).rows[0];
       if(!mail)throw new InvalidPublication('Notification unavailable for a delivery report.');
       const args=[who.tenant,source,key,id,status,code];
@@ -2873,11 +2879,11 @@ export class Kernel {
 
   async mailHistory(who:Identity,filter='all',page=0) {
     return this.command(who,'designer',async ({db})=>(await db.query(`SELECT m.id,m.run,m.event,m.state,m.attempts,m.problem,
-      m.created_at,r.definition,p.name AS recipient,g.gateway,
+      m.created_at,coalesce(r.definition,'Support page') AS definition,p.name AS recipient,g.gateway,
       coalesce((SELECT jsonb_agg(q ORDER BY q.received_at DESC,q.source,q.code) FROM (
         SELECT source,status,code,received_at FROM kernel.mail_reports x WHERE (x.tenant,x.mail)=(m.tenant,m.id)
         ORDER BY received_at DESC,source,code LIMIT 6) q),'[]'::jsonb) AS reports
-      FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
+      FROM kernel.mail m LEFT JOIN kernel.runs r USING(tenant,run)
       LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(m.tenant,m.recipient)
       CROSS JOIN LATERAL(SELECT CASE WHEN bool_or(status='bounced') AND bool_or(status='delivered') THEN 'conflicting'
         WHEN bool_or(status='bounced') THEN 'bounced' WHEN bool_or(status='delivered') THEN 'delivered'
@@ -2892,7 +2898,7 @@ export class Kernel {
         WHERE tenant=$1 AND id=$2 AND attempts=$3 AND state='blocked' RETURNING run,node`,[who.tenant,id,attempts]);
       if (!updated.rowCount) return false;
       const {run,node}=updated.rows[0];
-      const row=(await cmd.db.query('SELECT definition,version FROM kernel.runs WHERE tenant=$1 AND run=$2',[who.tenant,run])).rows[0];
+      const row=run?(await cmd.db.query('SELECT definition,version FROM kernel.runs WHERE tenant=$1 AND run=$2',[who.tenant,run])).rows[0]:{definition:'Support portal',version:1};
       await record(cmd,{run,node,definition:row.definition,revision:row.version},'mail.retry_requested',id);
       return true;
     });

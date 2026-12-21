@@ -40,3 +40,5 @@ Option 1, with a guide for every company and "Do it for me" for companies on Clo
 ## Verification
 
 [own-address.test.ts](../../test/own-address.test.ts) checks the name rules, the provider lookup, the Cloudflare calls and their replay, the "Do it for me" calls, the worker states, the lease, the 3 days, a retry, the removal, the audit events, the admin role and the second workspace.
+
+**Update 2026-12-21.** The admins of the workspace get an email when the address is live or stuck. See migration `089-address-mail.sql` and the milestone.

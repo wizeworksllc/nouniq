@@ -112,7 +112,16 @@ export async function claimAddress({db,who:{tenant}}:Command){
     FROM picked WHERE a.tenant=picked.tenant RETURNING a.tenant,a.hostname,a.target,a.state,a.edge_id,a.lease,a.attempts`,[tenant])).rows[0];
 }
 
-// The answer of the outside world, settled in one transaction with its audit event.
+// Each admin of the workspace gets one email about the event that was just recorded.
+// UNIQUE(tenant,seq,recipient) on kernel.mail keeps it to one, and the mail worker sends and retries it.
+async function tellAdmins({db,who:{tenant}}:Command,event:'portal.address_live'|'portal.address_stuck'){
+  await db.query(`INSERT INTO kernel.mail(tenant,run,seq,recipient,required_role,event)
+    SELECT e.tenant,NULL,e.seq,m.actor,'designer',e.event
+    FROM (SELECT tenant,seq,event FROM kernel.events WHERE tenant=$1 AND event=$2 AND run IS NULL ORDER BY seq DESC LIMIT 1) e
+    JOIN kernel.memberships m ON m.tenant=e.tenant AND m.role='designer' ON CONFLICT DO NOTHING`,[tenant,event]);
+}
+
+// The answer of the outside world, settled in one transaction with its audit event and the email to the admins.
 export async function settleAddress(cmd:Command,job:AddressJob,result:AddressResult){
   const {db,who:{tenant}}=cmd;
   const row=(await db.query<{created_at:Date}>(`SELECT created_at FROM kernel.portal_addresses
@@ -132,6 +141,7 @@ export async function settleAddress(cmd:Command,job:AddressJob,result:AddressRes
     const why=result.state==='stuck'?result.problem:result.state==='waiting'?'We did not find the record in 3 days.':'The lock was not ready in 3 days.';
     await set('stuck','0 seconds',why);
     await record(cmd,subject,'portal.address_stuck',said(job.hostname));
+    await tellAdmins(cmd,'portal.address_stuck');
     return true;
   }
   if(result.state==='active'){
@@ -144,11 +154,13 @@ export async function settleAddress(cmd:Command,job:AddressJob,result:AddressRes
       await db.query('ROLLBACK TO SAVEPOINT connect');
       await set('stuck','0 seconds','Another workspace uses this address.');
       await record(cmd,subject,'portal.address_stuck',said(job.hostname));
+      await tellAdmins(cmd,'portal.address_stuck');
       return true;
     }
     await set('active','0 seconds',null);
     await db.query('UPDATE kernel.portal_addresses SET live_at=clock_timestamp() WHERE tenant=$1',[tenant]);
     await record(cmd,subject,'portal.address_live',said(job.hostname));
+    await tellAdmins(cmd,'portal.address_live');
     return true;
   }
   // Look often in the first 15 minutes, while a person waits on the page. Then every 5 minutes.
