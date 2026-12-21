@@ -3,7 +3,7 @@ import {emailOTP} from 'better-auth/plugins/email-otp';
 import {createHash,createHmac} from 'node:crypto';
 import type {Pool} from 'pg';
 import type {IncomingMessage,ServerResponse} from 'node:http';
-import {smtpConnection} from './smtp.ts';
+import {mailReady,smtpConnection} from './smtp.ts';
 import {body,InputError,uuidPattern} from './workspace-api.ts';
 import type {Kernel} from './kernel.ts';
 import {portalAddress} from './portal-address.ts';
@@ -70,7 +70,7 @@ export async function serveSupport(req:IncomingMessage,res:ServerResponse,path:s
       throw new InputError('Look at your email address again.');
     const digest=createHash('sha256').update(recipient).digest('hex');
     const email=tenant+'@'+digest.slice(0,32)+'.'+digest.slice(32)+'.invalid';
-    if(process.env.NOUNIQ_RELEASE&&!process.env.NOUNIQ_SMTP)return reply(503,{error:'Support email is not configured yet.'});
+    if(process.env.NOUNIQ_RELEASE&&!mailReady())return reply(503,{error:'Support email is not configured yet.'});
     if(limit('ip:'+(req.headers['x-nouniq-peer']??req.socket.remoteAddress),100)||limit(action+digest,action==='code'?6:20))
       return reply(429,{error:'That was a lot of tries. Try again in 10 minutes.'});
     if(action==='code'){

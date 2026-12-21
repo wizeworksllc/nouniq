@@ -81,6 +81,13 @@ if ($edgeToken -and $edgeZone) {
 } else {
     Write-Output 'No Cloudflare key in Key Vault. Own addresses stay closed.'
 }
+# Mail goes out through Resend (ADR-032). Without the key, NounIQ sends no mail.
+$resendKey = Get-OptionalValue resend-key '^re_[A-Za-z0-9_]{16,200}$'
+if ($resendKey) {
+    Set-ReleaseSecret nouniq-mail @{NOUNIQ_RESEND_KEY=$resendKey}
+} else {
+    Write-Output 'No Resend key in Key Vault. NounIQ sends no mail.'
+}
 Set-ReleaseObjects runtime.yaml
 foreach ($deployment in @('nouniq-api','nouniq-worker')) {
     Invoke-ReleaseCluster rollout status "deployment/$deployment" --timeout=4m

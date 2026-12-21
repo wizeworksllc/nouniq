@@ -37,9 +37,14 @@ spec:
             - secretRef: { name: nouniq-api }
             # NOUNIQ_CLOUDFLARE_TOKEN and NOUNIQ_CLOUDFLARE_ZONE open own addresses (ADR-031).
             - secretRef: { name: nouniq-edge, optional: true }
+            # NOUNIQ_RESEND_KEY sends mail through Resend (ADR-032).
+            - secretRef: { name: nouniq-mail, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: NOUNIQ_TRUST_CADDY, value: "1" }
+            - { name: NOUNIQ_MAIL_FROM, value: "notifications@nouniq.com" }
+            # The contact form on nouniq.com goes to this inbox.
+            - { name: NOUNIQ_CONTACT_TO, value: "support@nouniq.com" }
             # Each support page is at <name>.nouniq.support (ADR-030).
             - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
           ports: [{ name: http, containerPort: 4310 }]
@@ -93,9 +98,11 @@ spec:
           envFrom:
             - secretRef: { name: nouniq-db }
             - secretRef: { name: nouniq-edge, optional: true }
+            - secretRef: { name: nouniq-mail, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: WORKER_ACTOR, value: local-worker }
+            - { name: NOUNIQ_MAIL_FROM, value: "notifications@nouniq.com" }
             # Notice emails link to <name>.nouniq.support (ADR-030).
             - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
           command: ["node", "src/worker.ts"]

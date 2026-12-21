@@ -31,6 +31,8 @@ spec:
 ---
 # The API and the worker call the Cloudflare API for own addresses (ADR-031):
 # the custom hostname on nouniq.support, and the one CNAME of "Do it for me".
+# They also send mail through api.resend.com, which is behind Cloudflare (ADR-032).
+# If Resend moves off Cloudflare, mail fails with "Resend did not answer".
 # Only HTTPS, and only to Cloudflare's published ranges (https://www.cloudflare.com/ips-v4/).
 # Network policies add up, so this opens nothing else.
 apiVersion: networking.k8s.io/v1

@@ -2,12 +2,12 @@ import {randomUUID} from 'node:crypto';
 import type {IncomingMessage} from 'node:http';
 import {body,InputError} from './workspace-api.ts';
 import {limit} from './support-auth.ts';
-import {smtpConnection} from './smtp.ts';
+import {mailReady,smtpConnection} from './smtp.ts';
 
 // Deliver only to the operator's configured inbox.
 const {smtp,from}=smtpConnection();
 export async function contact(req:IncomingMessage,reply:(code:number,data:unknown)=>void){
-  if(process.env.NOUNIQ_RELEASE&&(!process.env.NOUNIQ_SMTP||!process.env.NOUNIQ_CONTACT_TO))
+  if(process.env.NOUNIQ_RELEASE&&(!mailReady()||!process.env.NOUNIQ_CONTACT_TO))
     return reply(503,{error:'We cannot take messages here yet.'});
   if(limit('contact:'+(req.headers['x-nouniq-peer']??req.socket.remoteAddress),12))return reply(429,{error:'That was a lot of messages. Wait ten minutes.'});
   const input=await body(req,12000);

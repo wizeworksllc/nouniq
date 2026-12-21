@@ -18,7 +18,7 @@ const places:Place[]=[
   {href:'/security',title:'How we keep it safe',detail:'And what we do not have yet',noun:'process',Icon:ShieldCheck,words:'security safe secure protect encryption soc iso hack password backup audit sso'},
   {href:'/contact?topic=security',title:'Report a security problem',detail:'We want to know',noun:'process',Icon:ShieldCheck,words:'report security problem bug vulnerability hole leak abuse'},
   {href:'/data-agreement',title:'Data agreement',detail:'For the lawyers of your company',noun:'process',Icon:Scale,words:'dpa data processing agreement contract legal lawyer gdpr'},
-  {href:'/subprocessors',title:'Who helps us',detail:'Two companies, and what they see',noun:'place',Icon:MapPin,words:'subprocessor sub-processor vendor azure microsoft cloudflare hosting where data stored country region'},
+  {href:'/subprocessors',title:'Who helps us',detail:'Four companies, and what they see',noun:'place',Icon:MapPin,words:'subprocessor sub-processor vendor azure microsoft cloudflare resend google email hosting where data stored country region'},
   {href:'/terms',title:'Terms',detail:'What we expect from each other',noun:'process',Icon:Scale,words:'terms rules legal conditions use agreement law'},
   {href:'/terms#special',title:'Data that does not belong here',detail:'Health records and card numbers',noun:'process',Icon:Scale,words:'hipaa health medical records card pci payment special'},
   {href:'/terms#copyright',title:'Somebody copied my work',detail:'How to tell us',noun:'thing',Icon:Scale,words:'copyright dmca copied copy stolen picture text takedown infringement'},
