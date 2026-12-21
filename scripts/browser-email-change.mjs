@@ -31,7 +31,14 @@ async function signIn(p,email,word){
   await p.goto(origin+'/?account');
   await p.getByRole('textbox',{name:'Work email',exact:true}).fill(email);
   await p.getByLabel('Password',{exact:true}).fill(word);
-  await p.getByRole('button',{name:'Sign in',exact:true}).click();
+  // The walk before this one signs in too, and the limit of sign-ins counts both. Wait for it, as a person does.
+  for(let attempt=0;attempt<4;attempt++){
+    const answer=p.waitForResponse(r=>r.url().endsWith('/sign-in/email')&&r.request().method()==='POST');
+    await p.getByRole('button',{name:'Sign in',exact:true}).click();
+    const response=await answer;
+    if(response.status()!==429)return;
+    await delay((Number(response.headers()['x-retry-after'])||12)*1000+500);
+  }
 }
 try{
   await page.goto(origin+'/?account');
@@ -57,7 +64,7 @@ try{
   await page.getByRole('button',{name:'Send the code'}).click();
   await page.getByRole('heading',{name:'Look in your new inbox'}).waitFor();
   await look(page,'3-code');
-  await page.getByLabel('Your code').fill('00000000');
+  await page.locator('#email-code').getByLabel('Your code').fill('00000000');
   await page.getByRole('button',{name:'Change my email'}).click();
   await page.getByRole('alert').filter({hasText:'This code is not right'}).waitFor();
   await look(page,'4-wrong-code');
@@ -65,7 +72,7 @@ try{
   await page.reload();
   await page.getByRole('heading',{name:'Look in your new inbox'}).waitFor();
   const code=String((await letter(fresh,'Your code to change your email')).Text).match(/\b\d{8}\b/)[0];
-  await page.getByLabel('Your code').fill(code);
+  await page.locator('#email-code').getByLabel('Your code').fill(code);
   await page.keyboard.press('Enter');
   await page.getByRole('heading',{name:'Your email is changed'}).waitFor();
   await look(page,'5-done');
