@@ -54,3 +54,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-022 Decided 2026-12-20.** A company connects its own address with one CNAME at any DNS provider. Cloudflare for SaaS makes the certificate. A company on Cloudflare can let NounIQ add the record with a key that NounIQ uses once. See [ADR-031](ADR-031-OWN-ADDRESS.md).
 
 **D-023 Decided 2026-12-20.** NounIQ sends mail through Resend's HTTPS API from notifications@nouniq.com. The contact form goes to support@nouniq.com. See [ADR-032](ADR-032-RESEND-MAIL.md).
+
+**D-024 Decided 2026-12-21.** Every NounIQ email uses one template: design D, "cards and numbers", drawn with the SilicaUI email engine, with a plain text part and a "More help" list that goes to the right owner first. See [ADR-033](ADR-033-EMAIL-TEMPLATE.md).

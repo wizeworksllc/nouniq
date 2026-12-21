@@ -12,7 +12,7 @@ export const mailSubjects:Record<string,string> = {
   'approval.requested':'You have something to decide','information.received':'The person who asked answered you',
   'task.escalated':'A job is late'
 };
-export type MailClaim = { portal?:string|null;domain?:string|null; id:string; lease:string; recipient_email:string|null;question?:string|null;confirmation?:boolean|null; required_role:string; event:string;
+export type MailClaim = { portal?:string|null;domain?:string|null;workspace?:string|null;site?:string|null; id:string; lease:string; recipient_email:string|null;question?:string|null;confirmation?:boolean|null; required_role:string; event:string;
   definition:string; run:string; tenant:string };
 
 export function notificationView(event:string){

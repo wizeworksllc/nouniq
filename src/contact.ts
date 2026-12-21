@@ -3,6 +3,8 @@ import type {IncomingMessage} from 'node:http';
 import {body,InputError} from './workspace-api.ts';
 import {limit} from './support-auth.ts';
 import {mailReady,smtpConnection} from './smtp.ts';
+import {render} from './email.ts';
+import {contactLetter} from './letters.ts';
 
 // Deliver only to the operator's configured inbox.
 const {smtp,from}=smtpConnection();
@@ -24,8 +26,7 @@ export async function contact(req:IncomingMessage,reply:(code:number,data:unknow
   const reference=randomUUID();
   try{
     await smtp.sendMail({from,to:process.env.NOUNIQ_CONTACT_TO||'inquiries@nouniq.test',messageId:'<'+reference+'@nouniq.test>',
-      subject:'NounIQ website - '+topic,replyTo:{name:'',address:email},
-      text:[name,organization,email,'',message,'','Reference '+reference].join('\n')});
+      replyTo:{name:'',address:email},...render(contactLetter({name,organization,email,topic,message,reference}),process.env.LOCAL_ORIGIN??'http://localhost:4310')});
   }catch{return reply(503,{error:'We could not send your message. Try it again.'});}
   return reply(200,{reference});
 }
