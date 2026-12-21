@@ -630,4 +630,6 @@ When the worker settles an own address as live or stuck ([ADR-031](../00-governa
 
 **In production, 2026-12-21.** The release passed, and the two web pods run on two computers. The alerts exist, and both cities get a good answer. We ran `rollback` two times: from the release of 1ac06506 back to a727cd9d, and forward again. Each run took about 35 seconds and passed the database, API and public checks. We asked the site about once a second during the test. All 76 answers were 200, and the slowest took 0.21 seconds. Migration 091 stayed in place, and the version before it passed the checks with it.
 
-**Limits and next work.** Open: a restore from the Azure backup, a test alert, one run of the personal data script in production, and the copyright agent on `/terms#copyright`. The database has no standby.
+**Backup and alert, 2026-12-21.** A restore from the Azure backup to a separate server took 8 minutes. All 79 tables were there, with the same row security and logins. The only difference was one event from after the restore point. The test server is deleted. A temporary rule fired one real alert to the action group. Azure's own test button refused the address without a reason, so only the inbox can prove that the email arrives.
+
+**Limits and next work.** Open: a look in the inbox for the test alert, the switch to a restored server, one run of the personal data script in production, and the copyright agent on `/terms#copyright`. The database has no standby.

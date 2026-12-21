@@ -95,8 +95,8 @@ Deployments as needed. Preserve the namespace, secrets and database.
 For data loss, pause writes, restore Azure PostgreSQL to a new private server
 within the seven-day retention window, verify the roles and application
 against the restored database in isolation, then switch connections and
-restart both Deployments under a reviewed recovery plan. The automated
-Docker recovery rehearsals do not exercise Azure point-in-time restore.
+restart both Deployments under a reviewed recovery plan. Runbook 19 has the
+steps and the times from the rehearsal on 2026-12-21.
 
 ## Before the public pages go live
 
@@ -134,7 +134,7 @@ them on nouniq.com:
   External receipts fail explicitly with no provider. No test receiver runs.
 - The optional ClamAV socket is absent. File download scanning is inactive.
 - The database has no standby. Azure offers none for this size (Burstable).
-  Nobody has tried a restore from the Azure backup yet.
+  A restore from the Azure backup took 8 minutes on 2026-12-21 (runbook 19).
 - Alerts are in wize-infrastructure, in `terraform/envs/azure/nouniq-alerts.tf`.
   They go to support@nouniq.com. Runbook 18 says what to do.
 - `/api/status` says `works` only when the site, the database and the worker are
