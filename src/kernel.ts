@@ -53,7 +53,7 @@ import { parseFiles, insertFile, manifest, maxFiles, requireFileAccess, type Fil
 import type { MailClaim } from './mail-events.ts';
 import { isCalendarDate, collectAnswers, InvalidAnswers, type Answer } from './intake.ts';
 import { matchesCondition,matchesIntakeAnswer, validate, type ReceiptScenario } from './definition.ts';
-import {agentDrafts,agentTicket,agentTickets,mayOpenFile,noteId,readStep,reviewDraft,submitDraft,type DraftKind,type ReviewAction} from './agent-work.ts';
+import {agentDrafts,agentTicket,agentTickets,draftFile,findUpload,mayOpenFile,noteId,putFile,readStep,reviewDraft,startFile,submitDraft,type AgentUpload,type DraftKind,type ReviewAction} from './agent-work.ts';
 import { createIntake, readIntake, loadIntake, updateIntake, discardIntake, previousSubmission, intakeKey } from './intake-drafts.ts';
 
 // This boundary is callable by trusted application code after identity verification.
@@ -3325,9 +3325,14 @@ export class Kernel {
     const {revision,node}=readStep(step);
     return this.addHandoffNote(who,'agent',run,node,revision,noteId(run,step,body),body);
   }
-  submitDraft(who:Identity,run:string,step:string,kind:DraftKind,body:string){
-    return this.command(who,'agent',cmd=>submitDraft(cmd,run,step,kind,body));
+  submitDraft(who:Identity,run:string,step:string,kind:DraftKind,body:string,files:string[]=[]){
+    return this.command(who,'agent',cmd=>submitDraft(cmd,run,step,kind,body,files));
   }
+  startAgentFile(who:Identity,run:string,step:string,name:string){return this.command(who,'agent',cmd=>startFile(cmd,run,step,name));}
+  // The address of an upload has a secret and no sign-in. The agent must still be an agent with this ticket.
+  agentUpload(secret:string){return findUpload(this.pool,secret);}
+  putAgentFile(u:AgentUpload,bytes:Buffer){return this.command({tenant:u.tenant,actor:u.agent},'agent',cmd=>putFile(cmd,u.run,u.id,bytes));}
+  agentDraftFile(who:Identity,run:string,id:string){return this.command(who,'manager',cmd=>draftFile(cmd,run,id));}
   agentDrafts(who:Identity){return this.command(who,'manager',agentDrafts);}
   // The only way out for the words of an agent. A manager sends them, and the job stays with the agent.
   reviewDraft(who:Identity,run:string,id:string,action:ReviewAction,text:string){

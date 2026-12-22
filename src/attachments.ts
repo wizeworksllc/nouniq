@@ -34,11 +34,11 @@ export const pictureType=(b:Buffer)=>b.subarray(0,8).equals(Buffer.from('89504e4
 export function manifest(files:Upload[]) {
   return files.map(f=>[f.id,f.name,createHash('sha256').update(f.bytes).digest('hex')]).sort((a,b)=>a[0].localeCompare(b[0]));
 }
+// Conservative PDF screening. This is not a substitute for a malware scanner.
+export const riskyFile=(file:{type:string;bytes:Buffer})=>file.type==='application/pdf'&&/\/(?:JavaScript|JS|Launch|EmbeddedFile|OpenAction|RichMedia)\b/i.test(file.bytes.toString('latin1'));
 export async function insertFile(db:PoolClient,tenant:string,run:string,actor:string,file:Upload,intake:boolean) {
-  // Conservative PDF screening. This is not a substitute for a malware scanner.
-  const quarantine=file.type==='application/pdf'&&/\/(?:JavaScript|JS|Launch|EmbeddedFile|OpenAction|RichMedia)\b/i.test(file.bytes.toString('latin1'));
   await db.query('INSERT INTO kernel.attachments(tenant,run,id,uploader,name,content_type,bytes,at_intake,quarantined) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-    [tenant,run,file.id,actor,file.name,file.type,file.bytes,intake,quarantine]);
+    [tenant,run,file.id,actor,file.name,file.type,file.bytes,intake,riskyFile(file)]);
 }
 export async function requireFileAccess(db:PoolClient,tenant:string,actor:string,run:string,role:FileRole,write:boolean,lockRead=false) {
   // All file writes serialize on the parent run, including the per-run quota.

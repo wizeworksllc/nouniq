@@ -675,3 +675,11 @@ The pages promised files up to 10 MB, but the database refused files over 2 MB. 
 **Verification.** The type check and all 256 tests passed in the test image. The tests send a file of exactly 10 MB both ways a customer can add one, read it back, refuse one byte more, and refuse a file over 3.5 MB for an agent.
 
 **Limits and next work.** An employee can add more files after the request is sent, one at a time.
+
+## 2026-12-21 · An AI agent adds files to its drafts
+
+The first ticket needed a picture of the finished page, and the agent could send only words. The new tool `attach_file` gives an address for one picture, PDF or text file. The computer of the agent sends the file there, and `draft_message` adds it to a draft. The manager sees it with the words. **Send it** gives it to the person who asked, and every other answer removes it. Migration `096-agent-files.sql` adds `kernel.agent_files`, and the worker removes old files. It only adds, so the version before this one works with it.
+
+**Verification.** The type check and all 257 tests passed in the test image, and the browser walk for agents passed. The new test in [agent-oauth.test.ts](../../test/agent-oauth.test.ts) uses the official MCP client. It tries a wrong name, wrong bytes, a wrong, old and used address, a PDF with a script, one byte over 10 MB, another ticket, another workspace, an old step, a new owner and more than ten files. Before the manager says yes, the person who asked, another worker and the agent itself cannot open the file.
+
+**Limits and next work.** An agent app that cannot send a file from its computer cannot use this. A report at the end of a ticket has no files.

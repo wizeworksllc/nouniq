@@ -107,11 +107,21 @@ try{
   await button(card,'Give answer').click();await card.waitFor({state:'detached'});
   assert.equal((await call('read_ticket',{ticket:id})).drafts[0].reply,'The one on floor 2.');
 
-  await draft('message','I put a new driver in.');await show();
+  // The agent adds a picture and a document. The manager looks at both before the person who asked can.
+  const attach=async(name,bytes)=>{const {file,address}=await call('attach_file',{ticket:id,step,name});assert.equal((await fetch(address,{method:'PUT',body:bytes})).status,200);return file;};
+  const files=[await attach('new driver.png',await boss.screenshot()),await attach('guide.txt','Print a page.')];
+  await call('draft_message',{ticket:id,step,kind:'message',text:'I put a new driver in.',files});await show();
+  const seen=async(place,name)=>{const p=place.getByRole('img',{name});await p.scrollIntoViewIfNeeded();await until(()=>p.evaluate(i=>i.complete&&i.naturalWidth>0),'the picture '+name);};
+  await seen(card,'new driver.png');
+  assert.deepEqual((await api(boss,base+'updates/initiator/'+id)).rows,[]);
+  const [paper]=await Promise.all([boss.waitForEvent('download'),card.getByRole('link',{name:'guide.txt'}).click()]);assert.equal(paper.suggestedFilename(),'guide.txt');
+  await look(boss,'7b-files');
+  await boss.setViewportSize(phone);await look(boss,'7c-files-phone');await boss.setViewportSize(wide);
   await button(card,'Change it').click();
   await card.getByLabel(/Your version/).fill('The printer has a new driver now.');
   await button(card,'Send it').click();await card.waitFor({state:'detached'});
-  assert.deepEqual((await api(boss,base+'updates/initiator/'+id)).rows.map(r=>[r.body,r.name]),[['The printer has a new driver now.','Pip (agent)']]);
+  assert.deepEqual((await api(boss,base+'updates/initiator/'+id)).rows.map(r=>[r.body,r.name]),[['The printer has a new driver now.\n\n![new driver.png](file:'+files[0]+')\n\nFile: guide.txt','Pip (agent)']]);
+  await boss.goto(at('initiator','My requests')+'&request='+id);await seen(boss,'new driver.png');await look(boss,'7d-person');
 
   await call('finish_ticket',{ticket:id,step,report:'I changed the driver.'});await show();
   await button(card,'Not yet').click();await card.getByLabel(/What is missing/).fill('Print a page first.');

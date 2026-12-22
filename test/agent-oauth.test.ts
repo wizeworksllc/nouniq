@@ -11,6 +11,7 @@ import type {OAuthClientInformationMixed,OAuthTokens} from '@modelcontextprotoco
 import {agentAccess,cleanAgentAccess} from '../src/agent-oauth.ts';
 import {localAuth} from '../src/auth.ts';
 import {localhostServer} from '../src/http.ts';
+import {fileRefs} from '../src/rich-text.ts';
 import {fixture} from '../scripts/fixture.ts';
 
 const origin='http://localhost:4317',mcpOrigin='http://127.0.0.1:4317',callback='http://127.0.0.1:47999/callback';
@@ -131,7 +132,7 @@ test('an agent signs in with the official client and works one real ticket to th
   await k.reassignTask({tenant:two.tenant,actor:boss},run,'fulfill',1,bot.id,'Yours');
   // The second workspace, not the first one.
   const client=await w.full(new App('Helper app'),two.tenant);
-  assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['add_private_note','draft_message','finish_ticket','list_my_tickets','open_file','read_ticket']);
+  assert.deepEqual((await client.listTools()).tools.map(x=>x.name).sort(),['add_private_note','attach_file','draft_message','finish_ticket','list_my_tickets','open_file','read_ticket']);
   const {tickets}=await w.call(client,'list_my_tickets');assert.deepEqual(tickets.map((x:{ticket:string})=>x.ticket),[run]);
   const ticket=run,{step,title}=await w.call(client,'read_ticket',{ticket});assert.equal(title,'Slow laptop');
   assert.equal((await w.call(client,'add_private_note',{ticket,step,note:'It has little memory.'})).new,true);
@@ -181,6 +182,76 @@ test('an agent opens the files of its own open ticket, and no other file',async 
   // A new owner ends it at once.
   await k.reassignTask(lead,run,'fulfill',2,boss,'Mine now');
   await no(run,picture.id,/not yours/);
+});
+
+test('an agent sends files, and nobody but a manager sees them before the manager says yes',async t=>{
+  const w=await world(t),{k,one,two,boss,bot}=w,lead={tenant:one.tenant,actor:boss},rosa={tenant:one.tenant,actor:'rosa-'+randomUUID()},peer={tenant:one.tenant,actor:'peer-'+randomUUID()};
+  await k.join(rosa.actor,'Rosa',(await k.invite(lead,'initiator')).code);await k.join(peer.actor,'Peer',(await k.invite(lead,'provider')).code);
+  const ask=async(name:string)=>{const {run}=await k.generalRequest(rosa,randomUUID(),name,'Show me.','',[],'asset');while(await k.advance({tenant:one.tenant,actor:'local-worker'})){}return run;};
+  const run=await ask('Mine'),other=await ask('Not mine');await k.reassignTask(lead,run,'fulfill',1,bot.id,'Yours');
+  const client=await w.full(new App('Sender'),one.tenant),step='2:fulfill';
+  const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.from('picture')]),pdf=Buffer.from('%PDF-1.4 words');
+  const attach=(name:string,ticket=run,s=step)=>w.call(client,'attach_file',{ticket,step:s,name});
+  const put=(address:string,bytes:Buffer,method='PUT')=>fetch(address,{method,body:new Uint8Array(bytes)});
+  const draft=(files:string[],text='Here it is.',kind='message')=>w.call(client,'draft_message',{ticket:run,step,kind,text,files});
+  const waiting=async()=>(await k.agentDrafts(lead)).rows[0];
+  // Wrong names, tickets and steps give no address.
+  for(const name of ['page.html','a/b.png','a\\b.png'])assert.match((await attach(name)).error,/simple name/);
+  assert.match((await attach('page.png',other)).error,/not yours/);assert.match((await attach('page.png',run,'1:fulfill')).error,/changed/);
+  // Wrong bytes, a wrong address and a second file do nothing.
+  const page=await attach('new [page].png');assert.ok(page.address.startsWith(origin+'/api/agent-files/'));
+  assert.match((await draft([page.file])).error,/not here yet/);
+  assert.equal((await put(page.address,pdf)).status,400);assert.equal((await put(page.address,Buffer.alloc(0))).status,400);
+  assert.equal((await put(page.address,png,'POST')).status,405);
+  assert.equal((await put(origin+'/api/agent-files/'+randomBytes(32).toString('base64url'),png)).status,404);
+  assert.equal((await put(page.address,png)).status,200);assert.equal((await put(page.address,png)).status,200);
+  assert.equal((await put(page.address,Buffer.concat([png,png]))).status,422);
+  const bad=await attach('bad.pdf');assert.equal((await put(bad.address,Buffer.from('%PDF-1.4 /JavaScript'))).status,422);
+  const big=await attach('big.png'),most=Buffer.concat([png,Buffer.alloc(10*1024*1024-png.length)]);
+  assert.equal((await put(big.address,Buffer.concat([most,Buffer.alloc(1)]))).status,413);assert.equal((await put(big.address,most)).status,200);
+  const late=await attach('late.png');await w.owner.query("UPDATE kernel.agent_files SET expires_at=now()-interval '1 second' WHERE id=$1",[late.file]);
+  assert.equal((await put(late.address,png)).status,404);
+  const guide=await attach('guide.pdf');assert.equal((await put(guide.address,pdf)).status,200);
+  // The secret itself is not in the database.
+  assert.ok(!JSON.stringify((await w.owner.query('SELECT digest FROM kernel.agent_files WHERE tenant=$1',[one.tenant])).rows).includes(page.address.split('/').at(-1)));
+  assert.equal((await draft([page.file,guide.file])).waiting,true);
+  assert.equal((await draft([guide.file,page.file])).repeated,true);assert.match((await draft([page.file])).error,/still waits/);
+  // It waits. Only a manager of this workspace opens it.
+  const none=async()=>{for(const [who,role] of [[rosa,'initiator'],[{tenant:one.tenant,actor:bot.id},'provider']] as const)await assert.rejects(k.getFile(who,run,role,page.file));
+    assert.deepEqual(await k.listFiles(rosa,run,'initiator'),[]);assert.deepEqual((await k.updates(rosa,'initiator',run,0)).rows,[]);};
+  await none();
+  assert.deepEqual((await waiting()).files,[{id:page.file,name:'new [page].png',picture:true},{id:guide.file,name:'guide.pdf',picture:false}]);
+  assert.deepEqual((await k.agentDraftFile(lead,run,page.file)).bytes,png);
+  for(const who of [rosa,peer,{tenant:one.tenant,actor:bot.id}])await assert.rejects(k.agentDraftFile(who,run,page.file),/denied/);
+  await assert.rejects(k.agentDraftFile({tenant:two.tenant,actor:boss},run,page.file),/unavailable/);
+  await assert.rejects(k.agentDraftFile(lead,run,big.file),/unavailable/);
+  assert.equal((await fetch(origin+'/api/tenants/'+one.tenant+'/agent-files/'+run+'/'+page.file)).status,401);
+  assert.equal((await fetch(origin+'/api/tenants/'+one.tenant+'/agent-files/'+run+'/'+page.file,{headers:{cookie:bot.cookie}})).status,403);
+  // A no removes the files, and nobody else saw them.
+  await k.reviewDraft(lead,run,(await waiting()).id,'reject','Show the whole page.');
+  await none();await assert.rejects(k.agentDraftFile(lead,run,page.file),/unavailable/);assert.match((await draft([page.file])).error,/not here yet/);
+  // A yes gives them to the person: the picture in the message, the document by its name.
+  const again=await attach('new [page].png'),paper=await attach('guide.pdf');await put(again.address,png);await put(paper.address,pdf);
+  await draft([again.file,paper.file]);const {id}=await waiting();
+  await k.reviewDraft(lead,run,id,'send','Look at this.');assert.deepEqual(await k.reviewDraft(lead,run,id,'send','Look at this.'),{changed:false});
+  const [sent]=(await k.updates(rosa,'initiator',run,0)).rows as {body:string}[];
+  assert.ok(sent.body.startsWith('Look at this.\n\n'));assert.deepEqual(fileRefs(sent.body),[again.file]);assert.ok(sent.body.includes('File: guide.pdf'));
+  assert.deepEqual((await k.listFiles(rosa,run,'initiator')).map((f:{name:string})=>f.name).sort(),['guide.pdf','new [page].png']);
+  assert.deepEqual((await k.getFile(rosa,run,'initiator',again.file)).bytes,png);
+  assert.equal((await w.owner.query('SELECT FROM kernel.agent_files WHERE draft IS NOT NULL AND run=$1',[run])).rowCount,0);
+  // A question can have a file too. Ten files is the end.
+  const more=await attach('ask.png');await put(more.address,png);await draft([more.file],'Is it this one?','question');
+  await k.reviewDraft(lead,run,(await waiting()).id,'send','');assert.equal((await k.listFiles(rosa,run,'initiator')).length,3);
+  const many=[big.file];for(let i=0;i<7;i++){const f=await attach(i+'.png');await put(f.address,png);many.push(f.file);}
+  assert.match((await draft(many)).error,/ten files/);assert.equal((await draft(many.slice(1))).waiting,true);
+  // An old file that no draft holds goes away. One that waits for the manager stays.
+  await w.owner.query("UPDATE kernel.agent_files SET added_at=now()-interval '2 days' WHERE tenant=$1",[one.tenant]);
+  const left=async()=>(await w.owner.query('SELECT id FROM kernel.agent_files WHERE tenant=$1',[one.tenant])).rowCount,worker={tenant:one.tenant,actor:'local-worker'};
+  await k.expireDrafts(worker);assert.equal(await left(),7);
+  // A new owner ends it: the address stops, and the files of the old draft go.
+  const open=await attach('open.png');await k.reassignTask(lead,run,'fulfill',2,peer.actor,'You now');
+  assert.equal((await put(open.address,png)).status,404);await assert.rejects(k.agentDraftFile(rosa,run,many[1]),/denied/);
+  await k.expireDrafts(worker);assert.equal(await left(),1);
 });
 
 test('a connection ends for each reason that should end it',async t=>{

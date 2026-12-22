@@ -1,7 +1,7 @@
-import {createHash,randomUUID} from 'node:crypto';
-import {requireFileAccess} from './attachments.ts';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {insertFile,maxFiles,parseFiles,requireFileAccess,riskyFile} from './attachments.ts';
 import {InvalidPublication,record,type Command} from './kernel.ts';
-import {fileRefs} from './rich-text.ts';
+import {fileRefs,writeRich} from './rich-text.ts';
 import {assignedTicket} from './task-page.ts';
 
 // What an AI agent can do (ADR-038). It reads its own tickets and writes drafts. Only a manager can send or finish.
@@ -10,12 +10,12 @@ export type DraftKind=typeof draftKinds[number];
 export const reviewActions=['send','answer','reject'] as const;
 export type ReviewAction=typeof reviewActions[number];
 export type AgentDraft={id:string;run:string;node:string;kind:DraftKind;body:string;created_at:string;agent:string;agent_name:string;title:string;
-  requester:string|null;manager:string|null;mine:boolean};
+  requester:string|null;manager:string|null;mine:boolean;files:{id:string;name:string;picture:boolean}[]};
 const longest=(kind:DraftKind)=>kind==='message'||kind==='finish'?4000:500;
 function wordsFor(kind:DraftKind,text:string){
   const body=text.trim();
   if(!body||body.length>longest(kind)||body.includes('\0'))throw new InvalidPublication('Use 1 to '+longest(kind)+' characters.');
-  if(fileRefs(body).length)throw new InvalidPublication('A draft cannot hold pictures.');
+  if(fileRefs(body).length)throw new InvalidPublication('The words cannot hold pictures. Add them as files.');
   return body;
 }
 // The step says which job the agent read. After a new owner or a next step, an old answer does not fit anymore.
@@ -63,20 +63,66 @@ export async function mayOpenFile({db,who}:Command,run:string,id:string){
   if(file.bytes>agentFileLimit)throw new InvalidPublication('This file is too big for an agent. Draft a question and ask for a smaller one.');
 }
 
-export async function submitDraft(cmd:Command,run:string,step:string,kind:DraftKind,text:string){
-  const {db,who}=cmd,body=wordsFor(kind,text),{revision,node}=readStep(step);
+async function myJob({db,who}:Command,run:string,step:string){
+  const {revision,node}=readStep(step);
   const task=(await db.query(`SELECT r.definition,r.version,t.assignment_revision FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run)
     WHERE ${mine} AND t.run=$3 AND t.node=$4 FOR UPDATE OF t`,[who.tenant,who.actor,run,node])).rows[0];
   if(!task)throw Error('Task unavailable');
   if(task.assignment_revision!==revision)throw new InvalidPublication('The ticket changed. Read it again.');
-  const args=[who.tenant,run,node];
+  return {task,revision,node};
+}
+
+// A file of an agent comes in two steps: this gives a place with a secret, and putFile takes the bytes.
+// An agent cannot write a whole picture as words, but its computer can send one.
+const uploadMinutes=15,digestOf=(secret:string)=>createHash('sha256').update(secret).digest('hex');
+export async function startFile(cmd:Command,run:string,step:string,name:string){
+  const {db,who}=cmd,{revision,node}=await myJob(cmd,run,step),args=[who.tenant,run];
+  if(!name.trim()||name.length>120||/[\/\\\x00-\x1f\x7f]/.test(name)||!/\.(png|jpe?g|pdf|txt)$/i.test(name))throw new InvalidPublication('Use a simple name that ends with .png, .jpg, .pdf or .txt.');
+  await db.query('DELETE FROM kernel.agent_files WHERE tenant=$1 AND run=$2 AND bytes IS NULL AND expires_at<=statement_timestamp()',args);
+  if((await db.query('SELECT count(*)::int AS n FROM kernel.agent_files WHERE tenant=$1 AND run=$2',args)).rows[0].n>=maxFiles)
+    throw new InvalidPublication('Ten files wait on this ticket already. Use them in a draft first.');
+  const id=randomUUID(),secret=randomBytes(32).toString('base64url');
+  const until=(await db.query(`INSERT INTO kernel.agent_files(tenant,run,node,id,agent,assignment_revision,name,digest,expires_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,statement_timestamp()+$9::int*interval '1 minute') RETURNING expires_at`,[...args,node,id,who.actor,revision,name,digestOf(secret),uploadMinutes])).rows[0].expires_at as Date;
+  return {file:id,secret,until};
+}
+export type AgentUpload={tenant:string;agent:string;run:string;id:string};
+export async function findUpload(db:Pick<Command['db'],'query'>,secret:string){
+  return (await db.query<AgentUpload>('SELECT * FROM kernel.agent_upload($1)',[digestOf(secret)])).rows[0]??null;
+}
+export async function putFile({db,who}:Command,run:string,id:string,bytes:Buffer){
+  const args=[who.tenant,run,id];
+  const f=(await db.query(`SELECT f.name,f.bytes IS NULL AS empty,f.bytes=$5 AS same FROM kernel.agent_files f JOIN kernel.tasks t USING(tenant,run,node) JOIN kernel.runs r USING(tenant,run)
+    WHERE ${mine.replace('$2','$4')} AND f.run=$2 AND f.id=$3 AND f.agent=$4 AND f.assignment_revision=t.assignment_revision FOR UPDATE OF f`,[...args,who.actor,bytes])).rows[0];
+  if(!f)throw Error('Task unavailable');
+  if(!f.empty){if(f.same)return;throw new InvalidPublication('This address was used already. Ask for a new one with attach_file.');}
+  const [file]=parseFiles([{id,name:f.name,data:bytes.toString('base64')}]);
+  if(riskyFile(file))throw new InvalidPublication('This PDF has scripts or files in it. Save it as a simple PDF.');
+  await db.query('UPDATE kernel.agent_files SET content_type=$4,bytes=$5 WHERE tenant=$1 AND run=$2 AND id=$3',[...args,file.type,bytes]);
+}
+// Only a manager opens it, and only while the draft waits.
+export async function draftFile(cmd:Command,run:string,id:string){
+  const f=(await cmd.db.query<{name:string;bytes:Buffer;definition:string;version:number;node:string}>(`SELECT f.name,f.bytes,f.node,r.definition,r.version FROM kernel.agent_files f
+    JOIN kernel.agent_drafts d ON (d.tenant,d.run,d.id)=(f.tenant,f.run,f.draft) JOIN kernel.runs r ON (r.tenant,r.run)=(f.tenant,f.run)
+    WHERE f.tenant=$1 AND f.run=$2 AND f.id=$3 AND d.state='pending'`,[cmd.who.tenant,run,id])).rows[0];
+  if(!f)throw Error('Run unavailable');
+  await record(cmd,{definition:f.definition,revision:f.version,run,node:f.node},'attachment.download_authorized',id);
+  return {name:f.name,bytes:f.bytes};
+}
+
+export async function submitDraft(cmd:Command,run:string,step:string,kind:DraftKind,text:string,files:string[]=[]){
+  const {db,who}=cmd,body=wordsFor(kind,text),{task,revision,node}=await myJob(cmd,run,step),args=[who.tenant,run,node],chosen=[...new Set(files)].sort();
   const waiting=(await db.query("SELECT id,agent,assignment_revision,kind,body FROM kernel.agent_drafts WHERE tenant=$1 AND run=$2 AND node=$3 AND state='pending' FOR UPDATE",args)).rows[0];
   if(waiting&&waiting.agent===who.actor&&waiting.assignment_revision===revision){
-    if(waiting.kind===kind&&waiting.body===body)return {waiting:true,repeated:true};
+    const held=(await db.query('SELECT id FROM kernel.agent_files WHERE tenant=$1 AND run=$2 AND draft=$3',[who.tenant,run,waiting.id])).rows.map(f=>f.id as string).sort();
+    if(waiting.kind===kind&&waiting.body===body&&held.join()===chosen.join())return {waiting:true,repeated:true};
     throw new InvalidPublication('Your last draft still waits for a manager. Wait for the answer first.');
   }
   // A draft from an earlier owner of this ticket does not count anymore.
-  if(waiting)await db.query("UPDATE kernel.agent_drafts SET state='superseded' WHERE tenant=$1 AND run=$2 AND id=$3",[who.tenant,run,waiting.id]);
+  if(waiting){
+    await db.query("UPDATE kernel.agent_drafts SET state='superseded' WHERE tenant=$1 AND run=$2 AND id=$3",[who.tenant,run,waiting.id]);
+    await db.query('DELETE FROM kernel.agent_files WHERE tenant=$1 AND run=$2 AND draft=$3',[who.tenant,run,waiting.id]);
+  }
   if(kind!=='message'&&(await db.query('SELECT FROM kernel.clarifications WHERE tenant=$1 AND run=$2 AND node=$3 AND answer IS NULL AND withdrawn_at IS NULL',args)).rowCount)
     throw new InvalidPublication('The person did not answer the last question yet. Wait for the answer first.');
   // The same rule as for a person who does the work. The agent hears it now, not from the manager later.
@@ -88,6 +134,13 @@ export async function submitDraft(cmd:Command,run:string,step:string,kind:DraftK
   }
   const id=randomUUID();
   await db.query('INSERT INTO kernel.agent_drafts(tenant,run,node,id,agent,assignment_revision,kind,body) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[...args,id,who.actor,revision,kind,body]);
+  if(chosen.length){
+    if((await db.query('SELECT count(*)::int AS n FROM kernel.attachments WHERE tenant=$1 AND run=$2',[who.tenant,run])).rows[0].n+chosen.length>maxFiles)
+      throw new InvalidPublication('A ticket can hold ten files. Use fewer files.');
+    const kept=await db.query(`UPDATE kernel.agent_files SET draft=$4 WHERE tenant=$1 AND run=$2 AND node=$3 AND agent=$5 AND assignment_revision=$6
+      AND id=ANY($7::uuid[]) AND draft IS NULL AND bytes IS NOT NULL`,[...args,id,who.actor,revision,chosen]);
+    if(kept.rowCount!==chosen.length)throw new InvalidPublication('A file is not here yet. Send it with attach_file first, and use its "file" id.');
+  }
   await record(cmd,{definition:task.definition,revision:task.version,run,node},'agent.draft_submitted',JSON.stringify({id,kind}));
   return {waiting:true,repeated:false};
 }
@@ -100,11 +153,26 @@ export async function agentDrafts({db,who}:Command):Promise<{rows:AgentDraft[];t
   const total=(await db.query(`SELECT count(*)::int AS n ${waits}`,[who.tenant])).rows[0].n;
   const rows=(await db.query<AgentDraft>(`SELECT x.*,p.name AS agent_name,b.name AS manager,l.manager IS NOT DISTINCT FROM $2 AS mine,
       CASE WHEN x.started_by LIKE 'portal:%' THEN 'a customer' ELSE asker.name END AS requester
-    FROM (SELECT d.tenant,d.id,d.run,d.node,d.kind,d.body,d.created_at,d.agent,coalesce(r.subject,r.definition) AS title,r.started_by ${waits}) x
+    FROM (SELECT d.tenant,d.id,d.run,d.node,d.kind,d.body,d.created_at,d.agent,coalesce(r.subject,r.definition) AS title,r.started_by,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'picture',f.content_type LIKE 'image/%') ORDER BY f.added_at,f.id),'[]') FROM kernel.agent_files f
+        WHERE (f.tenant,f.run,f.draft)=(d.tenant,d.run,d.id)) AS files ${waits}) x
     LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(x.tenant,x.agent) LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(x.tenant,x.started_by)
     LEFT JOIN kernel.reporting_lines l ON (l.tenant,l.actor)=(x.tenant,x.agent) LEFT JOIN kernel.people b ON (b.tenant,b.actor)=(l.tenant,l.manager)
     ORDER BY (l.manager IS NOT DISTINCT FROM $2) DESC,x.created_at,x.id LIMIT 50`,[who.tenant,who.actor])).rows;
-  return {rows:rows.map(({id,run,node,kind,body,created_at,agent,agent_name,title,requester,manager,mine})=>({id,run,node,kind,body,created_at,agent,agent_name,title,requester,manager,mine})),total};
+  return {rows:rows.map(({id,run,node,kind,body,created_at,agent,agent_name,title,requester,manager,mine,files})=>({id,run,node,kind,body,created_at,agent,agent_name,title,requester,manager,mine,files})),total};
+}
+
+// The files of a draft become files of the request. A message shows its pictures, and names its documents.
+async function releaseFiles(cmd:Command,run:string,draft:string,agent:string,where:{definition:string;revision:number;run:string;node:string}){
+  const {db,who}=cmd,files=(await db.query<{id:string;name:string;type:string;bytes:Buffer}>(`SELECT id,name,content_type AS type,bytes FROM kernel.agent_files
+    WHERE tenant=$1 AND run=$2 AND draft=$3 ORDER BY added_at,id`,[who.tenant,run,draft])).rows;
+  if(!files.length)return '';
+  // All file writes wait for each other on the request, so the limit of ten holds.
+  await db.query('SELECT FROM kernel.runs WHERE tenant=$1 AND run=$2 FOR NO KEY UPDATE',[who.tenant,run]);
+  if((await db.query('SELECT count(*)::int AS n FROM kernel.attachments WHERE tenant=$1 AND run=$2',[who.tenant,run])).rows[0].n+files.length>maxFiles)
+    throw new InvalidPublication('This request can hold ten files, and these are too many. Press No and say it to the agent.');
+  for(const file of files){await insertFile(db,who.tenant,run,agent,file,false);await record(cmd,where,'attachment.added',file.id);}
+  return writeRich(files.map(f=>f.type.startsWith('image/')?{t:'img',id:f.id,name:f.name}:{t:'p',c:[{t:'text',v:'File: '+f.name}]}));
 }
 
 type Reviewed={agent:string;run:string;node:string;revision:number;kind:DraftKind;id:string;words:string};
@@ -129,7 +197,11 @@ export async function reviewDraft(cmd:Command,run:string,id:string,action:Review
   }
   if(task.assignee!==d.agent||task.assignment_revision!==d.assignment_revision||task.completed_by||task.cancelled_at||task.run_state!=='waiting')
     throw new InvalidPublication('The ticket changed, so this draft does not count anymore. Reload the page.');
-  if(action==='send')await send({agent:d.agent,run,node:d.node,revision:d.assignment_revision,kind:d.kind,id,words});
+  if(action==='send'){
+    const names=await releaseFiles(cmd,run,id,d.agent,{definition:task.definition,revision:task.version,run,node:d.node});
+    await send({agent:d.agent,run,node:d.node,revision:d.assignment_revision,kind:d.kind,id,words:d.kind==='message'&&names?words+'\n\n'+names:words});
+  }
+  await db.query('DELETE FROM kernel.agent_files WHERE tenant=$1 AND run=$2 AND draft=$3',key);
   await db.query('UPDATE kernel.agent_drafts SET state=$4,reply=$5,reviewed_by=$6,reviewed_at=now() WHERE tenant=$1 AND run=$2 AND id=$3',[...key,state,reply,who.actor]);
   await record(cmd,{definition:task.definition,revision:task.version,run,node:d.node},'agent.draft_'+state,JSON.stringify({id,kind:d.kind,agent:d.agent,edited:action==='send'&&reply!==null}));
   return {changed:true};

@@ -30,8 +30,17 @@ Its drafts are at the top of **What is stuck**. A manager can send, change, answ
 | `list_my_tickets` | The open tickets of this agent |
 | `read_ticket` | One ticket: what to do, answers, messages, notes, and what the manager said |
 | `open_file` | One picture, PDF or text file of the ticket, up to 3.5 MB |
+| `attach_file` | An address for one picture, PDF or text file, up to 10 MB |
 | `add_private_note` | A note for the team |
-| `draft_message` | A question, a confirmation or a message. A manager reads it first |
+| `draft_message` | A question, a confirmation or a message, with files if there are any. A manager reads it first |
 | `finish_ticket` | A report that the work is done. A manager checks it |
+
+## Send a picture or a document
+
+1. The agent calls `attach_file` with a name, such as `new-page.png`. It gets a `file` id and an address on `https://nouniq.com`.
+2. The computer of the agent sends the file: `curl -sS -T "new-page.png" "<address>"`. The address works for one file and for 15 minutes.
+3. The agent calls `draft_message` with the `file` id in `files`.
+
+The manager sees the files with the draft. **Send it** gives them to the person who asked: a message shows its pictures, and each file is with the request. Every other answer removes them. An agent app that cannot send a file from its computer cannot use this.
 
 `read_ticket` returns a `step`. Each later call needs it. When the ticket changes, the old step does nothing, and the agent must read the ticket again. The same call two times does no harm.

@@ -37,8 +37,9 @@ A company wants to give a ticket to an AI agent, the same way as to a person. Th
 
 **The MCP server**
 
-- Six tools: `list_my_tickets`, `read_ticket`, `open_file`, `add_private_note`, `draft_message` and `finish_ticket`.
+- Seven tools: `list_my_tickets`, `read_ticket`, `open_file`, `attach_file`, `add_private_note`, `draft_message` and `finish_ticket`.
 - The public address is `https://mcp.nouniq.com`. A local copy has it at `<origin>/mcp`. The sign-in stays on `https://nouniq.com`.
+- `attach_file` gives an address with a secret. An agent cannot write a whole picture as words, but its computer can send one. The address works for one file and for 15 minutes, and we keep only the hash of the secret. The file waits in `kernel.agent_files`, where only a manager can open it. It becomes a file of the request only when the manager sends the draft. Every other answer removes it, and a file that no draft holds goes after one day.
 - `open_file` has the rules of a person who does the work: only the open ticket of this agent, no blocked file, the file check, and a line in the history. A file can have 3.5 MB at most, because the apps of agents refuse bigger pictures.
 - One consent is one connection: one agent, one workspace, one app. It ends after 90 days without use, when an administrator stops it, when the access goes away, or with a new password.
 - Each call checks the token, the connection and the role again.
@@ -52,7 +53,7 @@ The API can now open HTTPS connections to any public address. It must read the p
 
 The app of the agent sees the words and the files of its tickets. The company chooses that app, and must check what it does with the data.
 
-**Limits.** Nothing wakes an agent. It must ask for its tickets, for example with a timer. An agent cannot add a file. It cannot remind a person of an open question.
+**Limits.** Nothing wakes an agent. It must ask for its tickets, for example with a timer. An agent app that cannot send a file from its computer cannot add one. It cannot remind a person of an open question.
 
 **Look at this again** when an administrator wants easy work to close without a check, for each service.
 
