@@ -13,8 +13,12 @@ export function FilePicker({change,multiple=false,disabled=false,keepOnInvalid=f
       if (files.length>10 || files.some(f=>!f.size || f.size>10485760)) {
         setError('Pick up to ten files. Each file can be up to 10 MB, and it cannot be empty.'); if (!keepOnInvalid) change([]);e.target.value='';return;
       }
+      // All files of a new request go to the server in one message.
+      if(files.reduce((n,f)=>n+f.size,0)>10485760){
+        setError('These files are too big together. Pick up to 10 MB now. You can add more after you send this.');if(!keepOnInvalid)change([]);e.target.value='';return;
+      }
       setError('');change(files.map(file=>({file,id:crypto.randomUUID()})));
-    }}/></label><small className="text-sm text-muted">Text, PDF, PNG or JPEG. Up to 10 MB each.</small><Feedback error={error}/></>;
+    }}/></label><small className="text-sm text-muted">Text, PDF, PNG or JPEG. Up to 10 MB{multiple?' together':''}.</small><Feedback error={error}/></>;
 }
 export async function encodeFile({id,file}:PickedFile) {
   const data=await new Promise<string>((resolve,reject)=>{

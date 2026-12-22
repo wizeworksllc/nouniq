@@ -666,4 +666,12 @@ The first real ticket had its problem in a picture, and the agent could see only
 
 **Verification.** The type check and all 256 tests passed in the test image, and the browser walk for agents passed. The new test in [agent-oauth.test.ts](../../test/agent-oauth.test.ts) opens each kind of file with the official MCP client. It also tries a blocked file, a file of another ticket, an unknown file, a file check that does not answer, and a ticket that has a new owner.
 
-**Limits and next work.** An agent cannot add a file. A file for an agent can have 3.5 MB at most, and no test covers that limit yet, because the database refuses files over 2 MB. The pages promise 10 MB. That difference is older than this change and still needs a fix.
+**Limits and next work.** An agent cannot add a file. A file for an agent can have 3.5 MB at most. The next section adds the test of that limit.
+
+## 2026-12-21 · Files up to 10 MB
+
+The pages promised files up to 10 MB, but the database refused files over 2 MB. Migration `095-file-size.sql` raises that limit. It only allows more, so the version before this one works with it too. When an employee asks for something, all files go to the server in one message of 14 MB, which is about 10 MB of files. The file picker says that now and checks it first. A customer sends files one at a time, so each of those can have 10 MB.
+
+**Verification.** The type check and all 256 tests passed in the test image. The tests send a file of exactly 10 MB both ways a customer can add one, read it back, refuse one byte more, and refuse a file over 3.5 MB for an agent.
+
+**Limits and next work.** An employee can add more files after the request is sent, one at a time.
