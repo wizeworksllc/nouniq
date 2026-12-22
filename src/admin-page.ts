@@ -99,7 +99,7 @@ export async function adminNames({db,who}:Command):Promise<Names>{
 const starts=(...names:string[])=>`e.event ~ '^(${names.join('|')})\\.'`;
 export const auditKinds={
   changes:`e.authority<>'worker' AND NOT ${starts('audit')}`,
-  people:`(${starts('membership','invitation','team','reporting_line','approval_group','identity')} OR e.event='provider.limits_changed')`,
+  people:`(${starts('membership','invitation','team','reporting_line','approval_group','identity')} OR e.event='agent.connection_ended' OR e.event='provider.limits_changed')`,
   workflows:starts('draft','version','service','workflow','template','schedule'),
   settings:`e.run IS NULL AND ${starts('retention','portal','webhook','backup','directory','noun','mail','email')}`,
   requests:`e.run IS NOT NULL AND NOT ${starts('audit')}`,

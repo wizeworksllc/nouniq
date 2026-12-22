@@ -13,7 +13,9 @@ import {isCalendarDate} from './intake.ts';
 import type { IncomingMessage } from 'node:http';
 import type { Identity, Kernel } from './kernel.ts';
 import { validate } from './definition.ts';
+import {reviewActions} from './agent-work.ts';
 import {domainOf,type EmailRules} from './email-domains.ts';
+import type {AgentAccess} from './agent-oauth.ts';
 import type {EmailProof} from './email-proof.ts';
 import {inviteAddress} from './email-rules.ts';
 
@@ -73,7 +75,8 @@ export async function workspaceRequest(
   path: string,
   user: { id: string; name: string; email?: string; emailVerified?: boolean },
   k: Kernel,
-  proof?: EmailProof
+  proof?: EmailProof,
+  agents?: AgentAccess
 ) {
   const post = req.method === 'POST';
   const route=tenantRoute.exec(path)?.[2];
@@ -373,6 +376,11 @@ export async function workspaceRequest(
       const definition = new URL(req.url!, 'http://localhost').searchParams.get('definition');
       return k.versions(who, word({ definition }, 'definition'));
     }
+    if (action === 'agent-connections') {
+      const actors=await k.agentsOf(who);
+      return {address:agents?.mcpOrigin===agents?.origin?agents&&agents.origin+'/mcp':agents?.mcpOrigin,rows:await agents?.list(who.tenant,actors)??[]};
+    }
+    if (action === 'agent-drafts') return k.agentDrafts(who);
     if (action === 'providers') {
       const team=new URL(req.url!,'http://localhost').searchParams.get('team');
       if(team!==null && !runId.test(team)) throw new InputError('Choose a workspace team');
@@ -695,6 +703,20 @@ export async function workspaceRequest(
       if(!runId.test(run)) throw new InputError('Invalid task reference');
       return k.takeTeamTask(who,run,word(data,'node',256),integer(data,'revision',1),action.endsWith('/claim'));
     }
+    case 'agent-connections/end': {
+      const id=word(data,'id');
+      if(!runId.test(id))throw new InputError('Choose a connection.');
+      // The kernel checks the administrator first. The account side does not know who that is.
+      await k.agentsOf(who);
+      const actor=await agents?.end(who.tenant,id);
+      if(actor)await k.agentConnectionEnded(who,actor);
+      return {ended:!!actor};
+    }
+    case 'agent-drafts/review': {
+      const run=word(data,'run'),id=word(data,'id'),act=reviewActions.find(a=>a===data.action),text=data.text??'';
+      if(!runId.test(run)||!runId.test(id)||!act||typeof text!=='string'||text.length>4000)throw new InputError('Choose a draft and what to do with it.');
+      return k.reviewDraft(who,run,id,act,text);
+    }
     case 'handoff/note': {
       const role=data.role,run=word(data,'run'),id=word(data,'id');
       if ((role!=='manager' && role!=='provider') || !runId.test(run) || !runId.test(id)) throw new InputError('Invalid handoff reference');
@@ -799,7 +821,7 @@ export async function workspaceRequest(
     }
     case 'invites': {
       const role = data.role;
-      if (role !== 'provider' && role !== 'initiator' && role !== 'manager')
+      if (role !== 'provider' && role !== 'initiator' && role !== 'manager' && role !== 'agent')
         throw new InputError('Choose a workspace role');
       const address=inviteAddress(data.address);
       if(address&&!proof?.on)throw new InputError('NounIQ cannot send email here, so it cannot check an address.');

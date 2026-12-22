@@ -2,7 +2,7 @@ import {Button,Card,CardBody,Checkbox,FileInput,Input,NativeSelect,Switch,Textar
 import {Copy,ExternalLink,Plus,Search} from 'lucide-react';
 import {useState} from 'react';
 import type {PortalService,PortalSettings,SupportForm} from '../support.ts';
-import {api,Feedback,useAction,useResource,type Person} from './common.tsx';
+import {api,Feedback,useAction,useResource,worksOn,type Person} from './common.tsx';
 import {encodeFile} from './files.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
@@ -29,7 +29,7 @@ export function PortalPage({base,title,people,go}:{base:string;title:string;peop
   const [draft,setDraft]=useState<PortalSettings>(),[open,setOpen]=useState(-1),[guide,setGuide]=useState(''),a=useAction();
   const now=draft??saved.data??fresh,change=(patch:Partial<PortalSettings>)=>setDraft({...now,...patch}),form=(i:number,patch:Partial<SupportForm>)=>change({forms:now.forms.map((f,n)=>n===i?{...f,...patch}:f)});
   const subjects=[...new Set((draft??saved.data??fresh).articles?.map(g=>g.category).filter(Boolean)??[])];
-  const routes={services:services.data,org:org.data,workers:people.filter(p=>p.roles.includes('provider'))},guides=now.articles??[],isNew=saved.data===null,live=!!saved.data?.enabled,home=saved.data?portalAddress(location.origin,saved.data.slug,saved.data.verified?saved.data.domain:null,zone):'';
+  const routes={services:services.data,org:org.data,workers:people.filter(worksOn)},guides=now.articles??[],isNew=saved.data===null,live=!!saved.data?.enabled,home=saved.data?portalAddress(location.origin,saved.data.slug,saved.data.verified?saved.data.domain:null,zone):'';
   const save=(next:PortalSettings)=>void a.act(async()=>{await api(url,next);await saved.reload();setDraft(undefined);changed();return next.enabled?'It is on the page now.':'Saved. The page is off.';});
   if(saved.data===undefined)return <SettingPage go={go} title="Support page for customers"><Feedback error={saved.error}/></SettingPage>;
   return <SettingPage go={go} title="Support page for customers" lead="People outside the company ask here. They need no account." actions={live&&<Button variant="outline" className="no-underline" render={<a href={home} target="_blank" rel="noopener"/>}><ExternalLink size={18}/>Open the page</Button>}>

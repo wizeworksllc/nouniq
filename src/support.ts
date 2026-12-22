@@ -110,7 +110,7 @@ export async function configurePortal(cmd:Command,input?:SupportInput){
       }
     }
     for(const f of forms)if(live(f)&&f.provider&&!(await db.query(
-      "SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='provider'",[tenant,f.provider])).rowCount)
+      'SELECT WHERE kernel.can_work($1,$2)',[tenant,f.provider])).rowCount)
       throw new InvalidPublication('Select an active provider or manager triage.');
     const extra=content(input);
     const days=input.draftDays;

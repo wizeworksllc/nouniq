@@ -42,3 +42,11 @@ export async function requestUpdates(cmd:Command,run:string,page:number,post?:Up
   return {rows:updates.slice(0,10).reverse(),more:updates.length>10,
     target:task?{node:request.node,revision:task.assignment_revision}:null};
 }
+
+// A manager sends the message of an agent. The person who asked sees the name of the agent, and the history has both.
+export async function postForAgent(cmd:Command,d:{agent:string;run:string;node:string;revision:number;id:string;words:string}){
+  const {who,db}=cmd,request=(await db.query('SELECT definition,version FROM kernel.runs WHERE tenant=$1 AND run=$2',[who.tenant,d.run])).rows[0];
+  await db.query(`INSERT INTO kernel.request_updates(tenant,run,node,id,author,role,assignment_revision,body)
+    VALUES($1,$2,$3,$4,$5,'provider',$6,$7)`,[who.tenant,d.run,d.node,d.id,d.agent,d.revision,d.words]);
+  await record(cmd,{definition:request.definition,revision:request.version,run:d.run,node:d.node},'provider.message',d.id);
+}

@@ -43,7 +43,8 @@ export async function cleanup(cmd:Command,revision:number,expected?:string):Prom
   const messages=p.message_days?(await db.query<Conversation>(`SELECT r.run,r.message_revision AS revision,c.* FROM kernel.runs r
     CROSS JOIN LATERAL (SELECT
       (SELECT count(*)::int FROM kernel.request_updates m WHERE (m.tenant,m.run)=(r.tenant,r.run) AND m.removed_at IS NULL) AS updates,
-      (SELECT count(*)::int FROM kernel.handoff_notes n WHERE (n.tenant,n.run)=(r.tenant,r.run) AND n.removed_at IS NULL) AS notes,
+      (SELECT count(*)::int FROM kernel.handoff_notes n WHERE (n.tenant,n.run)=(r.tenant,r.run) AND n.removed_at IS NULL)
+        +(SELECT count(*)::int FROM kernel.agent_drafts d WHERE (d.tenant,d.run)=(r.tenant,r.run) AND d.removed_at IS NULL) AS notes,
       (SELECT count(*)::int FROM kernel.clarifications q WHERE (q.tenant,q.run)=(r.tenant,r.run) AND q.removed_at IS NULL) AS questions) c
     WHERE r.tenant=$1 AND r.state IN ('completed','cancelled','rejected') AND r.queued_at<=now()-$2::int*interval '24 hours'
       AND NOT r.message_hold AND c.updates+c.notes+c.questions>0

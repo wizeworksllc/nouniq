@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { Pool } from 'pg';
+import { agentPlugins, forgetAgentAccess, type AgentSetup } from './agent-oauth.ts';
 import { rulesDate } from './company.ts';
 import { wrongCode } from './email-domains.ts';
 import type { SignUpCheck } from './email-proof.ts';
@@ -12,7 +13,7 @@ export async function forgetOldSignIns(accounts:Pool){
     await accounts.query('DELETE FROM '+table+' WHERE "expiresAt"<now()');
 }
 
-export function localAuth(database: Pool, baseURL: string, secret: string, sendResetLink?:(email:string,url:string)=>Promise<void>, signUpCheck?:SignUpCheck) {
+export function localAuth(database: Pool, baseURL: string, secret: string, sendResetLink?:(email:string,url:string)=>Promise<void>, signUpCheck?:SignUpCheck, agents:AgentSetup={}) {
   return betterAuth({
     appName: 'NounIQ',
     baseURL,
@@ -21,6 +22,8 @@ export function localAuth(database: Pool, baseURL: string, secret: string, sendR
     database,
     advanced: { cookiePrefix: 'nouniq-local', ipAddress: { ipAddressHeaders: ['x-nouniq-peer'] } },
     emailAndPassword: { enabled: true, minPasswordLength: 12, revokeSessionsOnPasswordReset: true,
+      // The password is new already, so a problem here must not stop the reset. The connections do not work anymore in any case.
+      onPasswordReset: async({user}:{user:{id:string}})=>{await forgetAgentAccess(database,user.id).catch(()=>console.error('Agent connections could not be deleted'));},
       ...(sendResetLink?{sendResetPassword:async({user,url}:{user:{email:string};url:string})=>{
         void sendResetLink(user.email,url).catch(()=>console.error('Account recovery email delivery failed'));
       }}:{}) },
@@ -42,6 +45,7 @@ export function localAuth(database: Pool, baseURL: string, secret: string, sendR
         throw new APIError('UNPROCESSABLE_ENTITY', { message: 'User already exists. Use another email.' });
       return { data: { ...user, termsVersion: rulesDate, ...(signUpCheck ? { emailVerified: true } : {}) } };
     } } } },
+    plugins: [...agentPlugins(database, baseURL, agents)],
     session: { cookieCache: { enabled: false } },
     rateLimit: { enabled: true },
     telemetry: { enabled: false },

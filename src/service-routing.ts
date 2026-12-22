@@ -53,7 +53,7 @@ export async function serviceReadiness({db,who}:Command){
         THEN 'Staff the approval group' END,
       CASE WHEN EXISTS(SELECT FROM steps WHERE root=s.definition AND step->>'type' IN ('approval','humanTask','entraGroup')
         AND step->>'assignment' IS NULL AND NOT EXISTS(SELECT FROM kernel.memberships m WHERE m.tenant=s.tenant
-          AND m.actor=coalesce(step->>'assignee',step->>'fallback') AND m.role=CASE WHEN step->>'type'='approval' THEN 'manager' ELSE 'provider' END))
+          AND m.actor=coalesce(step->>'assignee',step->>'fallback') AND CASE step->>'type' WHEN 'approval' THEN m.role='manager' WHEN 'humanTask' THEN kernel.can_work(m.tenant,m.actor) ELSE m.role='provider' END))
         THEN 'Update an inactive assignee or manual fallback' END,
       CASE WHEN EXISTS(SELECT FROM steps WHERE root=s.definition AND step->>'type'='entraGroup')
         AND EXISTS(SELECT FROM kernel.workspaces w WHERE w.tenant=s.tenant AND w.directory_paused)

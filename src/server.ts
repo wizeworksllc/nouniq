@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync, readFileSync, linkSync, unlinkSync } from 'node:fs';
 import pg from 'pg';
 import { forgetOldSignIns, localAuth } from './auth.ts';
+import { agentAccess, cleanAgentAccess } from './agent-oauth.ts';
 import { Kernel } from './kernel.ts';
 import { localhostServer } from './http.ts';
 
@@ -38,13 +39,18 @@ const mailFile=process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP;
 const kernel=new Kernel(database),mail=accountMail(mailFile);
 // Without a mail server there is no code, so a developer can still make accounts.
 const proof=emailProof(accounts,secret,origin,mail);
-const auth=localAuth(accounts, origin, secret, recoveryMailer(mailFile),proof.on?proof.checkSignUp:undefined);
+// Agents sign in to this address (ADR-038). Without an own host it is <origin>/mcp.
+const mcpOrigin=process.env.NOUNIQ_MCP_ORIGIN||origin;
+if(new URL(mcpOrigin).origin!==mcpOrigin||process.env.NOUNIQ_RELEASE&&!mcpOrigin.startsWith('https://'))throw Error('NOUNIQ_MCP_ORIGIN is not a web address');
+const auth=localAuth(accounts, origin, secret, recoveryMailer(mailFile),proof.on?proof.checkSignUp:undefined,
+  {mcpOrigin,places:async user=>(await kernel.workspaces(user)).filter(w=>w.roles.includes('agent')).map(w=>({tenant:w.tenant,title:w.title}))});
+const agents=agentAccess(accounts,origin,token=>(auth.api.agentVerify as unknown as (input:{body:{token:string}})=>Promise<Record<string,unknown>|null>)({body:{token}}),mcpOrigin);
 const change=emailChange(accounts,auth,secret,origin,mail,user=>kernel.emailLimits(user));
 const server = localhostServer(auth, kernel, origin,supportAuth(accounts,origin,secret,zone),async()=>{
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
 },zone,async()=>(await database.query(`SELECT 1 FROM pg_stat_activity WHERE application_name='nouniq-worker'
-  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1,change,proof);
-const forget = () => void Promise.all([forgetOldSignIns(accounts),kernel.forgetInviteAddresses()]).catch(() => console.error('Old sign-ins could not be deleted'));
+  AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1,change,proof,agents);
+const forget = () => void Promise.all([forgetOldSignIns(accounts),cleanAgentAccess(accounts),kernel.forgetInviteAddresses()]).catch(() => console.error('Old sign-ins could not be deleted'));
 forget();
 setInterval(forget, 3600000).unref();
 // An email about a changed address that did not go out goes out here.

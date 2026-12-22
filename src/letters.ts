@@ -7,7 +7,7 @@ import {addressSubjects,mailSubjects,type MailClaim} from './mail-events.ts';
 const badges:Record<string,Badge>={
   'information.requested':'question-note','information.reminded':'question-note','approval.requested':'question-note','withdrawal.requested':'question-note',
   'task.opened':'job-mist','task.reassigned':'job-mist','task.queued':'job-mist',
-  'task.escalated':'clock-alarm','task.unrouted':'alert-note','approval.unrouted':'alert-note',
+  'task.escalated':'clock-alarm','agent.draft_submitted':'question-note','task.unrouted':'alert-note','approval.unrouted':'alert-note',
   'approval.timed_out':'alert-alarm','provisioning.unavailable':'alert-alarm','approval.rejected':'stop-alarm','run.cancelled':'stop-alarm',
   'approval.approved':'check-calm','run.completed':'check-calm','run.started':'check-calm','information.received':'check-calm',
   'information.withdrawn':'check-calm','withdrawal.declined':'check-calm',
@@ -28,6 +28,7 @@ const leads:Record<string,string>={
   'task.queued':'A new job is in your team queue. Anybody on the team can take it.',
   'task.escalated':'This job is past its due time. Open it to see what is next.',
   'task.unrouted':'Nobody has this request. Pick a person, and the request goes on.',
+  'agent.draft_submitted':'An agent wants to say something or finish a job. Read it first. Nobody else can see it yet.',
   'run.started':'Your request is in. We tell you when something changes.',
   'run.completed':'Everything in your request is done.',
   'run.cancelled':'Your request is closed. Open it to see why.',
@@ -40,7 +41,7 @@ const leads:Record<string,string>={
 };
 const buttons:Record<string,string>={
   'information.requested':'Answer the question','information.reminded':'Answer the question','approval.requested':'Decide',
-  'approval.unrouted':'Pick a manager','task.unrouted':'Pick a person','withdrawal.requested':'Decide',
+  'approval.unrouted':'Pick a manager','task.unrouted':'Pick a person','withdrawal.requested':'Decide','agent.draft_submitted':'Read the draft',
   'task.opened':'Open the job','task.reassigned':'Open the job','task.queued':'Open the queue','task.escalated':'Open the job','requester.message':'Open the job'
 };
 const labels:Record<string,string>={initiator:'Your request',provider:'Your job',manager:'To decide',designer:'Workflow'};

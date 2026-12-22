@@ -24,7 +24,7 @@ export function Shape({noun,size='md',children}:{noun:Noun;size?:Size;children?:
   return <span aria-hidden="true" className={'shape shape-'+noun+' shape-'+size}>{children}</span>;
 }
 export function Face({name,size}:{name?:string|null;size?:Size}){
-  return <Shape noun="person" size={size}>{name?initials(name):<UserRound/>}</Shape>;
+  return <Shape noun="person" size={size}>{name?initials(name.replace(/ \(agent\)$/i,'')):<UserRound/>}</Shape>;
 }
 const pictures:[RegExp,Noun,LucideIcon][]=[
   [/\bdock\b/i,'thing',Plug],[/laptop|computer|macbook|notebook/i,'thing',Laptop],[/monitor|display|screen/i,'thing',Monitor],
