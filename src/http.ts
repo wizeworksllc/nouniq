@@ -1,11 +1,11 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {isIP} from 'node:net';
-import {pictureType} from './attachments.ts';
+import {maxFileBytes,pictureType} from './attachments.ts';
 import {checkDownload} from './scan-download.ts';
 import {contact} from './contact.ts';
 import {pageTitle,sitePages} from './company.ts';
 import type {AgentAccess} from './agent-oauth.ts';
-import {readAtMost,serveAgents} from './mcp.ts';
+import {bytesAtMost,readAtMost,serveAgents} from './mcp.ts';
 import {serveSupport,type supportAuth} from './support-auth.ts';
 import {portalAddress,zoneLabel,zoneSlug} from './portal-address.ts';
 import {currentSetup} from './address-config.ts';
@@ -62,6 +62,8 @@ const pictures=new Map(readdirSync(pictureDir).filter(name=>name.endsWith('.webp
 const fonts=new Map(['inter-latin','inter-latin-ext'].map(name=>['/fonts/'+name+'.woff2',readFileSync(new URL('./fonts/'+name+'.woff2',import.meta.url))]));
 const fileDownload = new RegExp('^/api/tenants/(' + tenantId + ')/files/(' + tenantId + ')/(initiator|provider|manager)/(' + tenantId + ')$', 'i');
 const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + tenantId + ')/files/([1-9][0-9]{0,9})/(' + tenantId + ')$', 'i');
+const agentDraftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/agent-files/(' + tenantId + ')/(' + tenantId + ')$', 'i');
+const agentUpload=/^\/api\/agent-files\/([A-Za-z0-9_-]{43})$/;
 const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
 const completion = new RegExp('^/api/tenants/(' + tenantId + ')/tasks/(' + tenantId + ')/([^/]+)/complete$', 'i');
 
@@ -252,6 +254,18 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         (req as typeof req&{body?:string}).body=text;
         return await handleAuth(req,res);
       }
+      // The computer of an agent sends a file here. The address has a secret that works for one file, so there is no cookie.
+      const upload=agents&&agentUpload.exec(path);
+      if(upload){
+        if(req.method!=='PUT'){res.setHeader('Allow','PUT');return reply(405,{error:'Use PUT'});}
+        res.setHeader('Connection','close');
+        const place=await kernel.agentUpload(upload[1]);
+        if(!place)return reply(404,{error:'This address does not work anymore. Ask for a new one with attach_file.'});
+        const bytes=await bytesAtMost(req,maxFileBytes);
+        if(!bytes)return reply(413,{error:'A file can have 10 MB at most.'});
+        await kernel.putAgentFile(place,bytes);
+        return reply(200,{file:place.id,bytes:bytes.length});
+      }
       if (path.startsWith('/api/auth/')) {
         // The sign-in library has more OAuth pages. We use only these.
         if(/oauth|well-known|%|\/\//i.test(path)&&!(agents&&(path==='/api/auth/oauth2/authorize'&&req.method==='GET'||path==='/api/auth/oauth2/consent'&&req.method==='POST')))
@@ -273,6 +287,8 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         const role=file[3];
         return await download(res,()=>kernel.getFile({tenant:file[1],actor:session.user.id},file[2],role,file[4]),new URL(req.url??'',origin).searchParams.has('view'));
       }
+      const waiting=req.method==='GET' && agentDraftDownload.exec(path);
+      if (waiting) return await download(res,()=>kernel.agentDraftFile({tenant:waiting[1],actor:session.user.id},waiting[2],waiting[3]),new URL(req.url??'',origin).searchParams.has('view'));
       const draftFile=req.method==='GET' && draftDownload.exec(path);
       if (draftFile) {
         return await download(res,()=>kernel.requestDraftFile({tenant:draftFile[1],actor:session.user.id},draftFile[2],Number(draftFile[3]),draftFile[4]));
