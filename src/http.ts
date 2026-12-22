@@ -1,5 +1,6 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {isIP} from 'node:net';
+import {pictureType} from './attachments.ts';
 import {checkDownload} from './scan-download.ts';
 import {contact} from './contact.ts';
 import {pageTitle,sitePages} from './company.ts';
@@ -67,7 +68,6 @@ const completion = new RegExp('^/api/tenants/(' + tenantId + ')/tasks/(' + tenan
 const agentPages=/^\/\.well-known\/oauth-(?:protected-resource(?:\/mcp)?|authorization-server(?:\/api\/auth)?)$/;
 const openOAuth=new Set(['token','register','revoke'].map(name=>'/api/auth/oauth2/'+name));
 const openHeaders={'Access-Control-Allow-Methods':'GET, POST','Access-Control-Allow-Headers':'Authorization, Content-Type, MCP-Protocol-Version','Access-Control-Max-Age':'600'};
-const pictureType=(b:Buffer)=>b.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))?'image/png':b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':null;
 // view: show a PNG or JPEG picture in the page. Every other file, and every picture without view, is a download.
 async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>,view=false) {
   const data=await checkDownload(read);

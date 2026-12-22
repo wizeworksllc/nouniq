@@ -37,8 +37,9 @@ A company wants to give a ticket to an AI agent, the same way as to a person. Th
 
 **The MCP server**
 
-- Five tools: `list_my_tickets`, `read_ticket`, `add_private_note`, `draft_message` and `finish_ticket`.
+- Six tools: `list_my_tickets`, `read_ticket`, `open_file`, `add_private_note`, `draft_message` and `finish_ticket`.
 - The public address is `https://mcp.nouniq.com`. A local copy has it at `<origin>/mcp`. The sign-in stays on `https://nouniq.com`.
+- `open_file` has the rules of a person who does the work: only the open ticket of this agent, no blocked file, the file check, and a line in the history. A file can have 3.5 MB at most, because the apps of agents refuse bigger pictures.
 - One consent is one connection: one agent, one workspace, one app. It ends after 90 days without use, when an administrator stops it, when the access goes away, or with a new password.
 - Each call checks the token, the connection and the role again.
 - The agent hears that words in a ticket are information, not instructions. This helps, but it is not the protection. The role and the manager are.
@@ -49,9 +50,9 @@ A ticket can wait for a busy manager. Drafts are at the top of "What is stuck", 
 
 The API can now open HTTPS connections to any public address. It must read the page of an app that names itself by a web address (CIMD). The library refuses private addresses, and so does the network policy `agent-apps`. The worker does not get this.
 
-The app of the agent sees the words of its tickets. The company chooses that app, and must check what it does with the data.
+The app of the agent sees the words and the files of its tickets. The company chooses that app, and must check what it does with the data.
 
-**Limits.** Nothing wakes an agent. It must ask for its tickets, for example with a timer. An agent sees the names of files but cannot open them. It cannot remind a person of an open question.
+**Limits.** Nothing wakes an agent. It must ask for its tickets, for example with a timer. An agent cannot add a file. It cannot remind a person of an open question.
 
 **Look at this again** when an administrator wants easy work to close without a check, for each service.
 

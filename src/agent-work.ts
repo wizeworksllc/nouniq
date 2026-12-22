@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {requireFileAccess} from './attachments.ts';
 import {InvalidPublication,record,type Command} from './kernel.ts';
 import {fileRefs} from './rich-text.ts';
 import {assignedTicket} from './task-page.ts';
@@ -44,12 +45,22 @@ export async function agentTicket(cmd:Command,run:string){
     FROM kernel.request_updates u WHERE u.tenant=$1 AND u.run=$2 ORDER BY u.sent_at DESC,u.id DESC LIMIT 50) x ORDER BY sent_at,id`,args)).rows;
   const drafts=(await db.query(`SELECT kind,state,body,reply,created_at,reviewed_at FROM kernel.agent_drafts WHERE tenant=$1 AND run=$2 AND node=$3 AND agent=$4
     ORDER BY created_at DESC,id LIMIT 50`,[...args,t.node,who.actor])).rows.reverse();
-  const files=(await db.query('SELECT name FROM kernel.attachments WHERE tenant=$1 AND run=$2 AND NOT quarantined ORDER BY added_at,id LIMIT 50',args)).rows.map(r=>r.name as string);
+  const files=(await db.query('SELECT id AS file,name,octet_length(bytes) AS bytes FROM kernel.attachments WHERE tenant=$1 AND run=$2 AND NOT quarantined ORDER BY added_at,id LIMIT 50',args)).rows;
   return {ticket:run,step:stepOf(t),title:t.subject??t.definition,service:t.definition,instructions:t.instructions,requester:t.requester,due_at:t.due_at,
     needs_confirmation:t.confirmation_required,description:t.description,
     answers:(t.answers??[]).map((a:{label:string;value:string;display?:string})=>({question:a.label,answer:a.display??a.value})),
     questions:t.clarifications.map((c:Record<string,unknown>)=>({question:c.question,answer:c.answer,confirmation:c.confirmation,verdict:c.verdict,withdrawn:c.withdrawn_at!==null})),
     messages:messages.map(({id:_,...m})=>m),drafts,files};
+}
+
+// The apps of agents refuse a bigger picture, so say it before the file is read.
+export const agentFileLimit=3_500_000;
+// The same rule as for a person who does the work: only the open ticket that is theirs, and no blocked file.
+export async function mayOpenFile({db,who}:Command,run:string,id:string){
+  await requireFileAccess(db,who.tenant,who.actor,run,'provider',false,true);
+  const file=(await db.query('SELECT octet_length(bytes) AS bytes FROM kernel.attachments WHERE tenant=$1 AND run=$2 AND id=$3 AND NOT quarantined',[who.tenant,run,id])).rows[0];
+  if(!file)throw new InvalidPublication('This ticket has no such file. Use a "file" id from read_ticket.');
+  if(file.bytes>agentFileLimit)throw new InvalidPublication('This file is too big for an agent. Draft a question and ask for a smaller one.');
 }
 
 export async function submitDraft(cmd:Command,run:string,step:string,kind:DraftKind,text:string){

@@ -30,6 +30,7 @@ export function parseFiles(input:unknown):Upload[] {
     return {id:f.id,name:f.name,type,bytes};
   });
 }
+export const pictureType=(b:Buffer)=>b.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))?'image/png':b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':null;
 export function manifest(files:Upload[]) {
   return files.map(f=>[f.id,f.name,createHash('sha256').update(f.bytes).digest('hex')]).sort((a,b)=>a[0].localeCompare(b[0]));
 }

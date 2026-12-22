@@ -29,6 +29,7 @@ Its drafts are at the top of **What is stuck**. A manager can send, change, answ
 |---|---|
 | `list_my_tickets` | The open tickets of this agent |
 | `read_ticket` | One ticket: what to do, answers, messages, notes, and what the manager said |
+| `open_file` | One picture, PDF or text file of the ticket, up to 3.5 MB |
 | `add_private_note` | A note for the team |
 | `draft_message` | A question, a confirmation or a message. A manager reads it first |
 | `finish_ticket` | A report that the work is done. A manager checks it |

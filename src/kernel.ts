@@ -53,7 +53,7 @@ import { parseFiles, insertFile, manifest, maxFiles, requireFileAccess, type Fil
 import type { MailClaim } from './mail-events.ts';
 import { isCalendarDate, collectAnswers, InvalidAnswers, type Answer } from './intake.ts';
 import { matchesCondition,matchesIntakeAnswer, validate, type ReceiptScenario } from './definition.ts';
-import {agentDrafts,agentTicket,agentTickets,noteId,readStep,reviewDraft,submitDraft,type DraftKind,type ReviewAction} from './agent-work.ts';
+import {agentDrafts,agentTicket,agentTickets,mayOpenFile,noteId,readStep,reviewDraft,submitDraft,type DraftKind,type ReviewAction} from './agent-work.ts';
 import { createIntake, readIntake, loadIntake, updateIntake, discardIntake, previousSubmission, intakeKey } from './intake-drafts.ts';
 
 // This boundary is callable by trusted application code after identity verification.
@@ -3317,6 +3317,9 @@ export class Kernel {
   async agentTicket(who:Identity,run:string){
     const ticket=await this.command(who,'agent',cmd=>agentTicket(cmd,run));
     return {...ticket,private_notes:(await this.handoff(who,'agent',run)).filter(e=>e.body).map(e=>({by:e.author,at:e.occurred_at,note:e.body}))};
+  }
+  agentFile(who:Identity,run:string,id:string){
+    return this.command(who,'agent',async cmd=>{await mayOpenFile(cmd,run,id);return this.readFile(cmd,run,id,'provider');});
   }
   agentNote(who:Identity,run:string,step:string,body:string){
     const {revision,node}=readStep(step);
