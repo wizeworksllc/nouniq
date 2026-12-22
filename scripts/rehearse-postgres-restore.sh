@@ -20,7 +20,8 @@ DO $$
 BEGIN
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='055-portal-content.sql') OR EXISTS(
     SELECT FROM kernel.request_updates u WHERE NOT EXISTS(
-      SELECT FROM kernel.events e WHERE (e.tenant,e.run,e.node,e.actor,e.cause)=(u.tenant,u.run,u.node,u.author,u.id::text)
+      SELECT FROM kernel.events e WHERE (e.tenant,e.run,e.node,e.cause)=(u.tenant,u.run,u.node,u.id::text)
+        AND (e.actor=u.author OR EXISTS(SELECT FROM kernel.agent_drafts d WHERE (d.tenant,d.run,d.id,d.agent,d.reviewed_by)=(u.tenant,u.run,u.id,u.author,e.actor)))
         AND e.event=CASE WHEN u.role='initiator' THEN 'requester.message' ELSE 'provider.message' END)) THEN
     RAISE EXCEPTION 'Request conversation is missing its audit reference';
   END IF;

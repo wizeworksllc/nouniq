@@ -23,7 +23,8 @@ export async function copyAccount(db:pg.Client,email:string){
   const person=await account(db,email);
   const signIns=(await db.query('SELECT "createdAt","expiresAt","ipAddress","userAgent" FROM auth.session WHERE "userId"=$1 ORDER BY "createdAt"',[person.id])).rows;
   const oldAddresses=(await db.query('SELECT "oldEmail","newEmail","changedAt","expiresAt" FROM auth.email_change WHERE "userId"=$1 AND "changedAt" IS NOT NULL ORDER BY "changedAt"',[person.id])).rows;
-  return {account:person,signIns,oldAddresses,workspaces:await places(db,person.id)};
+  const connections=(await db.query('SELECT name,tenant,"createdAt","usedAt","expiresAt" FROM auth.agent_grant WHERE "userId"=$1 ORDER BY "createdAt"',[person.id])).rows;
+  return {account:person,signIns,oldAddresses,connections,workspaces:await places(db,person.id)};
 }
 export async function eraseAccount(db:pg.Client,email:string,id:string){
   return inside(db,async()=>{
@@ -52,6 +53,9 @@ export async function eraseWorkspace(db:pg.Client,tenant:string,title:string){
     // Rows only, no table locks: other companies keep working. Foreign keys stay on, so a forgotten table stops the work.
     for(const t of [...tables].reverse())
       counts[t.name]=(await db.query('DELETE FROM kernel.'+identifier(t.name)+' WHERE tenant=$1',[tenant])).rowCount??0;
+    for(const table of ['oauthAccessToken','oauthRefreshToken','oauthConsent'])
+      await db.query('DELETE FROM auth."'+table+'" WHERE "referenceId" IN (SELECT id FROM auth.agent_grant WHERE tenant=$1)',[tenant]);
+    await db.query('DELETE FROM auth.agent_grant WHERE tenant=$1',[tenant]);
     await db.query('SET CONSTRAINTS ALL IMMEDIATE');
     await db.query('DELETE FROM backup_store.archives WHERE tenant=$1',[tenant]);
     counts.support_accounts=(await db.query("DELETE FROM auth.support_user WHERE email LIKE $1||'@%'",[tenant])).rowCount??0;

@@ -3,6 +3,8 @@ import {isIP} from 'node:net';
 import {checkDownload} from './scan-download.ts';
 import {contact} from './contact.ts';
 import {pageTitle,sitePages} from './company.ts';
+import type {AgentAccess} from './agent-oauth.ts';
+import {readAtMost,serveAgents} from './mcp.ts';
 import {serveSupport,type supportAuth} from './support-auth.ts';
 import {portalAddress,zoneLabel,zoneSlug} from './portal-address.ts';
 import {currentSetup} from './address-config.ts';
@@ -62,6 +64,9 @@ const draftDownload = new RegExp('^/api/tenants/(' + tenantId + ')/intake/(' + t
 const queue = new RegExp('^/api/tenants/(' + tenantId + ')/tasks$', 'i');
 const completion = new RegExp('^/api/tenants/(' + tenantId + ')/tasks/(' + tenantId + ')/([^/]+)/complete$', 'i');
 
+const agentPages=/^\/\.well-known\/oauth-(?:protected-resource(?:\/mcp)?|authorization-server(?:\/api\/auth)?)$/;
+const openOAuth=new Set(['token','register','revoke'].map(name=>'/api/auth/oauth2/'+name));
+const openHeaders={'Access-Control-Allow-Methods':'GET, POST','Access-Control-Allow-Headers':'Authorization, Content-Type, MCP-Protocol-Version','Access-Control-Max-Age':'600'};
 const pictureType=(b:Buffer)=>b.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))?'image/png':b[0]===255&&b[1]===216&&b[2]===255?'image/jpeg':null;
 // view: show a PNG or JPEG picture in the page. Every other file, and every picture without view, is a download.
 async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:Buffer}>,view=false) {
@@ -83,8 +88,11 @@ async function download(res:ServerResponse,read:()=>Promise<{name:string;bytes:B
 }
 
 // zone: the support zone, such as nouniq.support. Empty keeps every support page at /support/<slug>.
-export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>,change?:ReturnType<typeof emailChange>,proof?:EmailProof) {
+export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kernel, origin: string, portal?:ReturnType<typeof supportAuth>,ready?:()=>Promise<void>,zone='',awake?:()=>Promise<boolean>,change?:ReturnType<typeof emailChange>,proof?:EmailProof,agents?:AgentAccess) {
   const handleAuth = toNodeHandler(auth);
+  // Agents have their own host in production. It has the MCP address and the way to sign in, and nothing else (ADR-038).
+  const agentHost=agents&&agents.mcpOrigin!==origin?new URL(agents.mcpOrigin).host:'';
+  const stillAgent=async(who:{tenant:string;actor:string})=>(await kernel.workspaces(who.actor)).some((w:{tenant:string;roles:string[]})=>w.tenant===who.tenant&&w.roles.includes('agent'));
   // The settings page shows each support address before it is saved, so it must know the zone.
   // It also says if a company can connect its own address yet (ADR-031).
   const workspacePage=Buffer.from(workspace.toString().replace('<head>','<head>'+(zone?'<meta name="support-zone" content="'+zone+'">':'')+
@@ -124,6 +132,16 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       const path=new URL(req.url??'/',origin).pathname;
       // Link checkers ask for the head of a page. Node sends no body for them.
       if(req.method==='HEAD'&&!path.startsWith('/api/'))req.method='GET';
+      const forAgents=!!agentHost&&host===agentHost;
+      if(forAgents&&path!=='/'&&path!=='/mcp'&&!agentPages.test(path))return reply(404,{error:'Unknown endpoint'});
+      if(agents&&agentPages.test(path)&&(!agentHost||forAgents||!path.startsWith('/.well-known/oauth-protected-resource'))&&(forAgents||host===platform.host)){
+        res.setHeader('Access-Control-Allow-Origin','*');
+        if(req.method==='OPTIONS'){res.writeHead(204,openHeaders);return res.end();}
+        if(req.method!=='GET')return reply(405,{error:'Use GET'});
+        return reply(200,path.startsWith('/.well-known/oauth-protected-resource')?agents.resource(path):
+          await auth.api.getOAuthServerConfig({request:new Request(origin+path,{headers:{accept:'application/json'}}),asResponse:false}));
+      }
+      if(agents&&(forAgents||!agentHost&&host===platform.host&&path==='/mcp'))return await serveAgents(req,res,path,kernel,agents,stillAgent);
       let portalOrigin=origin;
       if(host!==platform.host){
         const hostname=host.split(':')[0];
@@ -222,7 +240,22 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         const answer=await proof.serve(req,path,async()=>(await auth.api.getSession({headers:fromNodeHeaders(req.headers)}))?.user);
         return reply(answer.status,answer.value);
       }
+      // An agent app calls these from its own server, without a cookie.
+      if(agents&&openOAuth.has(path)){
+        res.setHeader('Access-Control-Allow-Origin','*');
+        if(req.method==='OPTIONS'){res.writeHead(204,openHeaders);return res.end();}
+        if(req.method!=='POST')return reply(405,{error:'Use POST'});
+        delete req.headers.cookie;
+        const text=await readAtMost(req,65536);
+        if(text===null){res.setHeader('Connection','close');return reply(413,{error:'Request is too large'});}
+        // Better Auth takes a body that somebody read already.
+        (req as typeof req&{body?:string}).body=text;
+        return await handleAuth(req,res);
+      }
       if (path.startsWith('/api/auth/')) {
+        // The sign-in library has more OAuth pages. We use only these.
+        if(/oauth|well-known|%|\/\//i.test(path)&&!(agents&&(path==='/api/auth/oauth2/authorize'&&req.method==='GET'||path==='/api/auth/oauth2/consent'&&req.method==='POST')))
+          return reply(404,{error:'Unknown endpoint'});
         if (req.method !== 'GET' && req.headers.origin !== origin) return reply(403, { error: 'Same-origin request required' });
         await handleAuth(req, res);
         return;
@@ -245,7 +278,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         return await download(res,()=>kernel.requestDraftFile({tenant:draftFile[1],actor:session.user.id},draftFile[2],Number(draftFile[3]),draftFile[4]));
       }
       if (!match) {
-        const result = await workspaceRequest(req,path,session.user,kernel,proof);
+        const result = path==='/api/workspaces/agent-address'?{address:agents?agentHost?agents.mcpOrigin:origin+'/mcp':null}:await workspaceRequest(req,path,session.user,kernel,proof,agents);
         if (result === undefined) return reply(404,{ error:'Unknown endpoint' });
         return reply(200,result);
       }

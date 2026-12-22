@@ -2,6 +2,7 @@ const form = document.querySelector('#account');
 const status = document.querySelector('#status');
 const problem = document.querySelector('#problem');
 let creating = false;
+let agentQuery = '', agentPage = false;
 async function request(path, body) {
   let response = await fetch('/api/auth/' + path, body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -39,6 +40,7 @@ function openWorkspace(){
 }
 async function refresh() {
   const session = await request('get-session');
+  if(session&&agentQuery)return agentPage?reviewAgent():resumeAgent();
   if(session&&!new URLSearchParams(location.search).has('account'))return openWorkspace();
   if(session&&new URLSearchParams(location.search).get('account')==='email'&&(await can).emailChange)return changeEmail();
   document.querySelector('#sign-code').hidden = true;
@@ -88,6 +90,7 @@ async function enter(path, body) {
   newcomer = null; form.reset();
   // The workspace validates its own session. Do not strand a successful
   // sign-in on this form if the optional account lookup is throttled.
+  if(agentQuery)return resumeAgent();
   if(!new URLSearchParams(location.search).has('account'))return openWorkspace();
   await refresh();
 }
@@ -237,6 +240,54 @@ undoForm.onsubmit=e=>submitAccountForm(e,async()=>{
   resetForm.querySelector('button:not([type=button])').textContent='Save my password';
   screen('recovery');
 });
+
+// An app wants to work as an agent (ADR-038). The signed request comes after the #, and only the server can say if it is right.
+function readAgent(){const m=/^#agent(-consent)?\?(.+)$/.exec(location.hash);agentPage=!!m?.[1];agentQuery=m?.[2]??'';}
+const signing=new Set(['sig','exp','ba_iat','ba_pl','ba_param']);
+async function agentAuth(path,body){
+  const response=await fetch('/api/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const value=await response.json().catch(()=>null);
+  if(!response.ok)throw Object.assign(Error(response.status===429?'That was a lot of tries. Wait a minute.':value?.message||'That did not work. Connect the agent again.'),{status:response.status});
+  return value;
+}
+const lookAtAgent=()=>agentAuth('nouniq/agent-review',{oauth_query:agentQuery});
+const agentRequest=()=>new URLSearchParams([...new URLSearchParams(agentQuery)].filter(([key])=>!signing.has(key)));
+// Signed in now. The app starts again, and the server sends the browser to the page with the question.
+async function resumeAgent(){
+  const params=agentRequest(),prompts=(params.get('prompt')??'').split(' ').filter(Boolean);
+  if(params.has('max_age')||prompts.includes('login')){
+    const app=await lookAtAgent().catch(error=>{if(error.status===400)return null;throw error;});
+    if(app&&!app.fresh)return screen('agent-again',{app:app.name});
+  }
+  // That sign-in is done. To ask for it again would never end.
+  params.delete('max_age');
+  const rest=prompts.filter(p=>p!=='login'&&p!=='create').join(' ');
+  if(rest)params.set('prompt',rest);else params.delete('prompt');
+  location.replace('/api/auth/oauth2/authorize?'+params);
+}
+const agentForm=document.querySelector('#agent form');
+async function reviewAgent(){
+  const app=await lookAtAgent();
+  if(!app.places.length)return screen('agent-no',{account:app.account});
+  agentForm.elements.workspace.replaceChildren(...app.places.map(p=>new Option(p.title,p.tenant)));
+  screen('agent',{app:app.name,account:app.account,back:app.returnsTo.kind==='web'?app.returnsTo.name:app.returnsTo.kind==='local'?'an app on this computer ('+app.returnsTo.name+')':'the app that opens '+app.returnsTo.name+': links'});
+}
+async function answerAgent(accept){
+  const done=await agentAuth('oauth2/consent',{accept,oauth_query:agentQuery}),target=done?.url??done?.redirect_uri;
+  if(!target)throw Error('We cannot go back to the app. Connect it again.');
+  location.assign(target);
+}
+agentForm.onsubmit=e=>submitAccountForm(e,async()=>{
+  await agentAuth('nouniq/agent-grant',{oauth_query:agentQuery,workspace:agentForm.elements.workspace.value});
+  await answerAgent(true);
+});
+document.querySelector('#agent-cancel').onclick=()=>void answerAgent(false).catch(failure);
+async function agentSignIn(){await request('sign-out',{});agentPage=false;form.reset();screen('guest');form.elements.email.focus();}
+document.querySelector('#agent-other').onclick=()=>void agentSignIn().catch(failure);
+for(const id of ['agent-again','agent-no'])document.querySelector('#'+id+' form').onsubmit=e=>submitAccountForm(e,agentSignIn);
+readAgent();
+// Another request can come to the same tab while this page is open.
+window.addEventListener('hashchange',()=>{readAgent();if(agentQuery)refresh().catch(failure);});
 start().catch(failure);
 
 if(location.pathname==='/signup'&&!query.has('recovery'))document.querySelector('#switch').click();

@@ -14,7 +14,7 @@ import {claimAddress,readAddress,retryAddress,settleAddress,startAddress,stopAdd
 import {queueSnapshot} from './queue-snapshot.ts';
 import {replyReport,targetReport,parseTargets} from './service-targets.ts';
 import {checkQueues,staffed,recoverQueue,serviceReadiness,catalogDefaults} from './service-routing.ts';
-import {requestUpdates,type UpdatePost} from './request-updates.ts';
+import {postForAgent,requestUpdates,type UpdatePost} from './request-updates.ts';
 import {savedViews,type ViewRole,type ViewEdit} from './saved-views.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {scheduleCoverage,readCoverage,endCoverage,reconcileCoverage,type CoverageInput} from './approval-coverage.ts';
@@ -53,14 +53,15 @@ import { parseFiles, insertFile, manifest, maxFiles, requireFileAccess, type Fil
 import type { MailClaim } from './mail-events.ts';
 import { isCalendarDate, collectAnswers, InvalidAnswers, type Answer } from './intake.ts';
 import { matchesCondition,matchesIntakeAnswer, validate, type ReceiptScenario } from './definition.ts';
+import {agentDrafts,agentTicket,agentTickets,noteId,readStep,reviewDraft,submitDraft,type DraftKind,type ReviewAction} from './agent-work.ts';
 import { createIntake, readIntake, loadIntake, updateIntake, discardIntake, previousSubmission, intakeKey } from './intake-drafts.ts';
 
 // This boundary is callable by trusted application code after identity verification.
 export type Identity = Readonly<{ tenant: string, actor: string }>;
-type Role = 'designer' | 'initiator' | 'provider' | 'manager' | 'worker';
+type Role = 'designer' | 'initiator' | 'provider' | 'manager' | 'worker' | 'agent';
 type Subject = { definition: string, revision: number, run?: string, node?: string };
 export type Command = { db: PoolClient, who: Identity, role: Role };
-type HandoffRole = 'manager' | 'provider';
+type HandoffRole = 'manager' | 'provider' | 'agent';
 export type PublicationImpact = {
   revision:number; published:number|null; eligible:number; gaining:number; losing:number;
   openVersions:{version:number;runs:number}[];
@@ -105,7 +106,7 @@ const inboxVisible=`m.tenant=$1 AND m.recipient=$2 AND EXISTS(SELECT FROM kernel
           WHERE (w.tenant,w.run)=(m.tenant,m.run) AND w.id::text=e.cause AND w.state='pending'))
         AND kernel.assignment_notice_visible(m.tenant,m.run,m.node,m.event,m.recipient)
         AND (m.event<>'task.queued' OR kernel.current_team_notice(m.tenant,m.run,m.node,m.seq))
-          AND (m.required_role='initiator' AND r.started_by=$2 OR m.required_role='manager' AND m.event IN ('task.escalated','task.unrouted','approval.unrouted','withdrawal.requested')
+          AND (m.required_role='initiator' AND r.started_by=$2 OR m.required_role='manager' AND m.event IN ('task.escalated','task.unrouted','approval.unrouted','withdrawal.requested','agent.draft_submitted')
             OR m.required_role='provider' AND m.event='task.queued'
           OR EXISTS(SELECT FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node) AND t.assignee=$2))`;
 
@@ -184,7 +185,7 @@ export class Kernel {
   async forgetInviteAddresses(){await this.pool.query('SELECT kernel.forget_invite_addresses()');}
 
   // address: the code works only for the person with this email.
-  async invite(who: Identity, role: 'initiator' | 'provider' | 'manager', address: string | null = null) {
+  async invite(who: Identity, role: 'initiator' | 'provider' | 'manager' | 'agent', address: string | null = null) {
     return this.command(who, 'designer', async cmd => {
       const code = randomBytes(24).toString('base64url');
       const digest = createHash('sha256').update(code).digest('hex');
@@ -220,7 +221,7 @@ export class Kernel {
   }
 
   // With a tenant, the person is in. Without one, the answer says why not: the address does not fit, or it needs a code first.
-  async join(actor: string, name: string, code: string, email = '', proven = false): Promise<{tenant?:string;title?:string;outside?:string[];prove?:boolean}> {
+  async join(actor: string, name: string, code: string, email = '', proven = false): Promise<{tenant?:string;title?:string;outside?:string[];prove?:boolean;alone?:boolean}> {
     const digest = createHash('sha256').update(code).digest('hex');
     const {answer} = (await this.pool.query('SELECT kernel.join_workspace($1,$2,$3,$4,$5) AS answer', [actor,name,digest,email,proven])).rows[0];
     if (!answer) throw new Error('Invitation unavailable');
@@ -465,7 +466,7 @@ export class Kernel {
       await lockTeamAssignments(cmd);
       if(!(await db.query('SELECT 1 FROM kernel.teams WHERE tenant=$1 AND id=$2',args.slice(0,2))).rowCount)
         throw new InvalidPublication('Choose a workspace team');
-      if(enabled && !(await db.query("SELECT 1 FROM kernel.people JOIN kernel.memberships USING(tenant,actor) WHERE tenant=$1 AND actor=$2 AND role<>'worker'",[who.tenant,actor])).rowCount)
+      if(enabled && !(await db.query("SELECT 1 FROM kernel.people JOIN kernel.memberships USING(tenant,actor) WHERE tenant=$1 AND actor=$2 AND role NOT IN ('worker','agent')",[who.tenant,actor])).rowCount)
         throw new InvalidPublication('Choose a workspace member.');
       const changed=await db.query(enabled?'INSERT INTO kernel.team_members(tenant,team,actor) VALUES($1,$2,$3) ON CONFLICT DO NOTHING':
         'DELETE FROM kernel.team_members WHERE tenant=$1 AND team=$2 AND actor=$3',args);
@@ -1007,7 +1008,7 @@ export class Kernel {
   async providers(who: Identity, team:string|null=null) {
     return this.command(who, 'manager', async ({db}) => (await db.query(`
       SELECT p.actor,p.name, (SELECT kernel.current_skills(tm.skills,tm.staffing) FROM kernel.team_members tm WHERE (tm.tenant,tm.actor,tm.team)=(m.tenant,m.actor,$2)) AS skills FROM kernel.people p JOIN kernel.memberships m USING(tenant,actor)
-      WHERE m.tenant=$1 AND m.role='provider' AND ($2::uuid IS NULL OR EXISTS
+      WHERE m.tenant=$1 AND m.role IN ('provider','agent') AND kernel.can_work(m.tenant,m.actor) AND ($2::uuid IS NULL OR m.role='agent' OR EXISTS
         (SELECT FROM kernel.team_members tm WHERE (tm.tenant,tm.actor)=(m.tenant,m.actor) AND tm.team=$2 AND kernel.on_shift(tm.staffing)))
       ORDER BY p.name,p.actor`,[who.tenant,team])).rows);
   }
@@ -1117,10 +1118,15 @@ export class Kernel {
       const prior = task.rows[0];
       if (prior.assignment_revision !== revision) throw new Error('Assignment changed. Review the current owner.');
       if (prior.assignee === provider) throw new Error('Choose a different provider');
-      const eligible = await cmd.db.query("SELECT 1 FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='provider'", [who.tenant,provider]);
-      if (!eligible.rowCount) throw new Error('Choose an eligible provider');
-      if(prior.team)await this.requireTeamRoom(cmd,provider);
-      if(prior.team && !(await cmd.db.query('SELECT 1 FROM kernel.team_members WHERE tenant=$1 AND team=$2 AND actor=$3 AND kernel.on_shift(staffing) AND kernel.current_skills(skills,staffing) @> $4::text[]',[who.tenant,prior.team,provider,prior.required_skills])).rowCount)
+      const role = (await cmd.db.query("SELECT role FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role IN ('provider','agent') AND kernel.can_work($1,$2)", [who.tenant,provider])).rows[0]?.role;
+      if (!role) throw new Error('Choose an eligible provider');
+      // An agent is in no team and has no shift. Some work needs a person.
+      if(role==='agent'&&(prior.required_skills.length||(await cmd.db.query(`SELECT FROM kernel.withdrawal_followups WHERE tenant=$1 AND run=$2
+        UNION ALL SELECT FROM kernel.equipment_returns WHERE tenant=$1 AND run=$2
+        UNION ALL SELECT FROM kernel.provisioning WHERE tenant=$1 AND run=$2 AND node=$3`,[who.tenant,run,node])).rowCount))
+        throw new InvalidPublication('An agent cannot do this job. Choose a person.');
+      if(role==='provider'&&prior.team)await this.requireTeamRoom(cmd,provider);
+      if(role==='provider' && prior.team && !(await cmd.db.query('SELECT 1 FROM kernel.team_members WHERE tenant=$1 AND team=$2 AND actor=$3 AND kernel.on_shift(staffing) AND kernel.current_skills(skills,staffing) @> $4::text[]',[who.tenant,prior.team,provider,prior.required_skills])).rowCount)
         throw new InvalidPublication('Choose a provider in the assigned team who is on shift with all required skills');
       await cmd.db.query(`UPDATE kernel.tasks SET instructions=CASE WHEN assignee IS NULL AND team IS NULL THEN $5 ELSE instructions END,
         assignee=$4,assignment_revision=assignment_revision+1 WHERE tenant=$1 AND run=$2 AND node=$3`, [who.tenant,run,node,provider,reason.trim()]);
@@ -1826,8 +1832,8 @@ export class Kernel {
     try { graph = validate(draft.rows[0].graph); }
     catch (e) { throw new InvalidPublication(e instanceof Error ? e.message : 'Invalid workflow'); }
     const human = [...graph.nodes.values()].filter(node => node.type === 'humanTask' || node.type === 'approval');
-    const eligible = await cmd.db.query(`SELECT actor,role FROM kernel.memberships
-      WHERE tenant=$1 AND actor=ANY($2::text[])`, [cmd.who.tenant, human.map(node => node.assignee)]);
+    const eligible = await cmd.db.query(`SELECT actor,CASE role WHEN 'agent' THEN 'provider' ELSE role END AS role FROM kernel.memberships
+      WHERE tenant=$1 AND actor=ANY($2::text[]) AND (role<>'agent' OR kernel.can_work(tenant,actor))`, [cmd.who.tenant, human.map(node => node.assignee)]);
     for(const step of graph.nodes.values()) if(step.type==='entraGroup' &&
       !(await cmd.db.query("SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='provider'",[cmd.who.tenant,step.fallback])).rowCount)
       throw new InvalidPublication('Choose a workspace provider for manual fulfillment.');
@@ -1840,6 +1846,8 @@ export class Kernel {
       throw new InvalidPublication('Add at least '+seats+' workspace managers before publishing this voting rule.');
     for (const node of human) {
       if(node.assignment) continue;
+      if(node.type==='humanTask'&&node.requiredSkills?.length&&(await cmd.db.query("SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='agent'",[cmd.who.tenant,node.assignee])).rowCount)
+        throw new InvalidPublication('An agent has no skills. Choose a person for this step.');
       const role = node.type === 'approval' ? 'manager' : 'provider';
       if (!eligible.rows.some(row => row.actor === node.assignee && row.role === role)) throw new Error('Assign each step to an eligible ' + role);
     }
@@ -1853,10 +1861,10 @@ export class Kernel {
         if(!published.rowCount) throw new InvalidPublication('Choose an existing published child workflow');
         const validated=validate(published.rows[0].graph);
         const assignments=[...validated.nodes.values()].flatMap(s=>s.type==='entraGroup'?[{actor:s.fallback,role:'provider'}]:
-          (s.type==='humanTask'||s.type==='approval')&&!s.assignment?[{actor:s.assignee,role:s.type==='approval'?'manager':'provider'}]:[]);
+          (s.type==='humanTask'||s.type==='approval')&&!s.assignment?[{actor:s.assignee,role:s.type==='approval'?'manager':'work'}]:[]);
         if(assignments.length){
           const unavailable=await cmd.db.query(`SELECT FROM jsonb_to_recordset($2::jsonb) AS a(actor text,role text)
-            WHERE NOT EXISTS(SELECT FROM kernel.memberships m WHERE m.tenant=$1 AND m.actor=a.actor AND m.role=a.role)`,
+            WHERE NOT EXISTS(SELECT FROM kernel.memberships m WHERE m.tenant=$1 AND m.actor=a.actor AND CASE a.role WHEN 'work' THEN kernel.can_work(m.tenant,m.actor) ELSE m.role=a.role END)`,
             [cmd.who.tenant,JSON.stringify(assignments)]);
           if(unavailable.rowCount)throw new InvalidPublication('Update the assignee or fallback in '+child.definition+' before publishing this parent.');
         }
@@ -2426,7 +2434,9 @@ export class Kernel {
           }
           const required=step.type==='humanTask'?step.requiredSkills??[]:[];
           if(team&&!required.length&&!await staffed(cmd,team))team=null;
-          if(assignee && !(await cmd.db.query('SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role=$3',[who.tenant,assignee,step.type==='approval'?'manager':'provider'])).rowCount)assignee=null;
+          // A follow-up needs a report by a person, so an agent never gets it.
+          if(assignee && !(await cmd.db.query(step.type==='approval'||followup?'SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role=$3':
+            'SELECT WHERE $3::text IS NOT NULL AND kernel.can_work($1,$2)',[who.tenant,assignee,step.type==='approval'?'manager':'provider'])).rowCount)assignee=null;
           if(step.assignment==='requesterManager'){
             await cmd.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71))',[who.tenant]);
             const line=await cmd.db.query(`SELECT l.manager FROM kernel.reporting_lines l JOIN kernel.memberships m
@@ -3107,24 +3117,28 @@ export class Kernel {
   async taskPage(who:Identity,query:QueueQuery){return this.command(who,'provider',({db})=>assignedPage(db,who,query));}
 
   async ask(who: Identity, run:string, node:string, id:string, question:string,confirmation=false,revision?:number) {
-    return this.command(who,'provider',async cmd => {
+    return this.command(who,'provider',cmd=>this.askQuestion(cmd,who.actor,run,node,id,question,confirmation,revision));
+  }
+  // owner has the job. The actor of the command is a different person only when a manager sends the words of an agent.
+  private async askQuestion(cmd:Command,owner:string,run:string,node:string,id:string,question:string,confirmation:boolean,revision?:number){
+      const who=cmd.who;
       if (!question.trim() || question.length>500) throw new InvalidAnswers('Use 1–500 characters for the question.');
       const task = await cmd.db.query(`SELECT r.definition,r.version,t.completed_by,t.assignment_revision FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run)
         WHERE t.tenant=$1 AND t.run=$2 AND t.node=$3 AND t.assignee=$4 AND t.kind='humanTask' AND t.cancelled_at IS NULL FOR UPDATE OF t`,
-        [who.tenant,run,node,who.actor]);
+        [who.tenant,run,node,owner]);
       if (!task.rowCount) throw new Error('Task unavailable');
       const existing = await cmd.db.query(`SELECT id,asked_by,question,confirmation FROM kernel.clarifications
         WHERE tenant=$1 AND run=$2 AND node=$3 AND (id=$4 OR answer IS NULL AND withdrawn_at IS NULL) ORDER BY (id=$4) DESC LIMIT 1`,[who.tenant,run,node,id]);
       if (existing.rowCount) {
         const prior=existing.rows[0];
-        if (prior.id===id && prior.asked_by===who.actor && prior.question===question.trim() && prior.confirmation===confirmation) return false;
+        if (prior.id===id && prior.asked_by===owner && prior.question===question.trim() && prior.confirmation===confirmation) return false;
         throw new Error('Question changed. Review the current conversation.');
       }
       if (task.rows[0].completed_by) throw new Error('Task unavailable');
       if(revision!==undefined&&revision!==task.rows[0].assignment_revision)
         throw new InvalidPublication('The assignment changed. Review the current task and try again.');
       await cmd.db.query('INSERT INTO kernel.clarifications(tenant,run,node,id,asked_by,question,confirmation) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [who.tenant,run,node,id,who.actor,question.trim(),confirmation]);
+        [who.tenant,run,node,id,owner,question.trim(),confirmation]);
       const subject={definition:task.rows[0].definition,revision:task.rows[0].version,run,node};
       const paused=await cmd.db.query(`UPDATE kernel.tasks SET paused_remaining=kernel.working_time(clock_timestamp(),due_at,deadline_policy),due_at=NULL
         WHERE tenant=$1 AND run=$2 AND node=$3 AND deadline_policy->>'pauseOnReply'='true' AND due_at>clock_timestamp()`,[who.tenant,run,node]);
@@ -3132,7 +3146,6 @@ export class Kernel {
       if(confirmation)await record(cmd,subject,'resolution.proposed',id);
       await record(cmd,subject,'information.requested',id);
       return true;
-    });
   }
 
   private async resumeAfterQuestion(cmd:Command,subject:{definition:string;revision:number;run:string;node:string},id:string){
@@ -3207,10 +3220,13 @@ export class Kernel {
     return true;
   }
   async complete(who: Identity, run: string, node: string, decision?: 'approved' | 'rejected',report?:{disposition:Disposition;evidence:string},review?:{message:string;revision:number},revision?:number) {
-    return this.command(who, decision ? 'manager' : 'provider', async cmd => {
+    return this.command(who, decision ? 'manager' : 'provider', cmd=>this.finishTask(cmd,who.actor,run,node,decision,report,review,revision));
+  }
+  private async finishTask(cmd:Command,owner:string,run:string,node:string,decision?:'approved'|'rejected',report?:{disposition:Disposition;evidence:string},review?:{message:string;revision:number},revision?:number){
+      const who=cmd.who;
       if(decision){
         const prior=(await cmd.db.query(`SELECT ballots->>$4 AS choice FROM kernel.tasks WHERE tenant=$1 AND run=$2 AND node=$3
-          AND voting IS NOT NULL FOR UPDATE`,[who.tenant,run,node,who.actor])).rows[0];
+          AND voting IS NOT NULL FOR UPDATE`,[who.tenant,run,node,owner])).rows[0];
         if(prior?.choice){
           if(prior.choice!==decision||review?.message.trim())throw new InvalidPublication('A different vote was already recorded.');
           return false;
@@ -3225,7 +3241,7 @@ export class Kernel {
               AND kernel.current_skills(tm.skills,tm.staffing) @> tasks.required_skills))
           AND kernel.group_allows(tenant,approval_group,$4)
           AND (completed_by IS NOT NULL OR (kernel.coverage_valid(tenant,coverage_id)
-            AND (deadline_policy->>'onTimeout' IS NULL OR due_at>clock_timestamp()))) FOR UPDATE`, [who.tenant, run, node, who.actor, decision ? 'approval' : 'humanTask']);
+            AND (deadline_policy->>'onTimeout' IS NULL OR due_at>clock_timestamp()))) FOR UPDATE`, [who.tenant, run, node, owner, decision ? 'approval' : 'humanTask']);
       if (!task.rowCount) throw new Error('Task unavailable');
       if(revision!==undefined&&revision!==task.rows[0].assignment_revision)
         throw new InvalidPublication('The assignment changed. Review the current task and try again.');
@@ -3267,13 +3283,13 @@ export class Kernel {
             throw new InvalidPublication('Record the equipment return before reporting a reversal, or report the current loan as retained.');
         }
         await cmd.db.query(`UPDATE kernel.withdrawal_followups SET disposition=$3,evidence=$4,reported_by=$5,reported_at=now()
-          WHERE tenant=$1 AND run=$2`,[who.tenant,run,report.disposition,report.evidence.trim(),who.actor]);
+          WHERE tenant=$1 AND run=$2`,[who.tenant,run,report.disposition,report.evidence.trim(),owner]);
         await record(cmd,{definition:row.definition,revision:row.version,run,node},'withdrawal.followup_reported',report.disposition);
       }
       if(decision&&step?.type==='approval'&&step.voting){
-        if(who.actor===row.started_by||message||!review)throw new InvalidPublication('Review the current vote. Group decisions require a distinct manager and no personal explanation.');
+        if(owner===row.started_by||message||!review)throw new InvalidPublication('Review the current vote. Group decisions require a distinct manager and no personal explanation.');
         const {required,size}=votingRules[step.voting];
-        const ballots={...task.rows[0].ballots,[who.actor]:decision};
+        const ballots={...task.rows[0].ballots,[owner]:decision};
         const cast=Object.values(ballots),yes=cast.filter(v=>v==='approved').length;
         const subject={definition:row.definition,revision:row.version,run,node};
         await cmd.db.query('UPDATE kernel.tasks SET ballots=$4 WHERE tenant=$1 AND run=$2 AND node=$3',[who.tenant,run,node,JSON.stringify(ballots)]);
@@ -3290,12 +3306,40 @@ export class Kernel {
         decision=outcome;
       }
       const rejected = decision === 'rejected' && step?.type === 'approval';
-      await cmd.db.query('UPDATE kernel.tasks SET completed_by=$4,decision=$5,decision_message=$6 WHERE tenant=$1 AND run=$2 AND node=$3', [who.tenant, run, node, who.actor, decision,message]);
+      await cmd.db.query('UPDATE kernel.tasks SET completed_by=$4,decision=$5,decision_message=$6 WHERE tenant=$1 AND run=$2 AND node=$3', [who.tenant, run, node, owner, decision,message]);
       await cmd.db.query('UPDATE kernel.runs SET state=$3,node=$4,outcome=$5,queued_at=clock_timestamp() WHERE tenant=$1 AND run=$2',
         [who.tenant, run, rejected ? 'rejected' : 'ready', rejected ? node : graph.next.get(node), rejected ? step.onReject : null]);
       await record(cmd, { definition: row.definition, revision: row.version, run, node }, decision ? 'approval.' + decision : 'task.completed', 'complete/' + node);
       return true;
-    });
+  }
+
+  agentTickets(who:Identity){return this.command(who,'agent',agentTickets);}
+  async agentTicket(who:Identity,run:string){
+    const ticket=await this.command(who,'agent',cmd=>agentTicket(cmd,run));
+    return {...ticket,private_notes:(await this.handoff(who,'agent',run)).filter(e=>e.body).map(e=>({by:e.author,at:e.occurred_at,note:e.body}))};
+  }
+  agentNote(who:Identity,run:string,step:string,body:string){
+    const {revision,node}=readStep(step);
+    return this.addHandoffNote(who,'agent',run,node,revision,noteId(run,step,body),body);
+  }
+  submitDraft(who:Identity,run:string,step:string,kind:DraftKind,body:string){
+    return this.command(who,'agent',cmd=>submitDraft(cmd,run,step,kind,body));
+  }
+  agentDrafts(who:Identity){return this.command(who,'manager',agentDrafts);}
+  // The only way out for the words of an agent. A manager sends them, and the job stays with the agent.
+  reviewDraft(who:Identity,run:string,id:string,action:ReviewAction,text:string){
+    return this.command(who,'manager',cmd=>reviewDraft(cmd,run,id,action,text,async d=>{
+      if(d.kind==='message')return postForAgent(cmd,d);
+      if(d.kind==='finish')return this.finishTask(cmd,d.agent,d.run,d.node,undefined,undefined,undefined,d.revision);
+      return this.askQuestion(cmd,d.agent,d.run,d.node,d.id,d.words,d.kind==='confirmation',d.revision);
+    }));
+  }
+  agentConnectionEnded(who:Identity,actor:string){
+    return this.command(who,'designer',cmd=>record(cmd,{definition:'Workspace membership',revision:1},'agent.connection_ended',JSON.stringify({actor})));
+  }
+  // Settings shows the connections of the agents. The account side has them, so the web host asks here first.
+  agentsOf(who:Identity){
+    return this.command(who,'designer',async({db})=>(await db.query("SELECT actor FROM kernel.memberships WHERE tenant=$1 AND role='agent' ORDER BY actor",[who.tenant])).rows.map(r=>r.actor as string));
   }
 
   async searchWork(who:Identity,role:'initiator'|'provider'|'designer'|'manager',term:string){

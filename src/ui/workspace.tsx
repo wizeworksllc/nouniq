@@ -21,6 +21,7 @@ import {NewsPage} from './news.tsx';
 import {YouPage} from './you.tsx';
 import {Admin} from './admin.tsx';
 import {NoAccess,Start} from './start.tsx';
+import {AgentHome} from './agent-home.tsx';
 
 function App() {
   const [retrying,setRetrying]=useState(false);
@@ -64,7 +65,9 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     return value && Object.hasOwn(labels,value) ? value as Role : undefined;
   });
   const w = selected?list.data?.find((w)=>w.tenant===selected):list.data?.[0];
-  const role =
+  // The account of an agent has no pages for work.
+  const agent = !!w && (w.roles as string[]).includes('agent');
+  const role = agent ? undefined :
     choice && w?.roles.includes(choice)
       ? choice
       : w
@@ -121,6 +124,8 @@ function Shell({ user }: { user: { id: string; name: string } }) {
                 select(id);
               }}
             />
+          ) : agent ? (
+            <AgentHome w={w} setup={()=>setSetup(true)}/>
           ) : (
             <div key={w.tenant + '/' + role + '/' + revision} className="contents">
               <DisplayProvider scope={[user.id,w.tenant,role??'',view]}>

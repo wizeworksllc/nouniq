@@ -32,7 +32,7 @@ The **Decided** entries below reflect explicit direction in the product conversa
 | P-003 | Proposed | Versioned execution engine with event persistence | Technology choices and guarantees |
 | P-004 | Proposed | Initial native email + portal intake | Which connectors and channels at launch |
 | P-005 | Proposed | Bring-your-own provider optional AI assistance | Product packaging, privacy, approved providers |
-| P-006 | Proposed | API-first integration with webhooks, OpenAPI, optional MCP tools | Public API security and maturity |
+| P-006 | Proposed | API-first integration with webhooks, OpenAPI. MCP for agents is decided in D-029 | Public API security and maturity |
 | P-007 | Proposed | No deployment deadline or price committed yet | Resource and customer validation |
 
 ## Change process
@@ -64,3 +64,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-027 Decided 2026-12-21.** A person can change the email of an account with a password and a code to the new address. The old address can undo it for 7 days. Administrators see it in the history, and nothing is blocked. See [ADR-036](ADR-036-EMAIL-CHANGE.md).
 
 **D-028 Decided 2026-12-21.** A new account needs a code from its inbox. An administrator can let in only the email addresses of a list, and can make a code for one other person. The list is off at first and takes no access away. See [ADR-037](ADR-037-EMAIL-LIST.md).
+
+**D-029 Decided 2026-12-21.** An AI agent can work on tickets with its own role and account. It connects through MCP. A manager reads every word before a customer does, and checks each finished ticket. Nothing wakes an agent yet. See [ADR-038](ADR-038-AGENTS.md).

@@ -10,7 +10,7 @@
 - Signed webhooks for push events, with documented retries and ordering limits.
 - Event subscriptions / durable delivery where justified.
 - Admin-configured connectors with scoped credentials, mappings and health status.
-- Optional MCP interface for tools/agents with explicit user/provider control and authorization; no requirement that customers use AI.
+- Optional MCP interface for AI agents that work on tickets, with a manager who checks their words. See [Connect an AI agent](AGENTS.md). Customers do not have to use AI.
 
 ## Connector lifecycle
 

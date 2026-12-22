@@ -31,6 +31,9 @@ const assignedDetails=`SELECT (SELECT jsonb_build_object('minutes',e.minutes,'re
 export async function assignedRows(db:PoolClient,who:Identity){
   return (await db.query(assignedDetails+' ORDER BY r.queued_at,run',[who.tenant,who.actor])).rows;
 }
+export async function assignedTicket(db:PoolClient,who:Identity,run:string){
+  return (await db.query(assignedDetails+" AND t.run=$3 AND r.state='waiting' AND r.node=t.node",[who.tenant,who.actor,run])).rows[0];
+}
 export type QueueQuery={term:string;service:string;filter:string;order:string;zone:string;selected:string|null;page:number};
 export async function assignedPage(db:PoolClient,who:Identity,q:QueueQuery){
   const order=q.order==='Do first'?'place,due_at NULLS LAST,priority DESC,run':q.order==='Highest priority'?'priority DESC,due_at NULLS LAST,run':q.order==='Service name'?'definition,run':q.order==='Oldest step'?'opened_at NULLS LAST,run':'due_at NULLS LAST,run';

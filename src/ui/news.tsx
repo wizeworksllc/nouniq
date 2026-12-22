@@ -16,6 +16,7 @@ export function newsWords(m:News){
     case 'approval.approved':return {title:who+' said yes',detail:m.note?'“'+m.note+'”':about};
     case 'approval.rejected':return {title:who+' said no',detail:m.note?'“'+m.note+'”':about};
     case 'approval.timed_out':return {title:'Nobody answered in time, so it was declined',detail:about};
+    case 'agent.draft_submitted':return {title:'An agent waits for you: '+about,detail:'Read what it wants to say'};
     case 'approval.requested':return {title:'You decide: '+about,detail:m.requester?'For '+m.requester:'A new decision'};
     case 'provider.message':case 'requester.message':return {title:who+' wrote to you',detail:about};
     case 'information.received':return {title:who+' answered you',detail:about};

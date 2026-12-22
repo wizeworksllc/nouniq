@@ -61,6 +61,23 @@ spec:
         - ipBlock: { cidr: 131.0.72.0/22 }
       ports: [{ protocol: TCP, port: 443 }]
 ---
+# An AI agent app can name itself by a web page, at any public host (ADR-038).
+# The API reads that page when the agent signs in. Only HTTPS, only the API, and
+# no private address: the code refuses those too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: agent-apps, namespace: nouniq }
+spec:
+  podSelector:
+    matchLabels: { app: nouniq-api }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+      ports: [{ protocol: TCP, port: 443 }]
+---
 apiVersion: v1
 kind: Service
 metadata: { name: nouniq, namespace: nouniq }

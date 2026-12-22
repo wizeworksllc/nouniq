@@ -169,7 +169,7 @@ async function custodyState(client:pg.Client,tenant:string){
     files:['attachments','attachment_disposals'],
     drafts:['draft_activity','intake_drafts','intake_draft_files','support_drafts','support_uploads','saved_views'],
     visibility:['request_ratings','service_advisories','advisory_responses','retention_policies','support_portals','noun_types','noun_schemas','noun_items','directory_records'],
-    work:['request_updates','handoff_notes','clarifications','approval_groups','provider_limits','task_effort','equipment_loans','equipment_terms','equipment_returns','tasks','runs','withdrawals','team_members','approval_coverage']
+    work:['request_updates','handoff_notes','agent_drafts','clarifications','approval_groups','provider_limits','task_effort','equipment_loans','equipment_terms','equipment_returns','tasks','runs','withdrawals','team_members','approval_coverage']
   };
   const result:Record<string,string>={};
   for(const [group,tables] of Object.entries(groups)){

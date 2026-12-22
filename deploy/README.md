@@ -72,7 +72,9 @@ addresses. The public check verifies Cloudflare responses, the canonical
 redirect and NounIQ content rather than expecting the origin IP in DNS.
 Remove parking addresses. Preserve mail records. Wait for public resolution
 and Caddy ACME issuance. Require a successful public check before announcing
-availability. It checks both names, TLS, redirect, access control and probes.
+availability. It checks both names, TLS, redirect, access control and probes. It also checks
+`mcp.nouniq.com`, where AI agents connect ([ADR-038](../docs/00-governance/ADR-038-AGENTS.md)).
+That route is in wize-infrastructure, and it must be live before this release.
 
 ## Operations and rollback
 

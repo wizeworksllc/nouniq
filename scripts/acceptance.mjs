@@ -53,6 +53,7 @@ browser('browser-test','--nouns-only');
 browser('browser-account');
 browser('browser-email-change');
 browser('browser-email-domains');
+browser('browser-agents');
 browser('browser-marketing');
 browser('browser-portal');
 browser('browser-fallback');

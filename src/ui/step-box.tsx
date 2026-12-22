@@ -6,7 +6,7 @@ import {allowedWords,questionsOf,workday} from '../workflow-path.ts';
 import {RuleGroup} from './additional-conditions.tsx';
 import type {Draft} from './builder.tsx';
 import {ChildInputs} from './child-inputs.tsx';
-import type {Person} from './common.tsx';
+import {worksOn,type Person} from './common.tsx';
 import {DeadlineEditor} from './deadline.tsx';
 import {Questions} from './intake.tsx';
 import type {Organization} from './organization.tsx';
@@ -56,7 +56,7 @@ function Who({step,people,organization,edit}:{step:Extract<Step,{type:'humanTask
     {yes?<option value="manager">their manager</option>:<option value="triage">somebody that a manager picks</option>}
     {yes?(organization.approvalGroups??[]).filter(g=>!g.retired||g.id===step.assignee).map(g=><option key={g.id} value={'group/'+g.id} disabled={g.retired}>{g.name}{g.retired?', not used anymore':''}</option>)
       :organization.teams.map(t=><option key={t.id} value={'team/'+t.id}>{t.name}</option>)}
-    {people.filter(p=>p.roles.includes(yes?'manager':'provider')).map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</Pick>;
+    {people.filter(p=>yes?p.roles.includes('manager'):worksOn(p)).map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</Pick>;
 }
 
 const usual:[string,number,Deadline['calendar']][]=[['1 hour',60,'elapsed'],['4 hours',240,'elapsed'],['1 day',1440,'elapsed'],['2 days',2880,'elapsed'],['7 days',10080,'elapsed'],

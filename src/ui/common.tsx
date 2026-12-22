@@ -14,7 +14,9 @@ export const roleNames: Record<Role, string> = {
   designer: 'Administrator',
 };
 export type Workspace = { tenant: string; title: string; roles: Role[] };
-export type Person = { actor: string; name: string; roles: Role[] };
+export type Person = { actor: string; name: string; roles: (Role | 'agent')[] };
+// Who can have a job: a person who does the work, or an agent.
+export const worksOn = (p: Person) => p.roles.includes('provider') || p.roles.includes('agent');
 import {closureLabel,type Closure} from '../closure.ts';
 export type Run = {
   group_name?:string;voting?:import('../definition.ts').Voting;cast_count?:number;yes_count?:number;

@@ -10,7 +10,7 @@ export const mailSubjects:Record<string,string> = {
   'approval.approved':'A manager said yes','approval.rejected':'A manager said no','run.completed':'Your request is done',
   'task.opened':'You have a new job','task.reassigned':'A job moved to you',
   'approval.requested':'You have something to decide','information.received':'The person who asked answered you',
-  'task.escalated':'A job is late'
+  'task.escalated':'A job is late','agent.draft_submitted':'An agent wrote something. You decide'
 };
 // The emails about the own address of a support page (ADR-031). They have no request.
 export const addressSubjects:Record<string,string>={

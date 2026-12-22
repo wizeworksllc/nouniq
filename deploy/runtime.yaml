@@ -50,6 +50,8 @@ spec:
             - { name: NOUNIQ_CONTACT_TO, value: "support@nouniq.com" }
             # Each support page is at <name>.nouniq.support (ADR-030).
             - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
+            # AI agents connect here (ADR-038). The route is in wize-infrastructure.
+            - { name: NOUNIQ_MCP_ORIGIN, value: "https://mcp.nouniq.com" }
           ports: [{ name: http, containerPort: 4310 }]
           readinessProbe:
             httpGet: { path: /readyz, port: http }

@@ -4,7 +4,7 @@ import {useState} from 'react';
 import type {WorkflowRow} from '../admin-page.ts';
 import {onboardingTeams} from '../onboarding.ts';
 import {graphOf,type StudioData} from './builder.tsx';
-import {api,ApiError,Feedback,useAction,useResource} from './common.tsx';
+import {worksOn,api,ApiError,Feedback,useAction,useResource} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
 import type {Organization} from './organization.tsx';
@@ -69,7 +69,7 @@ function ThreeTeams({base,people,name,setName,go}:{base:string;people:StudioData
       await api(base+'workflows/onboarding',{key,name,owners,manager});changed();go({role:'designer',view:'Workflows'});});}}>
     <div className="grid gap-4 sm:grid-cols-2"><label className={field}>The name that people see<Input required maxLength={70} value={name} onChange={e=>setName(e.target.value)}/></label>
       {onboardingTeams.map((team,i)=><label key={team} className={field}>{team}<NativeSelect aria-label={'Who does the part of '+team} required value={owners[i]} onChange={e=>setOwners(owners.map((o,n)=>n===i?e.target.value:o))}><option value="">Pick a team or a person</option>
-        {groups.data?.teams.map(g=><option key={g.id} value={'team/'+g.id}>{g.name}, the team</option>)}{people.filter(p=>p.roles.includes('provider')).map(p=><option key={p.actor} value={'provider/'+p.actor}>{p.name}</option>)}</NativeSelect></label>)}
+        {groups.data?.teams.map(g=><option key={g.id} value={'team/'+g.id}>{g.name}, the team</option>)}{people.filter(worksOn).map(p=><option key={p.actor} value={'provider/'+p.actor}>{p.name}</option>)}</NativeSelect></label>)}
       <label className={field}>Who says that all is ready<NativeSelect value={manager} onChange={e=>setManager(e.target.value)}><option value="reporting">The manager of the person who asks</option>{people.filter(p=>p.roles.includes('manager')).map(p=><option key={p.actor} value={p.actor}>{p.name}</option>)}</NativeSelect></label></div>
     <Feedback error={groups.error}/><Button type="submit" color="primary" className="self-start" disabled={a.busy||!name.trim()||owners.some(o=>!o)}>Make them and publish</Button>{a.notice}</form></Sheet>;
 }
