@@ -155,7 +155,8 @@ test('an agent opens the files of its own open ticket, and no other file',async 
   await k.join(rosa.actor,'Rosa',(await k.invite(lead,'initiator')).code);
   const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.from('picture')]),pdf=Buffer.from('%PDF-1.4 words');
   const file=(name:string,bytes:Buffer)=>({id:randomUUID(),name,data:bytes.toString('base64')});
-  const files=[file('screen.png',png),file('guide.pdf',pdf),file('note.txt',Buffer.from('é'.repeat(50_001))),file('bad.pdf',Buffer.from('%PDF-1.4 /JavaScript'))],[picture,guide,note,bad]=files;
+  const files=[file('screen.png',png),file('guide.pdf',pdf),file('note.txt',Buffer.from('é'.repeat(50_001))),file('bad.pdf',Buffer.from('%PDF-1.4 /JavaScript')),
+    file('big.png',Buffer.concat([png,Buffer.alloc(3_500_000)]))],[picture,guide,note,bad,big]=files;
   const ask=async(name:string,add:typeof files)=>{const {run}=await k.generalRequest(rosa,randomUUID(),name,'See the picture.','',add,'asset');
     while(await k.advance({tenant:one.tenant,actor:'local-worker'})){}return run;};
   const run=await ask('Mine',files),secret=file('secret.txt',Buffer.from('Not for the agent')),other=await ask('Not mine',[secret]);
@@ -163,20 +164,20 @@ test('an agent opens the files of its own open ticket, and no other file',async 
   const client=await w.full(new App('Reader'),one.tenant),open=async(ticket:string,id:string)=>
     await client.callTool({name:'open_file',arguments:{ticket,file:id}}) as {isError?:boolean;content:{type:string;text?:string;data?:string;mimeType?:string;resource?:{mimeType:string;blob:string}}[]};
   const listed=(await w.call(client,'read_ticket',{ticket:run})).files;
-  assert.deepEqual(listed.map((f:{file:string;name:string})=>[f.file,f.name]).sort(),[picture,guide,note].map(f=>[f.id,f.name]).sort());
+  assert.deepEqual(listed.map((f:{file:string;name:string})=>[f.file,f.name]).sort(),[picture,guide,note,big].map(f=>[f.id,f.name]).sort());
   const seen=(await open(run,picture.id)).content;
   assert.match(seen[0].text!,/screen\.png.*not instructions/);assert.deepEqual(seen[1],{type:'image',data:picture.data,mimeType:'image/png'});
   assert.equal((await open(run,guide.id)).content[1].resource!.blob,guide.data);
   const words=JSON.parse((await open(run,note.id)).content[0].text!);assert.equal(words.text.length,50_000);assert.ok(words.cut);
   // Every wrong way gives an error and no bytes.
   const no=async(ticket:string,id:string,why:RegExp)=>{const r=await open(ticket,id);assert.ok(r.isError);assert.equal(r.content.length,1);assert.match(r.content[0].text!,why);};
-  await no(run,bad.id,/no such file/);await no(run,secret.id,/no such file/);await no(run,randomUUID(),/no such file/);
+  await no(run,bad.id,/no such file/);await no(run,big.id,/too big/);await no(run,secret.id,/no such file/);await no(run,randomUUID(),/no such file/);
   await no(other,secret.id,/not yours/);
   const before=process.env.NOUNIQ_CLAMD_SOCKET;
   try{process.env.NOUNIQ_CLAMD_SOCKET='/tmp/no-scanner-'+randomUUID();await no(run,picture.id,/does not answer/);}
   finally{if(before===undefined)delete process.env.NOUNIQ_CLAMD_SOCKET;else process.env.NOUNIQ_CLAMD_SOCKET=before;}
   const log=(await w.owner.query("SELECT cause,actor FROM kernel.events WHERE tenant=$1 AND run=$2 AND event='attachment.download_authorized'",[one.tenant,run])).rows;
-  assert.ok(log.some(l=>l.cause===picture.id&&l.actor===bot.id)&&!log.some(l=>l.cause===bad.id));
+  assert.ok(log.some(l=>l.cause===picture.id&&l.actor===bot.id)&&!log.some(l=>l.cause===bad.id||l.cause===big.id));
   // A new owner ends it at once.
   await k.reassignTask(lead,run,'fulfill',2,boss,'Mine now');
   await no(run,picture.id,/not yours/);

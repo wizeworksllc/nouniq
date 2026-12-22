@@ -156,6 +156,9 @@ test('a customer adds files while they write, puts a picture in the text, and on
   assert.deepEqual(await k.portalUpload(admin.tenant,customer,picture.id),{name:'screen.png',bytes:png});
   const extra=await add({id:randomUUID(),name:'extra.txt',data:Buffer.from('x').toString('base64')});
   assert.equal((await k.support(admin.tenant,customer,'drop-upload',{draft,id:extra[2].id}) as unknown[]).length,2);
+  // A file of 10 MB goes the whole way, and one byte more does not.
+  const full=Buffer.concat([png,Buffer.alloc(10*1024*1024-png.length)]),large={id:randomUUID(),name:'large.png',data:full.toString('base64')};
+  await assert.rejects(add({...large,data:Buffer.concat([full,Buffer.alloc(1)]).toString('base64')}),/10 MB|size/);
   const text='## What broke\n\nThe box is **open**.\n\n![screen.png](file:'+picture.id+')';
   const ask={id:draft,topic:'Orders',subject:'Open box',details:text,revision:1,files:[picture.id,note.id]};
   await assert.rejects(k.support(admin.tenant,other,'submit',ask),/file is gone/);
@@ -168,6 +171,12 @@ test('a customer adds files while they write, puts a picture in the text, and on
   assert.equal(ticket.details,'Support / Orders\nWhat is wrong?\nWhat broke\n\nThe box is open.\n\n[Picture: screen.png]');
   assert.deepEqual(ticket.files.map(f=>f.name).sort(),['note.txt','screen.png']);
   assert.deepEqual((await k.portalFile(admin.tenant,customer,run,picture.id)).bytes,png);
+  await k.support(admin.tenant,customer,'attach',{run,file:large});
+  assert.ok((await k.portalFile(admin.tenant,customer,run,large.id)).bytes.equals(full));
+  const second=randomUUID(),again={...large,id:randomUUID()};
+  await k.support(admin.tenant,customer,'upload',{draft:second,file:again});
+  const sent=await k.support(admin.tenant,customer,'submit',{id:second,topic:'Orders',subject:'Big picture',details:'See the file.',revision:1,files:[again.id]}) as {run:string};
+  assert.ok((await k.portalFile(admin.tenant,customer,sent.run,again.id)).bytes.equals(full));
 });
 
 test('a team lead reads and writes in the conversation of a customer question, with pictures, also when somebody else has the job',async t=>{
