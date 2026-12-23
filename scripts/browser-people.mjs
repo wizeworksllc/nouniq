@@ -62,7 +62,9 @@ try{
   await button(boss,'Invite people').click();const invite=panel(boss,'Invite people'),who=invite.getByLabel('People',{exact:true});
   await who.fill('Tom');await invite.getByRole('button',{name:/^Tom Osei/}).click();await invite.getByText('tom@'+end).waitFor();
   await who.fill('lena@'+end+', ');await invite.getByText('lena@'+end).waitFor();
-  await invite.getByRole('radio',{name:/^Support staff/}).check();await invite.getByLabel(/^Message/).fill('Welcome to the team');
+  await invite.getByRole('radio',{name:/^Support staff/}).check();await invite.getByLabel(/^Message/).fill('See evil.example');
+  await invite.getByText('Take the web address or the email out of the message.').waitFor();assert.ok(await button(invite,'Send 2 invites').isDisabled());await look(boss,'invite-message');
+  await invite.getByLabel(/^Message/).fill('here is your invite to nouniq.com');
   await look(boss,'invite');await small(boss,'invite');
   await button(invite,'Send 2 invites').click();await invite.getByText('We sent 2 invites.').waitFor();
   await button(invite,'Close').last().click();await invite.waitFor({state:'hidden'});
