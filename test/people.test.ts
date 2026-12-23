@@ -62,9 +62,11 @@ test('sending again stops the old link, and a canceled invite does not work',asy
 test('an invite takes no link, no agent and no wrong address',async t=>{
   const {at,sent}=await place(t),send=(extra:object)=>at().post('invites/send',{address:mailbox(),role:'initiator',...extra}),before=sent.length;
   for(const message of ['Go to https://bad.example','See www.bad','Write to a@bad.example','x'.repeat(301)])assert.equal((await send({message})).status,400,message);
+  for(const message of ['Look at nouniq.com.evil.example','evil-nouniq.com','nouniq.com/x','a@nouniq.com','nouniq.com@evil.example','https://nouniq.com'])assert.equal((await send({message})).status,400,message);
   for(const role of ['agent','designer','',7])assert.equal((await send({role})).status,400,String(role));
   for(const address of ['','lena','a b@kestrel.example',7])assert.ok((await send({address})).status>=400,String(address));
   assert.equal(sent.length,before);
+  for(const message of ['here is your invite to nouniq.com','Welcome to NounIQ.com. See you soon!'])assert.equal((await send({message})).status,200,message);
 });
 
 test('people has everybody, with search, filters and pages',async t=>{

@@ -15,7 +15,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Identity, Kernel } from './kernel.ts';
 import { validate } from './definition.ts';
 import {reviewActions} from './agent-work.ts';
-import {domainOf,type EmailRules} from './email-domains.ts';
+import {domainOf,messageProblem,type EmailRules} from './email-domains.ts';
 import type {AgentAccess} from './agent-oauth.ts';
 import type {EmailProof} from './email-proof.ts';
 import {inviteAddress} from './email-rules.ts';
@@ -855,9 +855,8 @@ export async function workspaceRequest(
       if(again?!runId.test(id):role!=='initiator'&&role!=='provider'&&role!=='manager')throw new InputError(again?'Choose an invitation':'Choose a workspace role');
       if(!again&&!address)throw new InputError('Type the email of the person.');
       const note=typeof data.message==='string'?data.message.trim():'';
-      if(note.length>300||note.includes('\0'))throw new InputError('The message can have 300 letters.');
-      // The mail comes from NounIQ, so nobody can use it to send a link of their own.
-      if(/:\/\/|www\.|\b[a-z0-9-]+\.[a-z]{2,}\b/i.test(note))throw new InputError('The message cannot have a web address or an email.');
+      const problem=messageProblem(note);
+      if(problem)throw new InputError(problem);
       if(proof.tooManyInvites(who.actor))throw new InputError('That was a lot of invites. Try again in 10 minutes.');
       const made=await k.mailInvite(who,again?{id}:{address:address!,role:role as 'initiator'});
       try{await proof.invite((await k.lookInvite(made.code))!,made.code,note);}

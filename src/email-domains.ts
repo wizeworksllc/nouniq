@@ -24,3 +24,9 @@ export function listWords({on,was,added,removed}:Record<string,unknown>){
 }
 export type EmailRules={on:boolean;revision:number;domains:{domain:string;people:number|null}[];mine:string|null;mail:boolean;
   outside:{total:number;rows:{actor:string;name:string;domain:string;invited:boolean}[]}};
+// The message in an invite. The mail comes from NounIQ, so nobody can use it to send a link of their own. Our own name, alone, is fine.
+const ourName=/(?<![\p{L}\p{N}_.@/:-])nouniq\.com(?![\p{L}\p{N}_/:@-]|\.[\p{L}\p{N}])/giu;
+export function messageProblem(message:string){
+  if(message.length>300||message.includes('\0'))return 'The message can have 300 letters.';
+  return /:\/\/|www\.|@|[\p{L}\p{N}-]+\.\p{L}{2,}/iu.test(message.replace(ourName,'NounIQ'))?'Take the web address or the email out of the message.':'';
+}

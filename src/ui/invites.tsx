@@ -1,7 +1,7 @@
 import {Button,Fieldset,FieldsetLegend,Input,NativeSelect,Radio,Textarea} from '@wizeworks/silicaui-react';
 import {X} from 'lucide-react';
 import {useEffect,useState} from 'react';
-import {atList,emailPattern,type EmailRules} from '../email-domains.ts';
+import {atList,emailPattern,messageProblem,type EmailRules} from '../email-domains.ts';
 import type {Found,PersonCard,PersonRow} from '../lookups.ts';
 import {api,Feedback,useAction,useResource,type Role} from './common.tsx';
 import {changed} from './give.tsx';
@@ -28,7 +28,7 @@ export function InvitePanel({base,open,start,close,done,code}:{base:string;open:
     const parts=read(value);
     if(/[,;\s]/.test(value)&&parts.length&&parts.every(p=>emailPattern.test(p))){add(parts.map(email=>({email})));setText('');}else setText(value);
   }
-  const typed=read(text),ready=[...people,...(typed.length&&typed.every(t=>emailPattern.test(t))?typed.map(email=>({email} as Picked)).filter(t=>!people.some(p=>p.email===t.email)):[])],missing=ready.some(p=>!emailPattern.test(p.email.trim()));
+  const typed=read(text),ready=[...people,...(typed.length&&typed.every(t=>emailPattern.test(t))?typed.map(email=>({email} as Picked)).filter(t=>!people.some(p=>p.email===t.email)):[])],wrong=messageProblem(message.trim()),missing=ready.some(p=>!emailPattern.test(p.email.trim()));
   const send=()=>void a.act(async()=>{
     const left:Picked[]=[];let sent=0;
     for(const p of ready)try{
@@ -45,7 +45,7 @@ export function InvitePanel({base,open,start,close,done,code}:{base:string;open:
   });
   if(mail&&!mail.signUpCode)return <CodePanel base={base} open={open} close={close} done={done} noMail/>;
   const edited=text!==''||message!==''||people.length!==start.length;
-  return <SidePanel title="Invite people" open={open} close={close} dirty={edited&&!a.busy} footer={<><Button type="submit" form="invite-form" color="primary" disabled={a.busy||!ready.length||missing}>{ready.length>1?'Send '+ready.length+' invites':'Send invite'}</Button><Button variant="outline" onClick={close}>{a.message?'Close':'Cancel'}</Button>{code&&<Button variant="ghost" color="primary" className="ml-auto px-1" onClick={code}>Get a code</Button>}</>}>
+  return <SidePanel title="Invite people" open={open} close={close} dirty={edited&&!a.busy} footer={<><Button type="submit" form="invite-form" color="primary" disabled={a.busy||!ready.length||missing||!!wrong}>{ready.length>1?'Send '+ready.length+' invites':'Send invite'}</Button><Button variant="outline" onClick={close}>{a.message?'Close':'Cancel'}</Button>{code&&<Button variant="ghost" color="primary" className="ml-auto px-1" onClick={code}>Get a code</Button>}</>}>
     {a.notice}<form id="invite-form" className="m-0 flex flex-col gap-5" onSubmit={e=>{e.preventDefault();send();}}><div className="flex flex-col gap-2"><label className={field} htmlFor="invite-who">People</label>
         {people.length>0&&<ul aria-label="People to invite" className="m-0 flex list-none flex-col gap-2 p-0">{people.map((p,i)=><li key={p.actor??p.email} className="flex flex-col gap-1.5 rounded-box bg-shell px-3 py-2"><span className="flex items-center gap-2.5"><Face name={p.name} size="xs"/><span className="min-w-0 flex-1 wrap-anywhere"><span className="font-semibold">{p.name??p.email}</span>{p.name&&start.concat(people).some(s=>s.actor===p.actor&&s.email)&&<span className="block text-sm text-muted">{p.email}</span>}</span>
             <Button variant="ghost" size="sm" className="btn-square" aria-label={'Remove '+(p.name??p.email)} onClick={()=>setPeople(people.filter((_,n)=>n!==i))}><X size={16}/></Button></span>
@@ -54,9 +54,9 @@ export function InvitePanel({base,open,start,close,done,code}:{base:string;open:
         {found&&<ul aria-label="People in the list" className="m-0 flex list-none flex-col p-0">{found.map(p=><li key={p.actor}><Button variant="ghost" className="w-full justify-start gap-2.5 font-normal" onClick={()=>pick(p)}><Face name={p.name} size="xs"/><span className="min-w-0 truncate">{p.name}{p.job&&<span className="text-muted">, {p.job}</span>}</span></Button></li>)}{!found.length&&<li className="text-sm text-muted">Nobody without an account has this name. Type an email.</li>}</ul>}
         <small id="invite-who-help" className="text-muted">Pick a person, or type emails with a comma between them.</small></div>
       <Fieldset className="m-0 min-w-0 border-0 p-0"><FieldsetLegend className="mb-1 font-semibold">Role</FieldsetLegend>{roles.map(([value,title,detail])=><label key={value} className="m-0 flex cursor-pointer items-start gap-3 py-1.5 font-normal"><Radio name="invite-role" color="primary" className="mt-0.5 flex-none" checked={role===value} onChange={()=>setRole(value)}/><span><span className="block font-semibold">{title}</span><span className="block text-sm text-muted">{detail}</span></span></label>)}</Fieldset>
-      <label className={field}>Message (optional)<Textarea rows={2} maxLength={300} value={message} onChange={e=>setMessage(e.target.value)}/></label></form>
+      <label className={field}>Message (optional)<Textarea rows={2} maxLength={300} aria-invalid={!!wrong||undefined} aria-describedby={wrong?'invite-message-problem':undefined} value={message} onChange={e=>setMessage(e.target.value)}/></label>{wrong&&<p id="invite-message-problem" role="alert" className="m-0 -mt-3 text-sm text-error">{wrong}</p>}</form>
     <Strip tone="primary"><p className="m-0">Each person gets an email with a link to join. The link works one time, for 7 days. <Button variant="link" color="primary" className="h-auto p-0" aria-expanded={preview} onClick={()=>setPreview(!preview)}>{preview?'Hide email':'Preview email'}</Button></p></Strip>
-    {preview&&<div role="group" aria-label="The email" className="flex flex-col gap-2 rounded-box border border-base-300 p-4"><strong>Your company invites you to NounIQ</strong><span>You want them on the team. Role: {roles.find(([r])=>r===role)![1]}.</span>{message.trim()&&<span className="border-l-2 border-line pl-3 whitespace-pre-wrap wrap-anywhere">{message.trim()}</span>}<span className="font-semibold text-primary">Join the team</span></div>}</SidePanel>;
+    {preview&&<div role="group" aria-label="The email" className="flex flex-col gap-2 rounded-box border border-base-300 p-4"><strong>Your company invites you to NounIQ</strong><span>You are wanted on the team. Role: {roles.find(([r])=>r===role)![1]}.</span>{message.trim()&&<span className="border-l-2 border-line pl-3 whitespace-pre-wrap wrap-anywhere">{message.trim()}</span>}<span className="font-semibold text-primary">Join the team</span></div>}</SidePanel>;
 }
 // It stays open while the administrator types, also when the address is already right.
 function MissingEmail({p,put}:{p:Picked;put:(email:string)=>void}){
