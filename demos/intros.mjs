@@ -2,7 +2,7 @@
 // Keep it short: the card has one line, and long text gets small.
 export default {
   start:'Make a place for your company',
-  invite:'Bring your team in with a code',
+  invite:'Bring your team in by email',
   teams:'Send jobs to a group of people',
   intake:'Ask for help in a few taps',
   answer:'Reply so the work can go on',
