@@ -26,9 +26,13 @@ export async function submitSignup(page){
     await page.locator('#sign-code').getByLabel('Your code').fill(codeIn(await mailTo(email,signUpSubject)));
     button='Open my account';
   }
+  await pressSignup(page,page.getByRole('button',{name:button,exact:true}));
+}
+// A new account can meet the limit of 3 in 10 seconds. The page says how long to wait, and the same button works then.
+export async function pressSignup(page,button){
   for(let attempt=0;attempt<4;attempt++){
     const response=page.waitForResponse(r=>r.url().endsWith('/sign-up/email')&&r.request().method()==='POST');
-    await page.getByRole('button',{name:button,exact:true}).click();
+    await button.click();
     const result=await response;
     if(result.ok())return;
     assert.equal(result.status(),429,'Unexpected signup response '+result.status());

@@ -1,5 +1,5 @@
 // People, invites by email, the audit log and the shared parts of a page with a table (ADR-039, ADR-040).
-import {submitSignup} from './browser-signup.mjs';
+import {pressSignup,submitSignup} from './browser-signup.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
@@ -73,7 +73,7 @@ try{
   const tom=await tab();await tom.goto(origin+await link('tom@'+end));await look(tom,'join');await small(tom,'join');
   await tom.getByLabel('Your full name').fill('Tom Osei');await tom.locator('#join form input[name=password]').fill(password);
   const terms=tom.locator('#join form input[name=terms]');if(await terms.count())await terms.check();
-  await tom.locator('#join form button:not([type=button])').click();await tom.waitForURL('**/workspace**');
+  await pressSignup(tom,tom.locator('#join form button:not([type=button])'));await tom.waitForURL('**/workspace**');
   await boss.goto(at('People',{find:'Tom'}));await boss.getByRole('row',{name:/Tom Osei.*Front desk.*Support staff.*Active/}).waitFor();
   assert.equal(await rows.count(),1,'One person, not two');
 
