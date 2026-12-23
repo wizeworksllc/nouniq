@@ -7,7 +7,7 @@ export default ()=>({who:'Elena',role:'manager',view:'Stuck',scenes:[
     show(css('main h1'),2600),
     say('Each card says why a request doesn’t move. These two wait for your yes.',{wait:true}),
     show(css('[role=article][aria-label="Get into an app for Maya Okafor"] p:has-text("You get this because")'),2600),
-    scroll({role:'region',name:'Stuck with someone else'}),
+    scroll({role:'region',name:'Blocked with someone else'}),
     say('This one waits because no one was picked.',{wait:true}),
     show(css('td:has-text("No one was picked.")'),2400)]},
   {name:'Do something',steps:[

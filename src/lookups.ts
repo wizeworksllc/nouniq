@@ -32,10 +32,10 @@ export type ThingCard=ThingRow&{jobs_open:Job[];turns:Turn[];added_at:string|nul
 export type Found<T>={rows:T[];matched:number;page:number;total:number};
 
 // Full request details belong to the person who has the job. A job that nobody took yet shows only its kind, in the team queue.
-const myJobs=`SELECT t.run,coalesce(r.subject,r.definition) AS title,r.definition,r.request_type,r.started_by,r.answers,
+const myJobs=`SELECT t.run,coalesce(r.subject,r.definition) AS title,r.definition,r.request_type,coalesce(r.requested_for,r.started_by) AS needs,r.answers,
   CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE asker.name END AS requester,t.instructions,t.due_at,
   EXISTS(SELECT FROM kernel.clarifications c WHERE (c.tenant,c.run,c.node)=(t.tenant,t.run,t.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL) AS waiting
-  FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,r.started_by)
+  FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,coalesce(r.requested_for,r.started_by))
   WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL`;
 const jobFields='j.run,j.title,j.definition,j.request_type,j.requester,j.instructions,j.due_at,j.waiting';
 // A request names a place or a thing in one of its answers.
@@ -81,9 +81,9 @@ export function findPeople({db,who}:Command,role:LookupRole,q:LookupQuery,f:Peop
 }
 export async function readPerson({db,who}:Command,role:LookupRole,actor:string):Promise<PersonCard>{
   const person=(await db.query(`SELECT ${personFields},boss.actor AS manager_id,p.email,p.phone,p.team,p.revision,
-    (SELECT count(*)::int FROM kernel.runs r WHERE r.tenant=p.tenant AND r.started_by=p.actor) AS requests ${personJoin(role)} AND p.actor=$3`,[who.tenant,who.actor,actor])).rows[0];
+    (SELECT count(*)::int FROM kernel.runs r WHERE r.tenant=p.tenant AND coalesce(r.requested_for,r.started_by)=p.actor) AS requests ${personJoin(role)} AND p.actor=$3`,[who.tenant,who.actor,actor])).rows[0];
   if(!person)throw Error('Workspace record unavailable');
-  const jobs=(await db.query(`SELECT ${jobFields} FROM (${myJobs}) j WHERE j.started_by=$3 ORDER BY j.due_at NULLS LAST,j.run`,[who.tenant,who.actor,actor])).rows;
+  const jobs=(await db.query(`SELECT ${jobFields} FROM (${myJobs}) j WHERE j.needs=$3 ORDER BY j.due_at NULLS LAST,j.run`,[who.tenant,who.actor,actor])).rows;
   const things=(await db.query(`SELECT l.id AS loan,d.id AS asset,d.reference,d.title,l.issued_at,${loanFields} FROM kernel.equipment_loans l
     JOIN kernel.directory_records d ON (d.tenant,d.id)=(l.tenant,l.asset) ${loanJoin}
     WHERE l.tenant=$1 AND l.borrower=$3 AND l.returned_at IS NULL AND ${open(role)} ORDER BY l.issued_at DESC,l.id LIMIT 50`,[who.tenant,who.actor,actor])).rows;
@@ -91,9 +91,10 @@ export async function readPerson({db,who}:Command,role:LookupRole,actor:string):
 }
 
 // The requests of one person, for an administrator. Titles and answers are private, so only the kind of request is here.
-export type PersonRequest={run:string;definition:string;state:string;closure_kind:string|null;queued_at:string};
+export type PersonRequest={run:string;definition:string;state:string;closure_kind:string|null;queued_at:string;by:string|null};
 export function personRequests({db,who}:Command,actor:string,q:LookupQuery,state:''|'open'|'closed'){
-  return paged<PersonRequest>(db,`SELECT r.run,r.definition,r.state,r.closure_kind,r.queued_at,r.definition||' '||r.run AS words FROM kernel.runs r WHERE r.tenant=$1 AND $2::text IS NOT NULL AND r.started_by=$5`,
+  return paged<PersonRequest>(db,`SELECT r.run,r.definition,r.state,r.closure_kind,r.queued_at,b.name AS by,concat_ws(' ',r.definition,r.run,b.name) AS words FROM kernel.runs r LEFT JOIN kernel.people b ON (b.tenant,b.actor)=(r.tenant,r.started_by)
+    WHERE r.tenant=$1 AND $2::text IS NOT NULL AND coalesce(r.requested_for,r.started_by)=$5`,
     's.queued_at DESC,s.run',`($6='' OR (s.state IN ('ready','waiting'))=($6='open'))`,[who.tenant,who.actor,q.term],q.page,peoplePage,[actor,state]);
 }
 

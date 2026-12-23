@@ -9,7 +9,9 @@ import {Guidance,NewsStrip,type Feed} from './advisories.tsx';
 import {ReplyForm} from './clarifications.tsx';
 import {api,Feedback,Status,pageFrom,useAction,useResource,type Run} from './common.tsx';
 import {RecordList,RequestEntry} from './directory.tsx';
-import {Back,Band,dueWords,firstName,Heading,MiniPath,nounIcons,Page,Path,Pic,pictureFor,RowItem,Rows,Section,Shape,Sheet,sides,stepNow,stepWords,Strip,Tag,tail,when,type Noun} from './parts.tsx';
+import type {Needer} from '../for-others.ts';
+import {SidePanel} from './table.tsx';
+import {Back,Band,dueWords,Face,firstName,Heading,MiniPath,nounIcons,Page,Path,Pic,pictureFor,RowItem,Rows,Section,Shape,Sheet,sides,stepNow,stepWords,Strip,Tag,tail,when,type Noun} from './parts.tsx';
 import {RequestDetail} from './request-detail.tsx';
 import {RequestDraft} from './request-draft.tsx';
 import {SavedViews} from './saved-views.tsx';
@@ -18,10 +20,12 @@ import {YourThings} from './your-things.tsx';
 
 type Service=CatalogEntry & {hours?:string;version:number;questions:Question[]};
 type Draft={id:string;definition:string;version:number;updated_at:string;subject:string|null;request_type:string|null;inactive:boolean};
-export type Ask=Run & {request_type?:string|null;path?:PathStep[];question?:{id:string;node:string;question:string;confirmation:boolean;by:string|null}|null};
+export type Ask=Run & {for_name?:string|null;asked_by?:string|null;request_type?:string|null;path?:PathStep[];question?:{id:string;node:string;question:string;confirmation:boolean;by:string|null}|null};
 type RequestPage={runs:Ask[];matched:number;page:number;open:number;total:number;awaiting_reply:number};
 
 const nameOf=(r:{subject?:string|null;definition:string})=>r.subject||r.definition;
+// Said only when somebody else is part of it.
+const forWords=(r:Ask)=>r.for_name?'For '+r.for_name+'. ':r.asked_by?r.asked_by+' asked for you. ':'';
 const isClosed=(r:Run)=>['completed','rejected','cancelled'].includes(r.state);
 // One sentence about what happens now. The first true line is the one to show.
 function nowWords(r:Ask){
@@ -51,7 +55,7 @@ const askInput='bare h-auto min-w-0 flex-1 border-0 bg-transparent px-0 py-3 tex
 function AskRow({r,open,big}:{r:Ask;open:(run:string)=>void;big?:boolean}){
   const answer=big&&asksYou(r)&&<Strip actions={<Button color="primary" onClick={()=>open(r.run)}>{r.question?.confirmation?'Tell us':'Answer'}</Button>}>
     <p className="m-0"><QuestionWords r={r}/></p></Strip>;
-  return <RowItem big={big} shape={<Pic text={nameOf(r)} kind={r.request_type} size={big?'lg':'md'}/>} title={nameOf(r)} detail={nowWords(r)} open={()=>open(r.run)} below={answer||undefined}>
+  return <RowItem big={big} shape={<Pic text={nameOf(r)} kind={r.request_type} size={big?'lg':'md'}/>} title={nameOf(r)} detail={forWords(r)+nowWords(r)} open={()=>open(r.run)} below={answer||undefined}>
     <span className="md:min-w-44">{isClosed(r)?<Status run={r}/>:!!r.path?.length&&<MiniPath steps={r.path}/>}</span><span className="max-md:hidden md:min-w-36">{timeWords(r)}</span>{!big&&<ChevronRight className="max-md:hidden" size={18} aria-hidden="true"/>}</RowItem>;
 }
 function QuestionWords({r}:{r:Ask}){
@@ -65,6 +69,10 @@ export function Requests({base,tenant,actor,onDirty,initialSearch,section,naviga
   const updates=useResource<Notice[]>(base+'service-updates',15000);
   const feed:Feed={base,rows:updates.error?[]:updates.data??[],reload:updates.reload};
   const keys=useRef(new Map<string,string>());
+  // "for:" and an id in the address: the request is for that person.
+  const [needer,pickNeeder]=useState<Needer>(),asked=initialSearch.startsWith('for:')?initialSearch.slice(4):'';
+  const found=useResource<Needer[]>(asked?base+'people-to-ask-for?'+new URLSearchParams({id:asked}):null),[own,forMe]=useState(false),who=needer??(own?undefined:found.data?.[0]),lost=!!asked&&!needer&&!own&&!who;
+  const choose=(p?:Needer)=>{pickNeeder(p);forMe(!p);};
   const param=(key:string)=>{const p=new URLSearchParams(location.search);return p.get('workspace')===tenant?p.get(key)??'':'';};
   const [draft,setDraft]=useState(()=>param('draft')),[run,setRun]=useState(()=>param('request')),[notice,setNotice]=useState('');
   function openRun(id:string){
@@ -86,16 +94,16 @@ export function Requests({base,tenant,actor,onDirty,initialSearch,section,naviga
   }
   function begin(service:Service,form:boolean){
     void a.act(async()=>{
-      const key=keyFor(service.definition,service.version,form);
-      if(form){await api(base+'intake/create',{id:key,definition:service.definition,version:service.version});openDraft(key);}
-      else{const started=await api<{run:string}>(base+'start',{definition:service.definition,version:service.version,key});closeDraft('We have your request.',started.run);}
+      const key=keyFor(service.definition,service.version,form,who?.id);
+      if(form){await api(base+'intake/create',{id:key,definition:service.definition,version:service.version,for:who?.id});openDraft(key);}
+      else{const started=await api<{run:string}>(base+'start',{definition:service.definition,version:service.version,key,for:who?.id});closeDraft('We have your request.',started.run);}
       keys.current.clear();
       if(form)await catalog.reload();
     });
   }
   function sendWords(words:string){
     void a.act(async()=>{
-      const sent=await api<{run:string}>(base+'general-request',{key:keyFor('words',words),subject:words.slice(0,120),details:words,context:'',category:'general',files:[]});
+      const sent=await api<{run:string}>(base+'general-request',{key:keyFor('words',words,who?.id),subject:words.slice(0,120),details:words,context:'',category:'general',files:[],for:who?.id});
       keys.current.clear();closeDraft('We have your request.',sent.run);
     });
   }
@@ -112,8 +120,8 @@ export function Requests({base,tenant,actor,onDirty,initialSearch,section,naviga
   if(section==='Places')return <Page><Back to="Help" onClick={()=>navigate('Help')}/><Heading title="Where is the problem?" lead="Pick a place. Then tell us what is wrong.">{manage}</Heading>
     <RecordList base={base} kind="place" request={id=>navigate('New Request',id)}/></Page>;
   if(section==='Help')return <Page><Back to="You" onClick={()=>navigate('You')}/><Help feed={feed} error={updates.error} ask={()=>navigate('New Request','general')} places={()=>navigate('Places')} all={()=>navigate('Services')}/></Page>;
-  return <AskPage base={base} services={services} searchable={searchable} feed={feed} busy={a.busy} begin={begin} open={openRun} initial={initialSearch} all={section==='Services'}
-    error={catalog.error||updates.error} notice={<>{notice&&<Feedback message={notice}/>}{a.notice}</>} finished={()=>navigate('My requests','finished')} send={sendWords}/>;
+  return <AskPage base={base} services={services} searchable={searchable} feed={feed} busy={a.busy||lost} begin={begin} open={openRun} initial={asked?'':initialSearch} needer={who} choose={choose} all={section==='Services'}
+    error={catalog.error||updates.error||found.error||(lost&&found.data?'This person is not here anymore. Pick somebody else.':'')} notice={<>{notice&&<Feedback message={notice}/>}{a.notice}</>} finished={()=>navigate('My requests','finished')} send={sendWords}/>;
 }
 
 const nounOrder:Noun[]=['person','place','thing','process'];
@@ -128,9 +136,9 @@ function Tile({service:s,busy,begin}:{service:Service;busy:boolean;begin:()=>voi
     className="h-auto w-full min-w-0 justify-start gap-2.5 rounded-2xl p-2 text-left font-normal whitespace-normal md:gap-3.5 md:p-3">
     <Shape noun={noun} size="fit"><Icon/></Shape><span className="min-w-0"><span className="block leading-tight font-semibold">{s.definition}</span>{s.summary&&<span className="block truncate text-sm text-muted max-md:hidden">{s.summary.replace(/\.$/,'')}</span>}</span></Button>;
 }
-function AskPage({base,services,searchable,feed,busy,begin,open,initial,all,error,notice,send,finished}:{base:string;services?:Service[];searchable:(Service & {original:Service})[];feed:Feed;busy:boolean;
+function AskPage({base,services,searchable,feed,busy,begin,open,initial,all,error,notice,send,finished,needer,choose}:{base:string;needer?:Needer;choose:(p?:Needer)=>void;services?:Service[];searchable:(Service & {original:Service})[];feed:Feed;busy:boolean;
   begin:(s:Service,form:boolean)=>void;open:(run:string)=>void;initial:string;all:boolean;error:string;notice:ReactNode;send:(text:string)=>void;finished:()=>void}){
-  const [search,setSearch]=useState(initial),words=search.trim(),listing=!!words||all;
+  const [picking,pick]=useState(false),[search,setSearch]=useState(initial),words=search.trim(),listing=!!words||all;
   const list=useResource<RequestPage>(base+'request-page?'+new URLSearchParams({page:'0',term:'',status:'open',anchor:''}),true);
   // Something is broken now, or something that the person follows changed.
   const news=feed.rows.filter(p=>p.unread||p.kind==='incident'&&p.phase==='active');
@@ -150,11 +158,24 @@ function AskPage({base,services,searchable,feed,busy,begin,open,initial,all,erro
           {words&&<Button variant="ghost" disabled={busy} className="h-auto w-full justify-start gap-4 rounded-xl px-3.5 py-3 text-left font-normal whitespace-normal" onClick={()=>send(words)}>
             <span aria-hidden="true" className="grid size-11 flex-none place-items-center rounded-full border-2 border-line text-muted"><Send size={18}/></span>
             <span className="min-w-0 flex-1 wrap-anywhere"><span className="block font-semibold">Send “{words}” as written</span><span className="block text-sm text-muted">A person reads it and finds the right team.</span></span></Button>}</div>}</div>
+      {needer?<p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1"><Face name={needer.name} size="xs"/><span>This is for <strong className="font-semibold">{needer.name}</strong>{needer.job&&<span className="text-muted">, {needer.job}</span>}.</span>
+          <Button variant="link" className="px-0" onClick={()=>pick(true)}>Change</Button><Button variant="link" className="px-0" onClick={()=>choose()}>It is for me</Button></p>:
+        <Button variant="link" className="self-start px-0" onClick={()=>pick(true)}>Ask for somebody else</Button>}
+      <WhoNeedsIt base={base} open={picking} close={()=>pick(false)} choose={p=>{choose(p);pick(false);}}/>
       <Feedback error={error}/>{notice}
       {!listing&&services&&<nav aria-label="Common requests" className="grid grid-cols-2 gap-2.5 md:gap-3 xl:grid-cols-4">{common(services).map(s=><Tile key={s.definition} service={s} busy={busy} begin={()=>begin(s,!!s.questions.length)}/>)}</nav>}</Band>
     <Band sheet labelledby="your-requests">{news.length>0&&<section aria-label="What you must know" className="m-0 flex flex-col gap-3 pb-6">{news.map(p=><NewsStrip key={p.id} post={p} feed={feed}/>)}</section>}<div className="pb-2 md:pb-4"><Section band id="your-requests" title="Your requests" actions={<Button variant="link" className="px-0" onClick={finished}>See finished ones</Button>}/></div><Feedback error={list.error}/>
       {list.data?.runs.length===0&&<p className="m-0 text-muted">Nothing is open. Ask above and follow it here.</p>}
       <div className="border-base-300 md:border-t"><Rows label="Open requests">{needFirst(list.data?.runs)?.map(r=><AskRow key={r.run} r={r} open={open} big/>)}</Rows></div></Band></>;
+}
+
+// Everybody can ask for everybody, so this shows only a name and a job.
+function WhoNeedsIt({base,open,close,choose}:{base:string;open:boolean;close:()=>void;choose:(p:Needer)=>void}){
+  const [term,setTerm]=useState(''),ready=term.trim().length>1,list=useResource<Needer[]>(open&&ready?base+'people-to-ask-for?'+new URLSearchParams({term:term.trim()}):null);
+  return <SidePanel title="Who is it for?" open={open} close={close}><SearchInput autoFocus aria-label="Search people" placeholder="Search a name or a job" maxLength={100} value={term} onValueChange={setTerm}/><Feedback error={list.error}/>
+    {ready&&!!list.data?.length&&<Rows label="People">{list.data.map(p=><RowItem key={p.id} shape={<Face name={p.name} size="sm"/>} title={p.name} detail={p.job??undefined} open={()=>choose(p)}/>)}</Rows>}
+    {ready&&list.data?.length===0&&<p role="status" className="m-0">Nobody here has that name or job. An administrator can add the person in “People”.</p>}
+    <p className="m-0 text-sm text-muted">The person gets news about the request by email. They see that you asked.</p></SidePanel>;
 }
 
 const finishedKinds={closed:'All finished',failed:'Could not be done',no_reply:'Closed with no answer',withdrawn:'Cancelled'};
@@ -201,7 +222,7 @@ function OneRequest({base,run,feed,notice,open,back}:{base:string;run:string;fee
       {list.data&&!r&&<p role="status">You cannot see this request.</p>}
       {r&&(ask?<><Heading big id={'run-'+run} shape={<Pic text={nameOf(r)} kind={r.request_type} size="xl"/>} title="Does it work?" lead={nameOf(r)+'. '+ask.question+' The request stays open until you answer.'}/>
           <ReplyForm context={{base,run,reload:list.reload}} entry={{...ask,answer:null}} by={ask.by}/></>:
-        <Heading big id={'run-'+run} title={nameOf(r)} lead={nowWords(r)+' '+timeWords(r)+'.'}>{isClosed(r)&&<Status run={r}/>}</Heading>)}
+        <Heading big id={'run-'+run} title={nameOf(r)} lead={forWords(r)+nowWords(r)+' '+timeWords(r)+'.'}>{isClosed(r)&&<Status run={r}/>}</Heading>)}
       {!!r?.path?.length&&<div className="md:pt-2"><Path steps={r.path}/></div>}</Band>
     {r&&<Band sheet><RequestDetail base={base} run={r} feed={feed} open={open}/></Band>}</>;
 }

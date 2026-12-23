@@ -13,18 +13,18 @@ export async function checkGroup({db,who}:Command,step:Step){
 }
 
 // Use the same eligibility and load ordering on first assignment, further votes and repair.
-export async function chooseManager({db,who}:Command,group:string|null,requester:string,voted:string[]){
+export async function chooseManager({db,who}:Command,group:string|null,requester:string,voted:string[],needs:string|null=null){
   const row=(await db.query(`SELECT m.actor FROM kernel.memberships m WHERE m.tenant=$1 AND m.role='manager'
-    AND m.actor<>$2 AND NOT (m.actor=ANY($3::text[])) AND kernel.group_allows(m.tenant,$4,m.actor)
+    AND m.actor<>$2 AND m.actor IS DISTINCT FROM $5 AND NOT (m.actor=ANY($3::text[])) AND kernel.group_allows(m.tenant,$4,m.actor)
     ORDER BY (SELECT count(*) FROM kernel.tasks t WHERE t.tenant=m.tenant AND t.assignee=m.actor
       AND t.kind='approval' AND t.completed_by IS NULL AND t.cancelled_at IS NULL),m.actor LIMIT 1`,
-    [who.tenant,requester,voted,group])).rows[0];
+    [who.tenant,requester,voted,group,needs])).rows[0];
   return row?.actor??null;
 }
 
 async function repair(cmd:Command,id:string){
   const {who,db}=cmd;
-  const pending=await db.query(`SELECT t.run,t.node,t.ballots,t.assignee,t.coverage_id,r.definition,r.version AS revision,r.started_by
+  const pending=await db.query(`SELECT t.run,t.node,t.ballots,t.assignee,t.coverage_id,r.definition,r.version AS revision,r.started_by,r.requested_for
     FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run)
     WHERE t.tenant=$1 AND t.approval_group=$2 AND t.completed_by IS NULL AND t.cancelled_at IS NULL
       AND (t.assignee IS NULL OR NOT kernel.group_allows(t.tenant,$2,t.assignee)
@@ -33,7 +33,7 @@ async function repair(cmd:Command,id:string){
     ORDER BY r.queued_at,t.run FOR UPDATE OF t`,[who.tenant,id]);
   let changes=0;
   for(const task of pending.rows){
-    const next=await chooseManager(cmd,id,task.started_by,Object.keys(task.ballots));
+    const next=await chooseManager(cmd,id,task.started_by,Object.keys(task.ballots),task.requested_for);
     if(!task.coverage_id&&next===task.assignee)continue;
     await db.query(`UPDATE kernel.tasks SET coverage_id=NULL,assignee=$4,assignment_revision=assignment_revision+1
       WHERE tenant=$1 AND run=$2 AND node=$3`,[who.tenant,task.run,task.node,next]);

@@ -9,7 +9,7 @@ export default ()=>({who:'Nadia',role:'designer',view:'History',scenes:[
     show(css('role=region[name="Audit log"]'),2400)]},
   {name:'Use the filters',steps:[
     say('Use the filters to pick a date, a person or an action. You can also search.'),
-    pick({role:'combobox',name:'Person'},'Elena Brandt'),
+    pick({role:'combobox',name:'Person'},'Person: Elena Brandt'),
     pause(500),
     type({role:'searchbox',name:'Search the log'},'laptop',110),
     see(yes),

@@ -12,7 +12,7 @@ import {SimilarRequests} from './similar-requests.tsx';
 
 type FileInfo = {id:string;name:string;size:number};
 type Draft = {request_type?:'asset'|'place'|'custom'|'general'|null;id:string;definition:string;version:number;revision:number;eligible:boolean;questions:Question[];
-  answers:Record<string,string>;files:FileInfo[]};
+  answers:Record<string,string>;files:FileInfo[];for_name?:string|null};
 type Props = {feed:Feed;base:string;id:string;services?:{definition:string;version:number}[];
   onDirty:(dirty:boolean)=>void; close:(message?:string,run?:string)=>void};
 type Edits = {answers:Record<string,string>;files?:PickedFile[]};
@@ -116,7 +116,7 @@ function Editor({base,draft,services,onDirty,close,reopen,feed}:Props & {draft:D
       }
     });
   }}>
-    <Heading shape={<Pic text={draft.definition} kind={draft.request_type} size="xl"/>} title={draft.definition} lead={(n?(['','One short question','Two short questions','Three short questions','Four short questions'][n]??n+' short questions')+'. ':'')+'We save what you type.'}/>
+    <Heading shape={<Pic text={draft.definition} kind={draft.request_type} size="xl"/>} title={draft.definition} lead={(draft.for_name?'This is for '+draft.for_name+'. ':'')+(n?(['','One short question','Two short questions','Three short questions','Four short questions'][n]??n+' short questions')+'. ':'')+'We save what you type.'}/>
     {currentVersion && currentVersion!==draft.version && <p className="m-0 text-muted">There is a newer form. You can still send this one.</p>}
     {services && !offered && <Strip tone="error" icon={TriangleAlert}><p className="m-0">You cannot ask for this any more. You can throw this draft away.</p></Strip>}
     {questions.map((q,i)=><AskField key={q.id} q={q} focus={i===0} disabled={locked} records={directory.data}

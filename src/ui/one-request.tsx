@@ -16,7 +16,7 @@ import {howLong,whyStuck} from './stuck.tsx';
 import {LeadTalk,TeamNotes} from './task-talk.tsx';
 import {Withdrawals} from './withdrawals.tsx';
 
-type One=Choice&{description:string|null;request_type:string|null;started:string|null;primary_run:string|null;primary_title:string|null;others:number;reason:StuckReason|null;since:string|null;question:string|null;problem:string|null;path:PathStep[]};
+type One=Choice&{asked_by?:string|null;description:string|null;request_type:string|null;started:string|null;primary_run:string|null;primary_title:string|null;others:number;reason:StuckReason|null;since:string|null;question:string|null;problem:string|null;path:PathStep[]};
 // On a phone the answer buttons stay at the bottom, where the thumb is.
 const bar='task-bar max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:bg-base-200 max-md:px-page max-md:pt-3 max-md:pb-5';
 const ended:Record<string,string>={completed:'It is done.',rejected:'A manager said no.',cancelled:'It stopped.'};
@@ -31,7 +31,7 @@ export function OneRequest({base,run,stop,go,me=''}:{base:string;run:string;stop
   const reload=async()=>{await Promise.all([one.reload(),load.reload()]);},job:Job={run,node:r.node??'',title,kind:r.kind??null,assignee:r.unassigned?null:r.assignee_id??null,team:r.team??null,triage:r.triage??null,assignment_revision:r.assignment_revision??null,required_skills:r.required_skills};
   const row={...r,title,requester_id:r.requester_id??null,assignee_name:r.assignee,team_name:r.assignee} as unknown as Parameters<typeof whyStuck>[0];
   return <div className={'flex flex-col gap-stack '+(yours?'task-open max-md:pb-16':'')}><BackLink onClick={back}>{r.reason?'Blocked requests':'All open work'}</BackLink>
-    <Heading id="one-request" shape={<Pic text={title} kind={r.request_type} size="xl"/>} title={yours?(r.requester?who+' asks: ':'')+title:title+(r.requester?' for '+(r.requester_id?r.requester:'a customer'):'')} lead={(r.subject?r.definition+'. ':'')+'Asked '+onDay(r.started??r.queued_at)+'.'+(open?'':' '+[r.state==='completed'&&r.outcome?'':ended[r.state],r.state==='cancelled'?'':r.outcome?.replace(/[.]?$/,'.')].filter(Boolean).join(' '))}>
+    <Heading id="one-request" shape={<Pic text={title} kind={r.request_type} size="xl"/>} title={yours?(r.requester?(r.asked_by?firstName(r.asked_by)+' asks for '+who:who+' asks')+': ':'')+title:title+(r.requester?' for '+(r.requester_id?r.requester:'a customer'):'')} lead={(r.subject?r.definition+'. ':'')+'Asked '+onDay(r.started??r.queued_at)+'.'+(open?'':' '+[r.state==='completed'&&r.outcome?'':ended[r.state],r.state==='cancelled'?'':r.outcome?.replace(/[.]?$/,'.')].filter(Boolean).join(' '))}>
       {(r.priority??1)>=2&&<Tag tone={r.priority===3?'error':'warning'}>{priorityNames[r.priority!]}</Tag>}</Heading>
     <Feedback error={one.error} message={notice}/><Withdrawals base={base} target={run} say={stop} reload={reload}/>
     {yours&&<Sheet label="You decide">{told}<Facts facts={facts}/><p className="m-0 max-w-prose text-muted">{whyYou(r)}</p>

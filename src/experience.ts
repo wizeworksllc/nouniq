@@ -15,7 +15,7 @@ export async function rateRequest(cmd:Command,run:string,input:Record<string,unk
     throw new InvalidPublication('Choose both ratings from 1 to 5 or remove your existing response.');
   const args=[who.tenant,run,who.actor];
   const subject=(await db.query(`SELECT definition,version AS revision,run FROM kernel.runs
-    WHERE tenant=$1 AND run=$2 AND started_by=$3 AND parent IS NULL
+    WHERE tenant=$1 AND run=$2 AND (started_by=$3 OR requested_for=$3) AND parent IS NULL
     AND state IN ('completed','cancelled','rejected') FOR UPDATE`,args)).rows[0];
   if(!subject)throw new InvalidPublication('Choose one of your own closed requests.');
   const prior=(await db.query('SELECT revision,satisfaction,ease FROM kernel.request_ratings WHERE tenant=$1 AND run=$2',args.slice(0,2))).rows[0];

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {api,useAction} from './common.tsx';
 import {firstName,onDay} from './parts.tsx';
 
-export type Clarification = { id:string; node?:string;asked_at?:string;answered_at?:string|null;asked_by?:string|null;reminded_at?:string|null;withdrawn_at?:string|null;confirmation?:boolean;verdict?:'confirmed'|'needs_work'|null; question:string; answer:string|null };
+export type Clarification = { id:string; node?:string;asked_at?:string;answered_at?:string|null;asked_by?:string|null;answered_by?:string|null;reminded_at?:string|null;withdrawn_at?:string|null;confirmation?:boolean;verdict?:'confirmed'|'needs_work'|null; question:string; answer:string|null };
 type Context = { base:string; run:string; reload:()=>Promise<void> };
 
 type FollowContext=Context & {node:string;revision:number};
@@ -39,13 +39,18 @@ export function FollowQuestion({entry,context,who='The person who asked'}:{entry
   </div>;
 }
 
-export function ReplyForm({context,entry,by}:{context:Context;entry:Clarification;by?:string|null}) {
+// A page without a workspace has its own way to send the answer.
+type Reply={answer:string;verdict?:'confirmed'|'needs_work'};
+export function ReplyForm({context,entry,by,send}:{entry:Clarification;by?:string|null}&({context:Context;send?:undefined}|{context?:undefined;send:(reply:Reply)=>Promise<void>})) {
+  const give=async(reply:Reply)=>{
+    if(send)return send(reply);
+    await api(context.base+'reply',{run:context.run,node:entry.node,id:entry.id,...reply});await context.reload();
+  };
   const [answer,setAnswer] = useState(''),[wrong,setWrong]=useState(false);
   const action = useAction(),who=by?firstName(by):undefined;
   if(entry.confirmation){
     const decide=(verdict:'confirmed'|'needs_work')=>action.act(async()=>{
-      await api(context.base+'reply',{run:context.run,node:entry.node,id:entry.id,verdict,answer:answer.trim()||'It works.'});
-      await context.reload();
+      await give({verdict,answer:answer.trim()||'It works.'});
     });
     if(wrong)return <form className="m-0 flex max-w-3xl flex-col gap-4" onSubmit={e=>{e.preventDefault();void decide('needs_work');}}>
       <label>What is wrong?<Textarea autoFocus required rows={3} value={answer} maxLength={1000} onChange={e=>setAnswer(e.target.value)}/></label>
@@ -57,8 +62,7 @@ export function ReplyForm({context,entry,by}:{context:Context;entry:Clarificatio
       {choice(Wrench,'text-note-content','No, something is wrong','It goes back to '+(who??'the team'),()=>setWrong(true))}</div>{action.notice}</>;
   }
   return <form className="m-0 flex flex-col items-start gap-3" onSubmit={e=>{ e.preventDefault(); void action.act(async()=>{
-    await api(context.base+'reply',{run:context.run,node:entry.node,id:entry.id,answer});
-    await context.reload();
+    await give({answer});
   }); }}>
     <Textarea aria-label="Your answer" placeholder="Your answer" rows={2} className="w-full" maxLength={1000} required value={answer} onChange={e=>setAnswer(e.target.value)}/>
     <Button color="primary" type="submit" disabled={action.busy || !answer.trim()}>Send</Button>{action.notice}

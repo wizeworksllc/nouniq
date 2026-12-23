@@ -909,7 +909,7 @@ async function verifyDisplay(admin,base){
     ['designer','People',()=>region('People').locator('tbody tr').first(),'Search people','Morgan',()=>region('People').locator('tbody tr')],
     ['designer','Things',()=>button(main,'Design laptop'),'Search things','DL-001',()=>region('Things').getByRole('rowheader')],
     ['designer','Places',()=>region('Places').getByRole('rowheader').first(),'Search places','Maple',()=>region('Places').getByRole('rowheader')],
-    ['initiator','Overview',()=>main.getByRole('region').first(),'What do you need?','delivery',()=>main.getByRole('button',{name:/^Ask for /})],
+    ['initiator','Overview',()=>main.getByRole('region').first(),'What do you need?','delivery',()=>main.getByRole('button',{name:/^Ask for (?!somebody else)/})],
     ['initiator','My requests',()=>main.getByRole('heading',{name:'Nothing is open.'}),null,'',null],
     ['manager','',()=>region('Open requests').or(main.getByText('No open requests.')).first(),null,'',null]
   ]){

@@ -2,7 +2,7 @@ import {smtpConnection} from './smtp.ts';
 import {notificationView,type MailClaim} from './mail-events.ts';
 import {portalAddress,supportZone} from './portal-address.ts';
 import {render} from './email.ts';
-import {addressLetter,customerLetter,noticeLetter} from './letters.ts';
+import {addressLetter,customerLetter,noticeLetter,personLetter} from './letters.ts';
 
 const capture=smtpConnection();
 const {smtp,from}=smtpConnection(process.env.NOUNIQ_NOTIFICATION_SMTP);
@@ -27,6 +27,12 @@ export async function sendMail(claim:MailClaim,origin:string,zone=supportZone(pr
       const page=portalAddress(origin,claim.portal,claim.domain,zone);
       await capture.smtp.sendMail({from:capture.from,to:{name:'',address:claim.recipient_email},
         messageId:'<'+claim.id+'@nouniq.test>',...render(customerLetter(claim,origin,page),origin)});
+      return 'sent';
+    }
+    if(claim.person){
+      if(!claim.key)return 'suppressed';
+      await smtp.sendMail({from,to:{name:'',address:claim.recipient_email},messageId:'<'+claim.id+'@nouniq.test>',
+        ...render(personLetter(claim,origin,origin+'/request#'+claim.key),origin)});
       return 'sent';
     }
     const replyTo=process.env.NOUNIQ_REPLY_ADDRESS;

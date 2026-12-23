@@ -78,6 +78,22 @@ export function noticeLetter(claim:MailClaim,origin:string,link:string):Letter{
   };
 }
 
+// A notice to a person without an account, about a request that somebody made for them (ADR-042).
+export function personLetter(claim:MailClaim,origin:string,link:string):Letter{
+  const title=claim.confirmation?'Does it work now? Please tell us':claim.event==='run.started'&&claim.asked_by?'We have a request for you':mailSubjects[claim.event]??'News about your request';
+  const workspace=claim.workspace||'Your company',from=claim.asked_by??'Somebody at '+workspace,asks=claim.confirmation||!!claim.question;
+  return {
+    subject:title,preview:claim.confirmation?'Tell us if your request is really done.':claim.event==='run.started'?'Somebody asked for something for you.':leads[claim.event]??'Open the page to see what changed.',
+    team:workspace,badge:claim.confirmation?'question-note':badges[claim.event]??'chat-mist',headline:title,
+    lead:claim.confirmation?'The team says that it is done. Tell us if it works, or if something is still wrong.':claim.event==='run.started'?from+' asked for this for you. We tell you when something changes.':leads[claim.event]??'Open the page to see what changed.',
+    card:{label:'Your request',title:claim.definition??'',facts:[{label:'Number',value:(claim.run??'').slice(0,8),mono:true},{label:'Asked by',value:from}],
+      ...(claim.question?{note:{label:'The question',text:claim.question}}:{})},
+    button:{label:claim.confirmation?'Tell us':asks?'Answer the question':'See your request',href:link},
+    aside:{title:'You need no account',text:'The button opens your request. It works for 30 days. Do not forward this email: anybody with the link can answer for you.'},
+    footer:[{text:workspace+' uses NounIQ for its requests.'},{text:'Too many emails? You can stop them on the page of your request.'}]
+  };
+}
+
 // A notice to a customer of a support page. The customer signs in on the page with a code.
 export function customerLetter(claim:MailClaim,origin:string,page:string):Letter{
   const title=claim.confirmation?'Does it work now? Please tell us':mailSubjects[claim.event]??'News about your question';

@@ -39,7 +39,7 @@ function walk(run:PathRun){
 }
 
 export function requestPath(run:PathRun,tasks:PathTask[],events:PathEvent[],names:PathNames,
-  viewer:{actor:string;requester:{id:string;name:string};staff:boolean},confirmation?:{node:string;pending:boolean;confirmed_at:string|null}):PathStep[]{
+  viewer:{actor:string;requester:{id:string;name:string};needs?:{id:string;name:string}|null;staff:boolean},confirmation?:{node:string;pending:boolean;confirmed_at:string|null}):PathStep[]{
   const open=run.state==='ready'||run.state==='waiting';
   const result:PathStep[]=[];
   for(const step of walk(run)){
@@ -70,7 +70,7 @@ export function requestPath(run:PathRun,tasks:PathTask[],events:PathEvent[],name
       result:no?refused[no.event]:step.type==='approval'&&done?'yes':null,
       ...(viewer.staff&&(step.type==='humanTask'||step.type==='approval')?{text:task?.instructions??step.instructions}:{})});
     if(confirming&&(open||done))result.push({id:step.id+'/confirm',type:'confirm',state:waiting?'now':done?'done':'next',
-      who:viewer.requester.name,team:null,me:viewer.requester.id===viewer.actor,at:done?confirmation?.confirmed_at??done.occurred_at:null,due:null,result:null});
+      who:(viewer.needs??viewer.requester).name,team:null,me:viewer.requester.id===viewer.actor||viewer.needs?.id===viewer.actor,at:done?confirmation?.confirmed_at??done.occurred_at:null,due:null,result:null});
   }
   return result;
 }
@@ -83,12 +83,12 @@ async function readNames(db:PoolClient,tenant:string,graphs:Definition[]):Promis
 }
 // What will happen if this draft is sent with the answers it has now.
 export async function draftPath(db:PoolClient,tenant:string,actor:string,id:string):Promise<PathStep[]>{
-  const draft=(await db.query(`SELECT d.answers,v.graph,p.name FROM kernel.intake_drafts d JOIN kernel.versions v USING(tenant,definition,version)
-    LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(d.tenant,d.actor) WHERE d.tenant=$1 AND d.actor=$2 AND d.id=$3`,[tenant,actor,id])).rows[0];
+  const draft=(await db.query(`SELECT d.answers,v.graph,p.name,d.requested_for,o.name AS needs FROM kernel.intake_drafts d JOIN kernel.versions v USING(tenant,definition,version)
+    LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(d.tenant,d.actor) LEFT JOIN kernel.people o ON (o.tenant,o.actor)=(d.tenant,d.requested_for) WHERE d.tenant=$1 AND d.actor=$2 AND d.id=$3`,[tenant,actor,id])).rows[0];
   if(!draft)return [];
   const answers=Object.entries(draft.answers as Record<string,string>).map(([key,value])=>({id:key,value}));
   return requestPath({node:'',state:'ready',queued_at:'',answers,graph:draft.graph},[],[],await readNames(db,tenant,[draft.graph]),
-    {actor,requester:{id:actor,name:draft.name??'You'},staff:false}).filter(s=>s.type!=='start');
+    {actor,requester:{id:actor,name:draft.name??'You'},needs:draft.requested_for?{id:draft.requested_for,name:draft.needs}:null,staff:false}).filter(s=>s.type!=='start');
 }
 
 const pathEvents=['run.started',...finished,...Object.keys(refused)];
@@ -96,10 +96,10 @@ export async function readPaths(db:PoolClient,tenant:string,runs:string[],actor:
   const paths=new Map<string,PathStep[]>();
   if(!runs.length)return paths;
   const args=[tenant,runs];
-  const requests=(await db.query(`SELECT r.run,r.node,r.state,r.queued_at,r.answers,r.started_by,v.graph,
+  const requests=(await db.query(`SELECT r.run,r.node,r.state,r.queued_at,r.answers,r.started_by,r.requested_for,o.name AS needs,v.graph,
     CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE p.name END AS requester
     FROM kernel.runs r JOIN kernel.versions v USING(tenant,definition,version)
-    LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by) WHERE r.tenant=$1 AND r.run=ANY($2::uuid[])`,args)).rows;
+    LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by) LEFT JOIN kernel.people o ON (o.tenant,o.actor)=(r.tenant,r.requested_for) WHERE r.tenant=$1 AND r.run=ANY($2::uuid[])`,args)).rows;
   const tasks=(await db.query(`SELECT t.run,t.node,t.kind,t.assignee,p.name AS assignee_name,team.name AS team_name,t.due_at,t.instructions,
     t.voting IS NOT NULL OR t.approval_group IS NOT NULL AS shared FROM kernel.tasks t
     LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(t.tenant,t.assignee) LEFT JOIN kernel.teams team ON (team.tenant,team.id)=(t.tenant,t.team)
@@ -111,6 +111,6 @@ export async function readPaths(db:PoolClient,tenant:string,runs:string[],actor:
     WHERE tenant=$1 AND run=ANY($2::uuid[]) AND confirmation AND withdrawn_at IS NULL ORDER BY run,node,asked_at DESC,id DESC`,args)).rows;
   const names=await readNames(db,tenant,requests.map(r=>r.graph));
   for(const run of requests)paths.set(run.run,requestPath(run,tasks.filter(t=>t.run===run.run),events.filter(e=>e.run===run.run),names,
-    {actor,requester:{id:run.started_by,name:run.requester??'Somebody'},staff},confirmations.find(c=>c.run===run.run)));
+    {actor,requester:{id:run.started_by,name:run.requester??'Somebody'},needs:run.requested_for?{id:run.requested_for,name:run.needs}:null,staff},confirmations.find(c=>c.run===run.run)));
   return paths;
 }

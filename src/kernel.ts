@@ -32,6 +32,7 @@ import {timeReport} from './time-report.ts';
 import {teamLoad} from './team-load.ts';
 import {emailRules,saveEmailRules} from './email-rules.ts';
 import {accessPage,adminNames,auditRows,auditTable,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
+import {linkDigest,newRequestLink,peopleToAskFor,personWhoNeeds,readRequestLink} from './for-others.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
 import {requestStages,sourceStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
@@ -293,7 +294,7 @@ export class Kernel {
         ORDER BY p.name,p.actor`,[who.tenant,who.actor]);
       const approvals=await db.query(`SELECT t.run,t.node,t.assignment_revision,ARRAY(SELECT jsonb_object_keys(t.ballots)) AS voted,
         (SELECT g.members FROM kernel.approval_groups g WHERE (g.tenant,g.id)=(t.tenant,t.approval_group)) AS allowed,
-        (SELECT g.name FROM kernel.approval_groups g WHERE (g.tenant,g.id)=(t.tenant,t.approval_group)) AS group_name,r.definition,r.subject,r.started_by,t.instructions
+        (SELECT g.name FROM kernel.approval_groups g WHERE (g.tenant,g.id)=(t.tenant,t.approval_group)) AS group_name,r.definition,r.subject,r.started_by,r.requested_for,t.instructions
         FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) WHERE t.tenant=$1 AND t.assignee IS NULL AND t.kind='approval'
         AND t.completed_by IS NULL AND t.cancelled_at IS NULL ORDER BY r.queued_at,t.run`,[who.tenant]);
       await recordPrivateRead(cmd,{definition:'Workspace access',revision:1},'audit.member_access_viewed',[...members.rows,...approvals.rows]);
@@ -358,7 +359,7 @@ export class Kernel {
       const row=(await cmd.db.query(`UPDATE kernel.tasks t SET assignee=$5,assignment_revision=t.assignment_revision+1
         FROM kernel.runs r WHERE t.tenant=$1 AND t.run=$2 AND t.node=$3 AND t.assignment_revision=$4 AND NOT t.ballots ? $5 AND kernel.group_allows(t.tenant,t.approval_group,$5)
         AND t.assignee IS NULL AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND t.kind='approval'
-        AND (r.tenant,r.run,r.node)=(t.tenant,t.run,t.node) AND r.started_by<>$5
+        AND (r.tenant,r.run,r.node)=(t.tenant,t.run,t.node) AND r.started_by<>$5 AND r.requested_for IS DISTINCT FROM $5
         AND EXISTS(SELECT FROM kernel.memberships m WHERE m.tenant=t.tenant AND m.actor=$5 AND m.role='manager')
         RETURNING t.node,t.run,r.definition,r.version AS revision`,[who.tenant,run,node,revision,manager])).rows[0];
       if(!row)throw new InvalidPublication('Choose an eligible manager for a current unassigned approval.');
@@ -528,13 +529,13 @@ export class Kernel {
         await db.query(`INSERT INTO kernel.reporting_lines VALUES($1,$2,$3) ON CONFLICT(tenant,actor)
           DO UPDATE SET manager=EXCLUDED.manager`,[who.tenant,actor,manager]);
       }else await db.query('DELETE FROM kernel.reporting_lines WHERE tenant=$1 AND actor=$2',[who.tenant,actor]);
-      const routed=await db.query(`UPDATE kernel.tasks t SET assignee=$3,coverage_id=NULL,assignment_revision=t.assignment_revision+1
+      const routed=await db.query(`UPDATE kernel.tasks t SET assignee=CASE WHEN r.started_by<>$3 THEN $3 END,coverage_id=NULL,assignment_revision=t.assignment_revision+1
         FROM kernel.runs r JOIN kernel.versions v USING(tenant,definition,version)
-        WHERE t.tenant=$1 AND r.started_by=$2 AND (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node)
-        AND t.kind='approval' AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND (t.assignee IS DISTINCT FROM $3 OR t.coverage_id IS NOT NULL)
+        WHERE t.tenant=$1 AND coalesce(r.requested_for,r.started_by)=$2 AND (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node)
+        AND t.kind='approval' AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND (t.assignee IS DISTINCT FROM CASE WHEN r.started_by<>$3 THEN $3 END OR t.coverage_id IS NOT NULL)
         AND EXISTS(SELECT FROM jsonb_array_elements(v.graph->'nodes') n WHERE n->>'id'=t.node AND n->>'assignment'='requesterManager')
-        RETURNING r.definition,r.version AS revision,t.run,t.node`,[who.tenant,actor,manager]);
-      for(const task of routed.rows) await record(cmd,task,manager?'approval.requested':'approval.unrouted','Reporting line updated');
+        RETURNING r.definition,r.version AS revision,t.run,t.node,t.assignee`,[who.tenant,actor,manager]);
+      for(const task of routed.rows) await record(cmd,task,task.assignee?'approval.requested':'approval.unrouted','Reporting line updated');
       if(routed.rowCount)await reconcileCoverage(cmd);
       await record(cmd,{definition:'Organization',revision:1},'reporting_line.updated',JSON.stringify({actor,manager}));
       return true;
@@ -876,8 +877,8 @@ export class Kernel {
     });
   }
 
-  async generalRequest(who:Identity,key:string,subject:string,details:string,context:string,uploads:unknown,category:string|null=null){
-    return this.command(who,'initiator',cmd=>this.intakeGeneral(cmd,key,subject,details,context,uploads,category));
+  async generalRequest(who:Identity,key:string,subject:string,details:string,context:string,uploads:unknown,category:string|null=null,needs:string|null=null){
+    return this.command(who,'initiator',cmd=>this.intakeGeneral(cmd,key,subject,details,context,uploads,category,needs));
   }
   private async generalDefinition(cmd:Command):Promise<string>{
     const {who,db}=cmd;
@@ -913,9 +914,9 @@ export class Kernel {
       return {id};
     });
   }
-  private async intakeGeneral(cmd:Command,key:string,subject:string,details:string,context:string,uploads:unknown,category:string|null){
+  private async intakeGeneral(cmd:Command,key:string,subject:string,details:string,context:string,uploads:unknown,category:string|null,needs:string|null=null){
     const definition=await this.generalDefinition(cmd);
-    const run=await this.startRun(cmd,definition,1,'@general/'+key,{subject,details,context},uploads,true);
+    const run=await this.startRun(cmd,definition,1,'@general/'+key,{subject,details,context},uploads,true,undefined,false,needs);
     return this.labelGeneral(cmd,run,subject,context,category);
   }
   private async labelGeneral(cmd:Command,run:string,subject:string,context:string,category:string|null){
@@ -1009,7 +1010,7 @@ export class Kernel {
         coalesce((SELECT jsonb_object_agg(q->>'id',coalesce(q->>'kind','text')) FROM kernel.versions v, jsonb_array_elements(v.graph->'nodes') n, jsonb_array_elements(coalesce(n->'questions','[]')) q
           WHERE (v.tenant,v.definition,v.version)=(runs.tenant,runs.definition,runs.version) AND n->>'type'='start'),'{}') AS kinds,
         (SELECT jsonb_build_object('revision',revision,'satisfaction',satisfaction,'ease',ease) FROM kernel.request_ratings
-          WHERE tenant=$1 AND run=$3) AS rating FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND run=$3`,
+          WHERE tenant=$1 AND run=$3) AS rating FROM kernel.runs WHERE tenant=$1 AND (started_by=$2 OR requested_for=$2) AND run=$3`,
         [who.tenant,who.actor,run]);
       if (!result.rowCount) throw new Error('Run unavailable');
       const progress = await db.query<{event:string;occurred_at:Date}>(`SELECT event,occurred_at,CASE WHEN event IN ('requester.update','source.event_linked') THEN cause END AS message,
@@ -1018,20 +1019,21 @@ export class Kernel {
         FROM kernel.events e WHERE tenant=$1 AND run=$2
         AND event = ANY($3::text[]) ORDER BY seq`, [who.tenant,run,Object.keys(requestStages)]);
       const questions = await db.query(`SELECT node,id,question,answer,confirmation,verdict,asked_at,answered_at,reminded_at,withdrawn_at,
-        (SELECT name FROM kernel.people p WHERE (p.tenant,p.actor)=(c.tenant,c.asked_by)) AS asked_by FROM kernel.clarifications c
-        WHERE tenant=$1 AND run=$2 ORDER BY asked_at,id`,[who.tenant,run]);
+        (SELECT name FROM kernel.people p WHERE (p.tenant,p.actor)=(c.tenant,c.asked_by)) AS asked_by,
+        (SELECT p.name FROM kernel.events e JOIN kernel.people p USING(tenant,actor) WHERE e.tenant=$1 AND e.run=$2 AND e.event='information.received' AND e.cause=c.id::text AND e.actor<>$3 LIMIT 1) AS answered_by
+        FROM kernel.clarifications c WHERE tenant=$1 AND run=$2 ORDER BY asked_at,id`,[who.tenant,run,who.actor]);
       const children=await db.query(`${replyTree} SELECT run,definition,state,outcome,run IN (SELECT run FROM awaiting) AS needs_reply
-        FROM kernel.runs WHERE tenant=$1 AND parent=$3 AND started_by=$2 ORDER BY definition`,[who.tenant,who.actor,run]);
+        FROM kernel.runs WHERE tenant=$1 AND parent=$3 AND (started_by=$2 OR requested_for=$2) ORDER BY definition`,[who.tenant,who.actor,run]);
       const withdrawal=(await db.query('SELECT id,state,reason,resolution,requested_at,false_alarm,recovery,unanswered FROM kernel.withdrawals WHERE tenant=$1 AND run=$2 ORDER BY requested_at DESC,id DESC LIMIT 1',[who.tenant,run])).rows[0]??null;
       const followups=await db.query(`SELECT f.kind,f.disposition,r.state FROM kernel.withdrawal_followups f
         JOIN kernel.withdrawals w ON (f.tenant,f.withdrawal)=(w.tenant,w.id) JOIN kernel.runs r ON (r.tenant,r.run)=(f.tenant,f.run)
         WHERE w.tenant=$1 AND w.run=$2 ORDER BY f.run`,[who.tenant,run]);
       const equipment=(await db.query(`SELECT d.reference,d.title,l.issued_at,l.returned_at FROM kernel.equipment_loans l
         JOIN kernel.directory_records d ON (d.tenant,d.id)=(l.tenant,l.asset)
-        WHERE l.tenant=$1 AND l.borrower=$2 AND (l.issue_run=$3 OR l.return_run=$3 OR EXISTS(
-          SELECT FROM kernel.equipment_returns er WHERE (er.tenant,er.loan)=(l.tenant,l.id) AND er.run=$3)) ORDER BY l.issued_at,l.id`,[who.tenant,who.actor,run])).rows;
+        WHERE l.tenant=$1 AND l.borrower IN (SELECT unnest(ARRAY[r.started_by,r.requested_for]) FROM kernel.runs r WHERE r.tenant=$1 AND r.run=$3) AND (l.issue_run=$3 OR l.return_run=$3 OR EXISTS(
+          SELECT FROM kernel.equipment_returns er WHERE (er.tenant,er.loan)=(l.tenant,l.id) AND er.run=$3)) AND $2::text IS NOT NULL ORDER BY l.issued_at,l.id`,[who.tenant,who.actor,run])).rows;
       const links=(await db.query(`SELECT run,coalesce(subject,definition) AS title,state FROM kernel.runs
-        WHERE tenant=$1 AND started_by=$2 AND (previous_request=$3 OR run=(SELECT previous_request FROM kernel.runs WHERE tenant=$1 AND run=$3))`,
+        WHERE tenant=$1 AND (started_by=$2 OR requested_for=$2) AND (previous_request=$3 OR run=(SELECT previous_request FROM kernel.runs WHERE tenant=$1 AND run=$3))`,
         [who.tenant,who.actor,run])).rows;
       const path=(await readPaths(db,who.tenant,[run],who.actor,false)).get(run)??[];
       const {kinds,...row}=result.rows[0];
@@ -1068,14 +1070,14 @@ export class Kernel {
     return this.command(who,'manager',async({db})=>(await db.query(`SELECT p.actor,p.name FROM kernel.people p JOIN kernel.memberships m USING(tenant,actor)
       JOIN kernel.runs r ON r.tenant=m.tenant JOIN kernel.tasks t ON (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node)
       WHERE r.tenant=$1 AND r.run=$2 AND t.node=$3 AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND t.assignee=$4 AND t.kind='approval' AND t.coverage_id IS NULL
-      AND m.role='manager' AND NOT t.ballots ? p.actor AND kernel.group_allows(t.tenant,t.approval_group,p.actor) AND p.actor<>r.started_by AND p.actor<>$4 ORDER BY name,actor`,[who.tenant,run,node,who.actor])).rows);
+      AND m.role='manager' AND NOT t.ballots ? p.actor AND kernel.group_allows(t.tenant,t.approval_group,p.actor) AND p.actor<>r.started_by AND p.actor IS DISTINCT FROM r.requested_for AND p.actor<>$4 ORDER BY name,actor`,[who.tenant,run,node,who.actor])).rows);
   }
   async delegateApproval(who:Identity,run:string,node:string,revision:number,target:string,reason:string){
     return this.command(who,'manager',async cmd=>{
       const updated=await cmd.db.query(`UPDATE kernel.tasks t SET assignee=$5,assignment_revision=t.assignment_revision+1
         FROM kernel.runs r WHERE (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node) AND t.tenant=$1 AND t.run=$2 AND t.node=$3
         AND t.kind='approval' AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND t.assignee=$4 AND t.coverage_id IS NULL AND t.assignment_revision=$6
-        AND NOT t.ballots ? $5 AND kernel.group_allows(t.tenant,t.approval_group,$5) AND $5<>r.started_by AND $5<>$4 AND EXISTS(SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$5 AND role='manager')
+        AND NOT t.ballots ? $5 AND kernel.group_allows(t.tenant,t.approval_group,$5) AND $5<>r.started_by AND r.requested_for IS DISTINCT FROM $5 AND $5<>$4 AND EXISTS(SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$5 AND role='manager')
         RETURNING r.definition,r.version AS revision,t.run,t.node`,[who.tenant,run,node,who.actor,target,revision]);
       if(!updated.rowCount)throw new InvalidPublication('The approval changed or the delegate is ineligible. Reload the decision.');
       await record(cmd,updated.rows[0],'approval.delegated',JSON.stringify({from:who.actor,to:target,reason}));
@@ -1394,13 +1396,13 @@ export class Kernel {
 
   private async linkRequest(cmd:Command,run:string,key:string,details:string){
     const {db,who}=cmd;
-    const old=(await db.query(`SELECT r.definition,r.version,r.subject,s.topic FROM kernel.runs r
+    const old=(await db.query(`SELECT r.definition,r.version,r.subject,r.requested_for,s.topic FROM kernel.runs r
       LEFT JOIN kernel.support_tickets s USING(tenant,run)
-      WHERE r.tenant=$1 AND r.run=$2 AND r.started_by=$3 AND r.parent IS NULL
+      WHERE r.tenant=$1 AND r.run=$2 AND (r.started_by=$3 OR r.requested_for=$3) AND r.parent IS NULL
       AND r.state IN ('completed','cancelled','rejected') FOR SHARE OF r`,[who.tenant,run,who.actor])).rows[0];
     if(!old||!details.trim()||details.length>760)throw new InvalidPublication('Choose your own closed request and describe what still needs attention.');
     const title=('Follow-up - '+(old.subject||old.definition)).slice(0,120);
-    const next=await this.intakeGeneral(cmd,'follow/'+run+'/'+key,title,details.trim(),'',[],'general');
+    const next=await this.intakeGeneral(cmd,'follow/'+run+'/'+key,title,details.trim(),'',[],'general',old.requested_for);
     const changed=await db.query('UPDATE kernel.runs SET previous_request=$3 WHERE tenant=$1 AND run=$2 AND previous_request IS NULL',
       [who.tenant,next.run,run]);
     if(changed.rowCount){
@@ -1444,7 +1446,7 @@ export class Kernel {
 
   async requestWithdrawal(who:Identity,run:string,id:string,reason:string){
     return this.command(who,'initiator',async cmd=>{
-      const r=(await cmd.db.query('SELECT definition,version,state FROM kernel.runs WHERE tenant=$1 AND run=$2 AND started_by=$3 AND parent IS NULL FOR UPDATE',[who.tenant,run,who.actor])).rows[0];
+      const r=(await cmd.db.query('SELECT definition,version,state FROM kernel.runs WHERE tenant=$1 AND run=$2 AND (started_by=$3 OR requested_for=$3) AND parent IS NULL FOR UPDATE',[who.tenant,run,who.actor])).rows[0];
       if(!r)throw Error('Run unavailable');
       return this.openWithdrawal(cmd,r,run,id,reason,false);
     });
@@ -2000,9 +2002,9 @@ export class Kernel {
     });
   }
 
-  async start(who: Identity, definition: string, version: number, key: string, input: unknown = {}, uploads:unknown = []) {
+  async start(who: Identity, definition: string, version: number, key: string, input: unknown = {}, uploads:unknown = [],needs:string|null=null) {
     if (key.startsWith('@schedule/') || key.startsWith('@source/') || key.startsWith('@intake/') || key.startsWith('@general/') || key.startsWith('@child/')) throw new InvalidAnswers('Choose a new start key.');
-    return this.command(who,'initiator',cmd=>this.startRun(cmd,definition,version,key,input,uploads));
+    return this.command(who,'initiator',cmd=>this.startRun(cmd,definition,version,key,input,uploads,false,undefined,false,needs));
   }
   async mailIssue(who:Identity,source:string,messageId:string,reason?:string){
     const key=createHash('sha256').update(messageId).digest('hex');
@@ -2057,7 +2059,7 @@ export class Kernel {
         run=(await this.intakeGeneral(cmd,'mail/'+mailKey,subject,body,'',uploads,'general')).run;
       }else{
         const message=(await cmd.db.query(`SELECT m.run,m.node,m.event,e.cause AS question FROM kernel.mail m JOIN kernel.events e USING(tenant,seq)
-          JOIN kernel.runs r ON (r.tenant,r.run)=(m.tenant,m.run) WHERE m.tenant=$1 AND m.id=$2 AND m.recipient=$3 AND r.started_by=$3
+          JOIN kernel.runs r ON (r.tenant,r.run)=(m.tenant,m.run) WHERE m.tenant=$1 AND m.id=$2 AND m.recipient=$3 AND (r.started_by=$3 OR r.requested_for=$3)
           AND m.event IN ('information.requested','information.reminded','provider.message') AND m.required_role='initiator'`,[who.tenant,inReplyTo,who.actor])).rows[0];
         if(!message)throw new InvalidAnswers('The reply does not identify a question sent to this requester.');
         run=message.run;
@@ -2223,8 +2225,8 @@ export class Kernel {
       return {run};
     });
   }
-  createRequestDraft(who:Identity,id:string,definition:string,version:number) {
-    return this.command(who,'initiator',cmd=>createIntake(cmd,id,definition,version));
+  createRequestDraft(who:Identity,id:string,definition:string,version:number,needs:string|null=null) {
+    return this.command(who,'initiator',async cmd=>createIntake(cmd,id,definition,version,null,await personWhoNeeds(cmd,needs)));
   }
   requestDraft(who:Identity,id:string) {
     return this.command(who,'initiator',cmd=>readIntake(cmd,id));
@@ -2261,17 +2263,19 @@ export class Kernel {
       if (draft.revision!==revision) throw Error('Request draft changed. Reopen the saved draft to see the latest edits.');
       const files=await cmd.db.query('SELECT id,name,bytes FROM kernel.intake_draft_files WHERE tenant=$1 AND actor=$2 AND draft=$3',[who.tenant,who.actor,id]);
       const uploads=files.rows.map(f=>({id:f.id,name:f.name,data:f.bytes.toString('base64')}));
-      const run=await this.startRun(cmd,draft.definition,draft.version,intakeKey(id),draft.answers,uploads,!!draft.request_type);
+      const run=await this.startRun(cmd,draft.definition,draft.version,intakeKey(id),draft.answers,uploads,!!draft.request_type,undefined,false,draft.requested_for);
       if(draft.request_type)await this.labelGeneral(cmd,run,draft.answers.subject.trim(),draft.answers.context??'',draft.request_type);
       await discardIntake(cmd,id,revision,'submitted');
       return {run};
     });
   }
-  private async startRun(cmd:Command,definition:string,version:number,key:string,input:unknown,uploads:unknown,managed=false,requester?:string,childRun=false) {
+  private async startRun(cmd:Command,definition:string,version:number,key:string,input:unknown,uploads:unknown,managed=false,requester?:string,childRun=false,needed:string|null=null) {
       const who=requester?{tenant:cmd.who.tenant,actor:requester}:cmd.who;
       if (!key.trim() || key.length > 128) throw new Error('Supply a start key of 1–128 characters');
       if(requester && !(await cmd.db.query("SELECT FROM kernel.memberships WHERE tenant=$1 AND actor=$2 AND role='initiator'",[who.tenant,requester])).rowCount)
         throw new InvalidPublication('The requester no longer has access to start workflows.');
+      // A related request belongs to the same person. The caller checked that person with the first request.
+      const needs=childRun?needed:await personWhoNeeds({db:cmd.db,who},needed);
       const args = [who.tenant, definition, version];
       const published = await cmd.db.query('SELECT graph FROM kernel.versions WHERE tenant=$1 AND definition=$2 AND version=$3', args);
       if (!published.rowCount) throw new Error('Published version unavailable');
@@ -2279,6 +2283,8 @@ export class Kernel {
       if ([...graph.nodes.values()].some(step => step.type === 'approval' && !step.assignment && step.assignee === who.actor)) {
         throw new Error('A different person must request this service because you are its approver');
       }
+      if(needs&&[...graph.nodes.values()].some(s=>s.type==='approval'&&!s.assignment&&s.assignee===needs))
+        throw new InvalidPublication('This person says yes or no to this request. They cannot get it for themselves.');
       const start = graph.nodes.get(graph.start)!;
       const answers = collectAnswers(start.type === 'start' ? start.questions ?? [] : [], input);
       const old=(await cmd.db.query('SELECT run,answers FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND command=$3',[who.tenant,who.actor,key])).rows[0];
@@ -2292,8 +2298,8 @@ export class Kernel {
         const previous=old?.answers.find((a:Answer)=>a.id===answer.id && a.value===answer.value);
         if(previous){answer.display=previous.display;continue;}
         const found=await cmd.db.query(`SELECT reference,title FROM kernel.directory_records WHERE tenant=$1 AND id::text=$2
-          AND ($3='context' OR kind=$3) AND NOT archived AND (custodian IS NULL OR custodian=$4) FOR SHARE`,
-          [who.tenant,answer.value,q.kind,who.actor]);
+          AND ($3='context' OR kind=$3) AND NOT archived AND (custodian IS NULL OR custodian IN ($4,$5)) FOR SHARE`,
+          [who.tenant,answer.value,q.kind,who.actor,needs??who.actor]);
         if(!found.rowCount) throw new InvalidAnswers('Choose an available record for '+q.label);
         answer.display=found.rows[0].reference+' · '+found.rows[0].title;
       }
@@ -2301,10 +2307,10 @@ export class Kernel {
       const files=parseFiles(uploads);
       const node = graph.start;
       const run = randomUUID();
-      const inserted = await cmd.db.query(`INSERT INTO kernel.runs(tenant,definition,version,run,started_by,command,node,state,answers,targets)
-        VALUES($1,$2,$3,$4,$5,$6,$7,'ready',$8::jsonb,$9::jsonb) ON CONFLICT (tenant,started_by,command) DO NOTHING`,
+      const inserted = await cmd.db.query(`INSERT INTO kernel.runs(tenant,definition,version,run,started_by,command,node,state,answers,targets,requested_for)
+        VALUES($1,$2,$3,$4,$5,$6,$7,'ready',$8::jsonb,$9::jsonb,$10) ON CONFLICT (tenant,started_by,command) DO NOTHING`,
         [...args, run, who.actor, key, node, encoded,service.rows[0].targets?
-          JSON.stringify({...service.rows[0].targets,revision:service.rows[0].revision}):null]);
+          JSON.stringify({...service.rows[0].targets,revision:service.rows[0].revision}):null,childRun?null:needs]);
       if (inserted.rowCount) {
         await record(cmd, { definition, revision: version, run, node }, 'run.started', key);
         for (const file of files) {
@@ -2313,9 +2319,9 @@ export class Kernel {
         }
         return run;
       }
-      const prior = await cmd.db.query('SELECT run,definition,version,answers=$4::jsonb AS same_answers FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND command=$3',
+      const prior = await cmd.db.query('SELECT run,definition,version,requested_for,answers=$4::jsonb AS same_answers FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND command=$3',
         [who.tenant, who.actor, key, encoded]);
-      if (!prior.rows[0].same_answers || prior.rows[0].definition !== definition || prior.rows[0].version !== version) throw new Error('Start key conflicts with prior input');
+      if (!prior.rows[0].same_answers || prior.rows[0].definition !== definition || prior.rows[0].version !== version || !childRun && prior.rows[0].requested_for !== needs) throw new Error('Start key conflicts with prior input');
       const original=await cmd.db.query(`SELECT id,encode(sha256(convert_to(name,'UTF8')),'hex') AS name_hash,encode(sha256(bytes),'hex') AS content_hash
           FROM kernel.attachments WHERE tenant=$1 AND run=$2 AND at_intake
         UNION ALL SELECT id,name_hash,content_hash FROM kernel.attachment_disposals WHERE tenant=$1 AND run=$2 AND at_intake`,
@@ -2366,7 +2372,7 @@ export class Kernel {
   // One database-local action per transaction. A disconnected worker releases its row lock.
   async advance(who: Identity) {
     return this.command(who, 'worker', async cmd => {
-      const found = await cmd.db.query(`SELECT r.run,r.definition,r.version,r.node,r.started_by,r.answers,r.wake_at,
+      const found = await cmd.db.query(`SELECT r.run,r.definition,r.version,r.node,r.started_by,r.requested_for,r.answers,r.wake_at,
         (SELECT count(*)::int FROM kernel.runs c WHERE (c.tenant,c.parent,c.parent_node)=(r.tenant,r.run,r.node)) AS children,v.graph FROM kernel.runs r
         JOIN kernel.versions v USING(tenant,definition,version) WHERE r.tenant=$1 AND (r.state='ready' OR r.state='waiting' AND (r.wake_at<=clock_timestamp() OR
           EXISTS(SELECT FROM kernel.runs c WHERE (c.tenant,c.parent,c.parent_node)=(r.tenant,r.run,r.node)) AND NOT EXISTS
@@ -2386,7 +2392,7 @@ export class Kernel {
         case 'entraGroup':
           await cmd.db.query(`INSERT INTO kernel.provisioning(tenant,run,node,group_id,object_id,fallback,state)
             VALUES($1,$2,$3,$4,(SELECT object_id FROM kernel.entra_members WHERE tenant=$1 AND actor=$5),$6,'queued')`,
-            [who.tenant,row.run,step.id,step.group,row.started_by,step.fallback]);
+            [who.tenant,row.run,step.id,step.group,row.requested_for??row.started_by,step.fallback]);
           state='waiting';next=step.id;event='provisioning.queued';break;
         case 'delay':
           if(row.wake_at){
@@ -2424,8 +2430,8 @@ export class Kernel {
                 const entry=validate(version.rows[0].graph);const start=entry.nodes.get(entry.start);
                 const answers=childAnswers(start?.type==='start'?start.questions??[]:[],child.inputs,row.answers);
                 const key='@child/'+createHash('sha256').update(JSON.stringify([row.run,step.id,child])).digest('hex');
-                const childRun=await this.startRun(cmd,child.definition,child.version,key,answers,[],false,row.started_by,true);
-                await cmd.db.query('UPDATE kernel.runs SET parent=$3,parent_node=$4 WHERE tenant=$1 AND run=$2',[who.tenant,childRun,row.run,step.id]);
+                const childRun=await this.startRun(cmd,child.definition,child.version,key,answers,[],false,row.started_by,true,row.requested_for);
+                await cmd.db.query('UPDATE kernel.runs SET parent=$3,parent_node=$4,requested_for=$5 WHERE tenant=$1 AND run=$2',[who.tenant,childRun,row.run,step.id,row.requested_for]);
               }
               event='children.started';
             }catch(e){
@@ -2465,7 +2471,7 @@ export class Kernel {
           await lockTeamAssignments(cmd);
           let team=step.assignment==='team'?step.assignee:null;
           const group=step.assignment==='approvalGroup'?step.assignee:null;
-          let assignee:string|null=group?await chooseManager(cmd,group,row.started_by,[]):team || step.assignment==='triage'?null:step.assignee;
+          let assignee:string|null=group?await chooseManager(cmd,group,row.started_by,[],row.requested_for):team || step.assignment==='triage'?null:step.assignee;
           const followup=step.assignment==='triage'?(await cmd.db.query('SELECT provider,instructions FROM kernel.withdrawal_followups WHERE tenant=$1 AND run=$2',[who.tenant,row.run])).rows[0]:undefined;
           if(followup)assignee=followup.provider;
           else if(step.assignment==='triage'&&row.started_by.startsWith('portal:')){
@@ -2481,8 +2487,10 @@ export class Kernel {
           if(step.assignment==='requesterManager'){
             await cmd.db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71))',[who.tenant]);
             const line=await cmd.db.query(`SELECT l.manager FROM kernel.reporting_lines l JOIN kernel.memberships m
-              ON (m.tenant,m.actor)=(l.tenant,l.manager) WHERE l.tenant=$1 AND l.actor=$2 AND m.role='manager'`,[who.tenant,row.started_by]);
+              ON (m.tenant,m.actor)=(l.tenant,l.manager) WHERE l.tenant=$1 AND l.actor=$2 AND m.role='manager'`,[who.tenant,row.requested_for??row.started_by]);
+            // Nobody says yes to what they asked for, also when it is for somebody on their team.
             assignee=line.rows[0]?.manager??null;
+            if(assignee===row.started_by)assignee=null;
           }
           await cmd.db.query(`INSERT INTO kernel.tasks(tenant,run,node,assignee,instructions,kind,due_at,team,deadline_policy,confirmation_required,required_skills,voting,approval_group) VALUES($1,$2,$3,$4,$5,$6,kernel.working_deadline(clock_timestamp(),$7::int*interval '1 minute',$8::jsonb),$9,$8::jsonb,$10,$11,$12,$13)`,
             [who.tenant, row.run, step.id, assignee, followup?.instructions??step.instructions, step.type,step.deadline?.minutes,step.deadline?JSON.stringify(step.deadline):null,team,step.type==='humanTask'&&step.requireConfirmation===true,required,step.type==='approval'?step.voting:null,group]);
@@ -2801,16 +2809,21 @@ export class Kernel {
       const lease=randomUUID();
       await db.query(`UPDATE kernel.mail SET state='sending',lease=$3,attempts=attempts+1,cycle=cycle+1,
         due_at=clock_timestamp()+interval '30 seconds' WHERE tenant=$1 AND id=$2`,[who.tenant,id,lease]);
-      return (await db.query<MailClaim>(`SELECT m.id,m.lease,m.tenant,m.run,m.event,m.required_role,r.definition,w.title AS workspace,
+      const claim=(await db.query<MailClaim&{recipient?:string}>(`SELECT m.id,m.lease,m.tenant,m.run,m.event,m.required_role,r.definition,w.title AS workspace,
+        CASE WHEN m.recipient LIKE 'person:%' THEN needs.name END AS person,asker.name AS asked_by,m.recipient,
         CASE WHEN m.recipient LIKE 'portal:%' THEN p.title END AS site,c.question,c.confirmation,a.hostname,a.problem,CASE
           WHEN m.event IN ('information.requested','information.reminded') AND (c.id IS NULL OR c.withdrawn_at IS NOT NULL OR c.answer IS NOT NULL) THEN NULL
           -- An address email waits for no request. It goes only while the address is still in the state that it tells about.
           WHEN m.run IS NULL AND a.hostname IS NULL THEN NULL
           WHEN r.state='cancelled' AND m.event<>'run.cancelled' THEN NULL
           WHEN m.recipient LIKE 'portal:%' THEN kernel.support_address(m.id,m.lease)
+          -- A person without an account (ADR-042). The address is in People, and only while the request is for them.
+          WHEN m.recipient LIKE 'person:%' THEN (SELECT needs.email WHERE r.requested_for=m.recipient AND NOT EXISTS(
+            SELECT FROM kernel.mail_preferences pref WHERE (pref.tenant,pref.actor)=(m.tenant,m.recipient) AND NOT pref.enabled))
           ELSE kernel.mail_address(m.id,m.lease) END AS recipient_email,
           CASE WHEN m.recipient LIKE 'portal:%' THEN p.slug END AS portal,CASE WHEN p.verified AND m.recipient LIKE 'portal:%' THEN p.domain END AS domain
         FROM kernel.mail m LEFT JOIN kernel.runs r USING(tenant,run) JOIN kernel.workspaces w ON w.tenant=m.tenant
+        LEFT JOIN kernel.people needs ON (needs.tenant,needs.actor)=(m.tenant,m.recipient) LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,r.started_by)
         LEFT JOIN kernel.support_portals p ON p.tenant=m.tenant
         LEFT JOIN kernel.events ae ON m.run IS NULL AND ae.tenant=m.tenant AND ae.seq=m.seq AND ae.event IN ('portal.address_live','portal.address_stuck')
         LEFT JOIN kernel.portal_addresses a ON a.tenant=ae.tenant AND a.hostname=(ae.cause::jsonb)->>'address'
@@ -2818,8 +2831,29 @@ export class Kernel {
         LEFT JOIN kernel.events e ON e.tenant=m.tenant AND e.seq=m.seq AND e.event IN ('information.requested','information.reminded')
         LEFT JOIN kernel.clarifications c ON (e.tenant,e.run,e.node,e.cause)=(c.tenant,c.run,c.node,c.id::text)
         WHERE m.tenant=$1 AND m.id=$2`,[who.tenant,id])).rows[0];
+      const {recipient,...mail}=claim;
+      if(mail.person&&mail.run&&mail.recipient_email)mail.key=await newRequestLink(db,who.tenant,mail.run,recipient!);
+      return mail;
     });
   }
+  // The page behind that link. It has no sign-in, so it shows and does only what belongs to this one request.
+  async openRequestLink(key:string){return this.withLink(key,readRequestLink);}
+  async answerRequestLink(key:string,node:string,id:string,answer:string,verdict?:'confirmed'|'needs_work'){
+    return this.withLink(key,async(cmd,run)=>{await this.answerQuestion(cmd,run,node,id,answer,verdict);return readRequestLink(cmd,run);});
+  }
+  async requestLinkMail(key:string,enabled:boolean){
+    return this.withLink(key,async(cmd,run)=>{
+      await cmd.db.query('INSERT INTO kernel.mail_preferences(tenant,actor,enabled) VALUES($1,$2,$3) ON CONFLICT(tenant,actor) DO UPDATE SET enabled=excluded.enabled',[cmd.who.tenant,cmd.who.actor,enabled]);
+      return readRequestLink(cmd,run);
+    });
+  }
+  private async withLink<T>(key:string,apply:(cmd:Command,run:string)=>Promise<T>):Promise<T>{
+    const link=(await this.pool.query<{link:{tenant:string;run:string;person:string}|null}>('SELECT kernel.open_request_link($1) AS link',[linkDigest(key)])).rows[0].link;
+    if(!link)throw Error('Run unavailable');
+    return this.transaction({tenant:link.tenant,actor:link.person},'initiator',cmd=>apply(cmd,link.run));
+  }
+  // For somebody who asks for another person: the names and jobs, and nothing else.
+  peopleToAskFor(who:Identity,term:string,id?:string){return this.command(who,'initiator',cmd=>peopleToAskFor(cmd,term,id));}
 
   async finishMail(who:Identity,claim:MailClaim,result:'sent'|'suppressed'|'failed') {
     return this.command(who,'worker',async ({db})=>{
@@ -2915,7 +2949,7 @@ export class Kernel {
         (n.mail IS NOT NULL) AS read,author.name AS by,CASE WHEN r.started_by LIKE 'portal:%' THEN 'a customer' ELSE asker.name END AS requester,
         CASE WHEN m.event IN ('information.requested','information.reminded') THEN (SELECT c.question FROM kernel.clarifications c
           WHERE (c.tenant,c.run,c.node)=(m.tenant,m.run,m.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL LIMIT 1) END AS question,
-        CASE WHEN m.event IN ('approval.approved','approval.rejected') AND r.started_by=$2 THEN (SELECT t.decision_message FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node)) END AS note
+        CASE WHEN m.event IN ('approval.approved','approval.rejected') AND (r.started_by=$2 OR r.requested_for=$2) THEN (SELECT t.decision_message FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(m.tenant,m.run,m.node)) END AS note
         FROM kernel.mail m JOIN kernel.runs r USING(tenant,run)
         LEFT JOIN kernel.events e ON (e.tenant,e.seq)=(m.tenant,m.seq) LEFT JOIN kernel.people author ON (author.tenant,author.actor)=(e.tenant,e.actor)
         LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,r.started_by)
@@ -3243,10 +3277,10 @@ export class Kernel {
   private async answerQuestion(cmd:Command,run:string,node:string,id:string,answer:string,verdict?:'confirmed'|'needs_work'){
     const who=cmd.who;
     if (!answer.trim() || answer.length>1000) throw new InvalidAnswers('Use 1–1,000 characters for the reply.');
-    await cmd.db.query('SELECT t.node FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) WHERE t.tenant=$1 AND t.run=$2 AND t.node=$3 AND r.started_by=$4 FOR UPDATE OF t',[who.tenant,run,node,who.actor]);
+    await cmd.db.query('SELECT t.node FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) WHERE t.tenant=$1 AND t.run=$2 AND t.node=$3 AND (r.started_by=$4 OR r.requested_for=$4) FOR UPDATE OF t',[who.tenant,run,node,who.actor]);
     const result=await cmd.db.query(`SELECT c.answer,c.confirmation,c.withdrawn_at,c.verdict,r.definition,r.version,r.state FROM kernel.clarifications c
       JOIN kernel.runs r USING(tenant,run) WHERE c.tenant=$1 AND c.run=$2 AND c.node=$3 AND c.id=$4
-      AND r.started_by=$5 FOR UPDATE OF c`,[who.tenant,run,node,id,who.actor]);
+      AND (r.started_by=$5 OR r.requested_for=$5) FOR UPDATE OF c`,[who.tenant,run,node,id,who.actor]);
     if (!result.rowCount) throw new Error('Run unavailable');
     const prior=result.rows[0];
     if(prior.withdrawn_at)throw new InvalidAnswers('The provider withdrew this question. No reply is needed.');
@@ -3313,7 +3347,7 @@ export class Kernel {
         throw new InvalidPublication('Record the equipment return before completing this request.');
       if(!decision&&(task.rows[0].confirmation_required||task.rows[0].confirmation_verdict==='needs_work')&&task.rows[0].confirmation_verdict!=='confirmed')
         throw new InvalidPublication('Request confirmation of the resolution before completing this task.');
-      const current = await cmd.db.query(`SELECT r.started_by,r.definition,r.version,v.graph FROM kernel.runs r
+      const current = await cmd.db.query(`SELECT r.started_by,r.requested_for,r.definition,r.version,v.graph FROM kernel.runs r
         JOIN kernel.versions v USING(tenant,definition,version)
         WHERE r.tenant=$1 AND r.run=$2 AND r.node=$3 AND r.state='waiting' FOR UPDATE OF r`, [who.tenant, run, node]);
       if (!current.rowCount) throw new Error('Task is no longer current');
@@ -3331,7 +3365,7 @@ export class Kernel {
         await record(cmd,{definition:row.definition,revision:row.version,run,node},'withdrawal.followup_reported',report.disposition);
       }
       if(decision&&step?.type==='approval'&&step.voting){
-        if(owner===row.started_by||message||!review)throw new InvalidPublication('Review the current vote. Group decisions require a distinct manager and no personal explanation.');
+        if(owner===row.started_by||owner===row.requested_for||message||!review)throw new InvalidPublication('Review the current vote. Group decisions require a distinct manager and no personal explanation.');
         const {required,size}=votingRules[step.voting];
         const ballots={...task.rows[0].ballots,[owner]:decision};
         const cast=Object.values(ballots),yes=cast.filter(v=>v==='approved').length;
@@ -3340,7 +3374,7 @@ export class Kernel {
         await record(cmd,subject,'approval.voted',JSON.stringify({decision,yes,cast:cast.length,required,size}));
         const outcome=voteOutcome(step.voting,yes,cast.length);
         if(!outcome){
-          const next=await chooseManager(cmd,task.rows[0].approval_group,row.started_by,Object.keys(ballots));
+          const next=await chooseManager(cmd,task.rows[0].approval_group,row.started_by,Object.keys(ballots),row.requested_for);
           await cmd.db.query(`UPDATE kernel.tasks SET coverage_id=NULL,assignee=$4,assignment_revision=assignment_revision+1
             WHERE tenant=$1 AND run=$2 AND node=$3`,[who.tenant,run,node,next]);
           await record(cmd,subject,next?'approval.requested':'approval.unrouted','Additional independent vote required');
@@ -3408,7 +3442,7 @@ export class Kernel {
             WHERE i.tenant=$1 AND NOT r.archived AND (r.custodian IS NULL OR r.custodian=$2) AND
             (jsonb_to_tsvector('simple',i.properties-ARRAY(SELECT f->>'key' FROM jsonb_array_elements(s.fields) f
               WHERE f->>'restricted'='true'),'["string"]') @@ plainto_tsquery('simple',$3) OR strpos(lower(t.title),lower($3))>0)
-          UNION ALL SELECT 'My request',coalesce(subject,definition),run::text,concat_ws(' ',subject,definition,run),queued_at FROM kernel.runs WHERE tenant=$1 AND started_by=$2`,
+          UNION ALL SELECT 'My request',coalesce(subject,definition),run::text,concat_ws(' ',subject,definition,run),queued_at FROM kernel.runs WHERE tenant=$1 AND (started_by=$2 OR requested_for=$2)`,
         provider:`SELECT 'Assigned task' AS kind,coalesce(r.subject,r.definition) AS title,r.run::text AS target,concat_ws(' ',r.run,r.subject,r.definition,t.instructions) AS keywords
           FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL
           UNION ALL SELECT 'Team task',concat_ws(' / ',q.definition,q.team,left(q.run::text,8)),q.run::text,concat_ws(' ',q.definition,q.team,q.run)

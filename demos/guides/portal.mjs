@@ -16,7 +16,7 @@ export default async demo=>{
     {name:'Choose how it looks',steps:[
       say('Choose a title and a color. The picture on the right shows the page.',{wait:true}),
       show({role:'region',name:'How it looks'},2400),
-      show(css('[role=img][aria-label^="The page"]'),2200),
+      show(css('[role=img][aria-label^="The first page"]'),2200),
       say('Say what people can ask about. You can write guides too.',{wait:true}),
       show({role:'region',name:'What they can ask about'},2400)]},
     {name:'Say who gets each topic',steps:[

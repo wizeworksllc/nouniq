@@ -31,7 +31,7 @@ export async function finishedWork(db:PoolClient,who:Identity,term:string,page:n
   const rows=(await db.query<DoneRow>(`SELECT r.run,coalesce(r.subject,r.definition) AS title,r.definition,r.request_type,r.state,r.closure_kind,r.outcome,
       CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE p.name END AS requester,
       (SELECT max(e.occurred_at) FROM kernel.events e WHERE (e.tenant,e.run)=(r.tenant,r.run) AND e.event IN ('run.completed','run.cancelled','approval.rejected','approval.timed_out','provisioning.unavailable')) AS finished
-    FROM kernel.runs r LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by)
+    FROM kernel.runs r LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,coalesce(r.requested_for,r.started_by))
     WHERE r.tenant=$1 AND r.state NOT IN ('ready','waiting') AND ($2='' OR strpos(lower(concat_ws(' ',r.run,r.subject,r.definition,p.name)),lower($2))>0)
     ORDER BY r.queued_at DESC,r.run LIMIT ${size+1} OFFSET $3`,[who.tenant,term,page*size])).rows;
   return {rows:rows.slice(0,size),more:rows.length>size,page};
@@ -39,11 +39,11 @@ export async function finishedWork(db:PoolClient,who:Identity,term:string,page:n
 // One request, open or closed. The answers keep the same rule as the old queue:
 // a manager reads them to decide, or to find the right person for a general request. A customer question is open to every manager.
 export async function oneRequest({db,who}:Command,run:string){
-  const row=(await db.query(`SELECT d.*,x.version,x.request_type,x.started,x.requester,x.requester_id,link.primary_run,link.primary_title,link.others,
+  const row=(await db.query(`SELECT d.*,x.version,x.request_type,x.started,x.requester,x.requester_id,x.asked_by,link.primary_run,link.primary_title,link.others,
     CASE WHEN d.answers IS NOT NULL THEN (SELECT s.description FROM kernel.support_tickets s WHERE s.tenant=$1 AND s.run=d.run) END AS description FROM (${details} AND r.run=$3) d JOIN LATERAL (
-      SELECT r.version,r.request_type,CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE p.name END AS requester,CASE WHEN p.actor IS NOT NULL THEN r.started_by END AS requester_id,
+      SELECT r.version,r.request_type,CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE p.name END AS requester,CASE WHEN p.actor IS NOT NULL THEN coalesce(r.requested_for,r.started_by) END AS requester_id,(SELECT b.name FROM kernel.people b WHERE r.requested_for IS NOT NULL AND (b.tenant,b.actor)=(r.tenant,r.started_by)) AS asked_by,
         (SELECT min(e.occurred_at) FROM kernel.events e WHERE e.tenant=$1 AND e.run=r.run AND e.event='run.started') AS started
-      FROM kernel.runs r LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by) WHERE r.tenant=$1 AND r.run=d.run) x ON true
+      FROM kernel.runs r LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,coalesce(r.requested_for,r.started_by)) WHERE r.tenant=$1 AND r.run=d.run) x ON true
     LEFT JOIN LATERAL (SELECT (SELECT l.primary_run FROM kernel.duplicate_decisions l WHERE l.tenant=$1 AND l.run=d.run ORDER BY revision DESC LIMIT 1) AS primary_run,
         (SELECT coalesce(m.subject,m.definition) FROM kernel.duplicate_decisions l JOIN kernel.runs m ON (m.tenant,m.run)=(l.tenant,l.primary_run) WHERE l.tenant=$1 AND l.run=d.run ORDER BY l.revision DESC LIMIT 1) AS primary_title,
         (SELECT count(*)::int FROM kernel.duplicate_decisions l WHERE l.tenant=$1 AND l.primary_run=d.run AND NOT EXISTS(SELECT FROM kernel.duplicate_decisions n WHERE (n.tenant,n.run)=(l.tenant,l.run) AND n.revision>l.revision)) AS others) link ON true`,

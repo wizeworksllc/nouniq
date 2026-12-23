@@ -33,6 +33,9 @@ export async function deletePerson(cmd:Command,id:string){
   const old=(await db.query<{email:string|null}>('SELECT email FROM kernel.people WHERE tenant=$1 AND actor=$2 FOR UPDATE',args)).rows[0];
   if(!old)return {deleted:false};
   if((await db.query('SELECT FROM kernel.directory_records WHERE tenant=$1 AND custodian=$2 LIMIT 1',args)).rowCount)throw new InvalidPublication('Things are only for this person now. Change that first.');
+  // Work and loans must not lose the person that they are for (ADR-042).
+  if((await db.query("SELECT FROM kernel.runs WHERE tenant=$1 AND requested_for=$2 AND state IN ('ready','waiting') LIMIT 1",args)).rowCount)throw new InvalidPublication('Requests for this person are still open. Finish or cancel them first.');
+  if((await db.query('SELECT FROM kernel.equipment_loans WHERE tenant=$1 AND borrower=$2 LIMIT 1',args)).rowCount)throw new InvalidPublication('This person has or had things on loan. The history needs the name, so the person stays.');
   // The link in an email must not bring back somebody who is deleted.
   if(old.email)await db.query(`UPDATE kernel.invites SET revoked_at=now(),address='@'||split_part(address,'@',2)
     WHERE tenant=$1 AND address=$2 AND sent_at IS NOT NULL AND redeemed_at IS NULL AND revoked_at IS NULL`,[who.tenant,old.email]);

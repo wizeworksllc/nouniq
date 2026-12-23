@@ -87,9 +87,9 @@ function Record({address}:{address:Address}){
     'Please add this DNS record'+(address.zone?' to '+address.zone:'')+'.\n\nType: CNAME\nName: '+name+'\nValue: '+address.target+'\nProxy: off (DNS only)\n\nIt opens our support page at https://'+address.hostname+'/.\n');
   const cell=(label:string,value:string,copyable=true)=><div className="flex min-w-0 flex-col gap-1"><dt className="text-sm text-muted">{label}</dt>
     <dd className="m-0 flex items-center gap-2 font-mono text-sm wrap-anywhere">{value}{copyable&&<Button size="xs" variant="ghost" aria-label={'Copy the '+label.toLowerCase()} onClick={()=>copy(label,value)}><Copy size={14}/>{copied===label?'Copied':'Copy'}</Button>}</dd></div>;
-  return <div className="flex flex-col gap-3 rounded-2xl bg-shell p-4">
+  return <div className="@container flex flex-col gap-3 rounded-2xl bg-shell p-4">
     <p className="m-0"><strong>Add one record where you manage your domain.</strong>{address.dnsHost&&<> Your domain is at <Tag>{address.dnsHost}</Tag>.</>}</p>
-    <dl className="m-0 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)]">{cell('Type','CNAME',false)}{cell('Name',name)}{cell('Value',address.target)}</dl>
+    <dl className="m-0 grid gap-3 @xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,2fr)]">{cell('Type','CNAME',false)}{cell('Name',name)}{cell('Value',address.target)}</dl>
     {address.dnsHost==='Cloudflare'&&<p className="m-0 text-sm">At Cloudflare, turn the orange cloud off. The record must be "DNS only".</p>}
     <div className="flex flex-wrap gap-3">{help[address.dnsHost]&&<a className="btn btn-link btn-primary p-0" href={help[address.dnsHost]} target="_blank" rel="noreferrer">How to add it at {address.dnsHost}<ExternalLink size={14}/></a>}
       <a className="btn btn-link btn-primary p-0" href={mail}>Email the steps</a></div>

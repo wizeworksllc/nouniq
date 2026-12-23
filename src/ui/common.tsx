@@ -57,7 +57,7 @@ export type Task = {
   alert_review?:string|null;
   confirmation_required?:boolean;
   return_pending?:boolean;
-  path?:import('../request-path.ts').PathStep[];team_name?:string|null;requester_id?:string|null;
+  path?:import('../request-path.ts').PathStep[];team_name?:string|null;requester_id?:string|null;asked_by?:string|null;
   reconciliation?:{run:string;node:string;kind:string;workflow:string;receipt?:string;delivery?:string;group?:string;member?:string}|null;
   priority:number;
   subject?:string;
