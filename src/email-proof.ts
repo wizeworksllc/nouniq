@@ -2,7 +2,8 @@ import {createHash,createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:c
 import type {IncomingMessage} from 'node:http';
 import type {Pool} from 'pg';
 import {emailPattern,wrongCode} from './email-domains.ts';
-import {haveLetter,proveLetter,signUpLetter} from './letters.ts';
+import type {Invited} from './kernel.ts';
+import {haveLetter,inviteLetter,proveLetter,signUpLetter} from './letters.ts';
 import type {AccountMail} from './recovery-mail.ts';
 import {limit} from './support-auth.ts';
 import {body,InputError} from './workspace-api.ts';
@@ -16,7 +17,7 @@ const wrong:Answer={status:400,value:{error:wrongCode,field:'code'}};
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-export function emailProof(accounts:Pool,secret:string,origin:string,mail:AccountMail|undefined){
+export function emailProof(accounts:Pool,secret:string,origin:string,mail:AccountMail|undefined,look:(code:string)=>Promise<Invited|null>=async()=>null){
   const key=createHmac('sha256',secret).update('email-proof').digest();
   const seal=(id:string,email:string,code:string)=>createHmac('sha256',key).update(id+':'+email+':'+code).digest('base64url');
 
@@ -45,7 +46,15 @@ export function emailProof(accounts:Pool,secret:string,origin:string,mail:Accoun
     if(!row?.codeHash||row.codeHash.length!==right.length||!timingSafeEqual(Buffer.from(row.codeHash),Buffer.from(right)))return false;
     return (await accounts.query('DELETE FROM email_proof WHERE id=$1',[ticket])).rowCount===1;
   }
-  const checkSignUp:SignUpCheck=(email,ticket,code)=>use(email.toLowerCase(),null,ticket,code);
+  // The code of an emailed invite went only to that inbox, so it proves the address as well (ADR-039). Joining uses it up later.
+  const checkSignUp:SignUpCheck=async(email,ticket,code)=>ticket==='invite'?typeof code==='string'&&(await look(code))?.address===email.toLowerCase():
+    use(email.toLowerCase(),null,ticket,code);
+  // The link has the code after the #, so it does not come to a server log.
+  async function invite(invited:Invited,code:string,note=''){
+    if(limit('invite-to:'+digest(invited.address),6))throw new InputError('This person got a lot of invites. Try again in 10 minutes.');
+    await mail!(invited.address,inviteLetter(invited,origin+'/join#'+code,origin,note),origin,randomUUID());
+  }
+  const tooManyInvites=(actor:string)=>limit('invite-from:'+actor,60);
 
   async function serve(req:IncomingMessage,path:string,person:()=>Promise<Person|undefined>):Promise<Answer>{
     if(req.method!=='POST')return {status:404,value:{error:'Unknown endpoint'}};
@@ -56,6 +65,12 @@ export function emailProof(accounts:Pool,secret:string,origin:string,mail:Accoun
       const email=typeof input.email==='string'?input.email.toLowerCase().trim():'';
       if(email.length>254||!emailPattern.test(email))throw new InputError('Look at your email again.');
       return limit('email-to:'+digest(email),6)?tooMany:send(email,null);
+    }
+    if(path==='/api/account/invite'){
+      const invited=typeof input.code==='string'&&input.code.length<=100?await look(input.code):null;
+      if(!invited)return {status:404,value:{error:'This link does not work anymore.'}};
+      const known=!!(await accounts.query('SELECT FROM "user" WHERE email=$1',[invited.address])).rowCount;
+      return {status:200,value:{title:invited.title,from:invited.from,email:invited.address,known}};
     }
     const user=await person();
     if(!user)return {status:401,value:{error:'Sign in to continue'}};
@@ -76,6 +91,6 @@ export function emailProof(accounts:Pool,secret:string,origin:string,mail:Accoun
     const {rows}=await accounts.query<{id:string;domain:string}>(`SELECT id,split_part(email,'@',2) AS domain FROM "user" WHERE id=ANY($1)`,[ids]);
     return new Map(rows.map(r=>[r.id,r.domain]));
   }
-  return {on:!!mail,serve,checkSignUp,domains};
+  return {on:!!mail,serve,checkSignUp,domains,invite,tooManyInvites};
 }
 export type EmailProof=ReturnType<typeof emailProof>;

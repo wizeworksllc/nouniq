@@ -12,10 +12,11 @@
 @source inline("table table-scroll table-stack-2xl table-hover btn btn-primary btn-{md,outline,soft,link,ghost} input input-md textarea textarea-md select select-md badge badge-{md,neutral,success,warning,error,soft} alert alert-{soft,success,error,warning} card");
 @source inline("range range-{control,track,indicator,thumb} {btn,range}-{night,dusk,warning,secondary}");
 @source inline("navigation-menu navigation-menu-{list,trigger,icon,positioner,popup,viewport,content,link} mockup-{code,window,browser,phone} btn-{paper,sand,neutral}");
+@source inline("pagination pagination-{item,item-active,ellipsis,neutral} dialog-{popup,backdrop,title,description} drawer-{popup,backdrop,title}");
 @source inline("link link-hover status status-{sm,ping,success,warning,line} outline outline-{list,link}");
 @plugin "@wizeworks/silicaui" {
   colors: primary, secondary, neutral, success, warning, error, muted, paper, sand, shell, note, calm, alarm, line, mist, night, dusk;
-  components: rich-text-editor, toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, dropdown, command-palette, range, link, status, outline, navigation-menu, mockup;
+  components: rich-text-editor, toggle-group, fieldset, app-shell, avatar, checkbox, collapse, radio, chat, chat-suite, empty-state, file-input, input-group, kbd, progress, switch, table, button, input, textarea, select, badge, alert, card, sidebar, dock, navbar, list, steps, tabs, dialog, drawer, pagination, dropdown, command-palette, range, link, status, outline, navigation-menu, mockup;
   prefersdark: false;
 }
 
@@ -59,6 +60,8 @@
   --text-ask: clamp(1.125rem, 1rem + .35vw, 1.3125rem);
   --spacing-page: max(clamp(1.25rem, 5vw, 5rem), calc((100% - 80rem) / 2));
   --spacing-panel: clamp(1.125rem, .9rem + .9vw, 1.75rem);
+  /* How wide a side panel is. */
+  --spacing-side: clamp(20rem, 28vw, 25rem);
   --spacing-stack: clamp(1.125rem, .9rem + .9vw, 1.75rem);
   /* Our own colors. They are also in the color list of the plugin, so SilicaUI makes a button, a tag and a strip for each one.
      Use color="paper" on the part. Do not paint a part with a background class. */

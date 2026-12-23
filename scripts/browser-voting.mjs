@@ -4,7 +4,7 @@ import {submitSignup} from './browser-signup.mjs';
 import {builderUrl,openStep,publish,saved} from './browser-parts.mjs';
 import assert from 'node:assert/strict';
 const dir=process.env.NOUNIQ_PUBLIC_EVIDENCE?process.env.NOUNIQ_PUBLIC_EVIDENCE+'/':'';
-const origin='http://localhost:4321';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321';
 const browser=await launchBrowser();
 const btn=(p,name)=>p.getByRole('button',{name,exact:true});
 let current;

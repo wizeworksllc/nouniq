@@ -7,7 +7,7 @@ import {pageUrl,unfold} from './browser-parts.mjs';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 const dir=process.env.NOUNIQ_PUBLIC_EVIDENCE?process.env.NOUNIQ_PUBLIC_EVIDENCE+'/':'';
-const origin='http://localhost:4321';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321';
 const browser=await launchBrowser();
 const btn=(p,name)=>p.getByRole('button',{name,exact:true});
 let current;
@@ -55,7 +55,7 @@ try{
  if(dir)await a.screenshot({path:dir+'readiness.png'});
  // The queue has no people now, so the job shows up as stuck. The manager opens it and gives it to a person.
  await go('manager','Stuck');
- await a.getByRole('region',{name:'Stuck with someone else'}).getByRole('button',{name:definition,exact:true}).click();
+ await a.getByRole('region',{name:'Blocked requests'}).getByRole('button',{name:definition,exact:true}).click();
  const about=a.getByRole('region',{name:'About this request'});
  await about.getByLabel('What must they know?').fill('Take over this repair');
  await about.getByRole('button',{name:/^(Give|Move) it to$/}).click();
@@ -174,7 +174,7 @@ try{
  console.log('Edited overnight hours, day off and credential expiration, and verified manager coverage.');
  assert.match(tenant,/^[a-f0-9-]{36}$/);
  const arrival="UPDATE kernel.events SET occurred_at=now()-interval '6 days' WHERE tenant='"+tenant+"' AND event='task.queued' AND definition='Skilled repair'";
- assert.match(execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',arrival],{encoding:'utf8',windowsHide:true}),/UPDATE 2/);
+ assert.match(execFileSync('docker',['compose','-p',process.env.NOUNIQ_STACK??'nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',arrival],{encoding:'utf8',windowsHide:true}),/UPDATE 2/);
   const main=a.getByRole('main');
  await btn(a,'See the plan').click();
  await a.getByRole('region',{name:'What if'}).waitFor();
@@ -284,7 +284,7 @@ try{
  await a.getByText('You have enough work now.').waitFor({state:'hidden',timeout:1800});
  assert.ok(await take.first().isEnabled());
  const handled="UPDATE kernel.events SET occurred_at=now()-interval '2 days' WHERE tenant='"+tenant+"' AND event='task.completed' AND definition='Skilled repair'";
- assert.match(execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',handled],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
+ assert.match(execFileSync('docker',['compose','-p',process.env.NOUNIQ_STACK??'nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',handled],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
   await go('manager','Plan');
  await main.getByRole('combobox',{name:'Team'}).selectOption(team);
  await unfold(main,'Which work we look at');
@@ -318,7 +318,7 @@ try{
  console.log('Shared task cap blocked another claim. Completion restored availability. Corrected effort persisted and informed a shared 14-day forecast.');
  assert.match(run,/^[a-f0-9-]{36}$/);assert.match(tenant,/^[a-f0-9-]{36}$/);
  const sql="UPDATE kernel.runs SET queued_at=now()-interval '45 days' WHERE tenant='"+tenant+"' AND run='"+run+"' AND state='cancelled'";
- assert.match(execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',sql],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
+ assert.match(execFileSync('docker',['compose','-p',process.env.NOUNIQ_STACK??'nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',sql],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
   await go('designer','Administration','Safety');
  await a.getByLabel('When messages can go').selectOption('30');
  await btn(a,'Save the rules').click();

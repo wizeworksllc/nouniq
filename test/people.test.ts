@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {test} from 'node:test';
+import {place as open,type Reply} from '../scripts/account-fixture.ts';
+import {readPeopleFile} from '../src/people-file.ts';
+
+type Row={actor:string;name:string;job:string|null;manager:string|null;teams:string[];roles:string[];account:string;invite:string|null};
+const place=async(t:Parameters<typeof open>[0],on=true)=>{
+  const p=await open(t,on,4329),boss=await p.person(),w=await p.workspace(boss);
+  const at=(who=boss,tenant=w.tenant)=>({post:(path:string,body:object={})=>p.call('/api/tenants/'+tenant+'/'+path,body,who.cookie),get:(path:string)=>p.call('/api/tenants/'+tenant+'/'+path,undefined,who.cookie)});
+  const list=async(query='',who=boss,role='designer')=>await at(who).get('lookup/'+role+'/people?'+query) as Reply&{rows:Row[];total:number;matched:number};
+  const one=async(id:string)=>at().get('lookup/designer/person?'+new URLSearchParams({id}));
+  const add=async(extra:object={})=>{const id='person:'+randomUUID();return {id,...await at().post('people/save',{id,revision:0,name:'Dana Ruiz',job:'Director of claims',email:'',phone:'',team:null,...extra})};};
+  const linkFor=(to:string)=>p.sent.findLast(m=>m.to===to&&m.letter.button?.href.includes('/join#'))!.letter.button!.href.split('#')[1];
+  const signUp=(email:string,code:string)=>p.auth.api.signUpEmail({body:{name:'Lena Fischer',email,password:randomUUID(),terms:true,ticket:'invite',code} as never,asResponse:true});
+  const cookies=(r:Response)=>({cookie:r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')});
+  return {...p,boss,w,at,list,one,add,linkFor,signUp,cookies};
+};
+const mailbox=()=>randomUUID()+'@kestrel.example';
+
+test('an invite goes out by email, and the link makes an account and joins',async t=>{
+  const {f,call,sent,at,list,linkFor,signUp,cookies,join,w}=await place(t),to=mailbox();
+  const made=await at().post('invites/send',{address:' '+to.toUpperCase(),role:'provider',message:'Welcome to the front desk'});
+  assert.equal(made.status,200,JSON.stringify(made));
+  const code=linkFor(to);
+  assert.ok(code.length>=20);assert.ok(!JSON.stringify(made).includes(code),'An administrator never sees the code');
+  assert.match(JSON.stringify(sent.at(-1)!.letter),/Welcome to the front desk/);
+  const waits=(await list('account=invited')).rows;
+  assert.deepEqual(waits.map(r=>[r.name,r.account]),[[to,'invited']]);assert.equal((await at().get('nav-counts/designer')).people,(await list()).total,'The menu and the page say the same number');assert.ok(!JSON.stringify(await at().get('invites?page=0')).includes(code));
+  assert.deepEqual(await call('/api/account/invite',{code}),{status:200,title:'Kestrel Foods',from:(await list('term=Person')).rows[0].name,email:to,known:false});
+  // The code proves only the address that got it.
+  await assert.rejects(signUp(mailbox(),code),/not right/);
+  const account=await signUp(to,code);assert.equal(account.status,200);
+  assert.equal((await join(cookies(account),code)).tenant,w.tenant);
+  assert.equal((await call('/api/account/invite',{code})).status,404,'The link works one time');
+  const joined=(await list('term=Lena')).rows[0];
+  assert.deepEqual([joined.account,joined.roles],['active',['provider']]);
+  assert.equal((await list('account=invited')).matched,0);
+  const events=JSON.stringify((await f.owner.query('SELECT cause FROM kernel.events WHERE tenant=$1',[w.tenant])).rows);
+  assert.ok(!events.includes(to)&&!events.includes(code)&&!events.includes('front desk'),'The history has no address, no code and no message');
+});
+
+test('sending again stops the old link, and a canceled invite does not work',async t=>{
+  const {call,at,list,linkFor,mail,sent,person,join}=await place(t),to=mailbox();
+  await at().post('invites/send',{address:to,role:'initiator'});
+  const first=linkFor(to),id=(await list('account=invited')).rows[0].invite!;
+  assert.equal((await at().post('invites/again',{id})).status,200);
+  const second=linkFor(to);assert.notEqual(first,second);
+  assert.equal((await call('/api/account/invite',{code:first})).status,404);assert.equal((await call('/api/account/invite',{code:second})).status,200);
+  assert.ok((await join(await person(),second)).outside,'The link of somebody else does not work');
+  assert.equal((await at().post('invites/revoke',{id})).status,200);
+  assert.equal((await call('/api/account/invite',{code:second})).status,404);assert.equal((await list('account=invited')).matched,0);
+  // A mail server that is down leaves no invite behind.
+  mail.down=true;const count=sent.length;
+  assert.ok((await at().post('invites/send',{address:mailbox(),role:'initiator'})).status>=400);
+  mail.down=false;assert.equal(sent.length,count);assert.equal((await list('account=invited')).matched,0);
+  // A code that somebody copied by hand tells nothing about itself.
+  const copied=await at().post('invites',{role:'initiator'});
+  assert.equal((await call('/api/account/invite',{code:copied.code})).status,404);
+});
+
+test('an invite takes no link, no agent and no wrong address',async t=>{
+  const {at,sent}=await place(t),send=(extra:object)=>at().post('invites/send',{address:mailbox(),role:'initiator',...extra}),before=sent.length;
+  for(const message of ['Go to https://bad.example','See www.bad','Write to a@bad.example','x'.repeat(301)])assert.equal((await send({message})).status,400,message);
+  for(const role of ['agent','designer','',7])assert.equal((await send({role})).status,400,String(role));
+  for(const address of ['','lena','a b@kestrel.example',7])assert.ok((await send({address})).status>=400,String(address));
+  assert.equal(sent.length,before);
+});
+
+test('people has everybody, with search, filters and pages',async t=>{
+  const {f,at,add,list,one,w,boss}=await place(t),admin={tenant:w.tenant,actor:boss.id};
+  const team=(await f.kernel.createUnit(admin,'team','Claims')).id,dana=await add({email:'Dana@Kestrel.example',phone:'555-0142',team});
+  assert.equal(dana.status,200,JSON.stringify(dana));
+  const row=(await list('term=claims')).rows[0];
+  assert.deepEqual(row,{actor:dana.id,name:'Dana Ruiz',job:'Director of claims',manager:null,teams:['Claims'],roles:[],account:'none',invite:null});
+  assert.deepEqual((await list('account=none')).rows.map(r=>r.actor),[dana.id]);assert.equal((await list('account=active')).matched,1);
+  assert.equal((await list('team='+team)).matched,1);assert.equal((await list('as=designer')).matched,1);assert.equal((await list('as=agent')).matched,0);
+  const card=await one(dana.id);assert.deepEqual([card.email,card.phone,card.revision,card.requests],['dana@kestrel.example','555-0142',0,0]);
+  assert.equal((await add({email:'dana@kestrel.example'})).status,422,'One email is one person');
+  const save=(extra:object)=>at().post('people/save',{id:dana.id,revision:0,name:'Dana Ruiz-Lee',job:'',email:'dana@kestrel.example',phone:'',team:null,...extra});
+  assert.equal((await save({manager:boss.id})).status,200);assert.equal((await one(dana.id)).manager_id,boss.id);
+  assert.equal((await save({})).status,422,'Somebody else changed it first');
+  for(const bad of [{name:''},{email:'dana'},{team:'x'},{name:'x'.repeat(101)},{id:'person:x'}])assert.ok((await add(bad)).status>=400,JSON.stringify(bad));
+  assert.ok((await add({id:'somebody-new'})).status>=400,'Nobody adds an account by hand');
+  const file='\uFEFFName;Job title;Email\nLena Fischer;"Front desk; west";lena@kestrel.example\nDana Again;;dana@kestrel.example\n'+Array.from({length:20},(_,i)=>'Person '+i+';Clerk;').join('\n');
+  const done=await at().post('people/import',{file});assert.deepEqual([done.added,done.skipped],[21,1]);
+  assert.equal((await list('term=Front')).rows[0].job,'Front desk; west');
+  assert.deepEqual([(await at().post('people/import',{file})).added],[0],'The same file adds nobody');
+  const two=await list('account=none&page=1');assert.deepEqual([two.rows.length,two.matched],[10,22]);
+  assert.throws(()=>readPeopleFile('Job\nClerk'),/Name/);assert.throws(()=>readPeopleFile('Name,Email\nA,a@b.example\nB,a@b.example'),/two times/);
+  const about=await at().post('audit/table',{search:'dana ruiz-lee',page:0,kind:'people'});
+  assert.ok(about.rows.some((r:{event:string})=>r.event==='person.updated'),'The search finds what happened to a person');
+  assert.equal((await at().post('people/delete',{id:dana.id})).deleted,true);assert.equal((await list('term=Dana Ruiz')).matched,0);
+  assert.ok((await at().post('people/delete',{id:boss.id})).status>=400,'An account stays');
+  const log=await at().post('audit/table',{search:'',page:0,kind:'people'});
+  assert.ok(log.events.includes('person.deleted'));assert.equal((await at().post('audit/table',{search:'',page:0,kind:'people',event:'person.imported'})).matched,1);
+  assert.doesNotMatch(JSON.stringify((await f.owner.query("SELECT cause FROM kernel.events WHERE tenant=$1 AND event LIKE 'person.%'",[w.tenant])).rows),/Dana|dana@|555/);
+});
+
+test('a person who joins stays the same person, but only with a proven address',async t=>{
+  const {f,at,add,list,one,linkFor,signUp,cookies,join,person,prove,w,boss}=await place(t),admin={tenant:w.tenant,actor:boss.id};
+  const to=mailbox(),lena=await add({name:'L. Fischer',job:'Front desk',email:to,manager:boss.id}),laptop=randomUUID();
+  await f.kernel.saveRecord(admin,laptop,0,'asset','LT-1','Laptop',lena.id,false);
+  await at().post('invites/send',{address:to,role:'initiator'});
+  const row=(await list('term=Fischer')).rows;assert.deepEqual(row.map(r=>[r.actor,r.account]),[[lena.id,'invited']],'One person, not two');
+  const account=await signUp(to,linkFor(to));assert.equal((await join(cookies(account),linkFor(to))).tenant,w.tenant);
+  const after=(await list('term=Fischer')).rows;assert.equal(after.length,1);
+  assert.deepEqual([after[0].job,after[0].account,after[0].name],['Front desk','active','Lena Fischer']);assert.notEqual(after[0].actor,lena.id);
+  assert.equal((await one(after[0].actor)).manager_id,boss.id);
+  assert.equal((await f.owner.query('SELECT custodian FROM kernel.directory_records WHERE id=$1',[laptop])).rows[0].custodian,after[0].actor);
+
+  // An account that did not prove its address does not get the place of the other person.
+  const sam=await person(),known=await add({name:'Sam Older',email:sam.email}),code=(await w.invite()).code;
+  assert.equal((await join(sam,code)).tenant,w.tenant);
+  assert.equal((await one(known.id)).name,'Sam Older','Not proven, so nothing moves');
+  const kim=await person();await prove(kim);const listed=await add({name:'Kim Older',email:kim.email});
+  await join(kim,(await w.invite()).code);
+  assert.ok((await one(listed.id)).status>=400,'Proven, so the two are one');assert.equal((await one(kim.id)).email,kim.email);
+  // Deleting a person stops the link that waits in the inbox.
+  const gone=mailbox(),ben=await add({name:'Ben Osei',email:gone});
+  await at().post('invites/send',{address:gone,role:'initiator'});await at().post('people/delete',{id:ben.id});
+  assert.equal(await f.kernel.lookInvite(linkFor(gone)),null);
+});
+
+test('only an administrator of the workspace changes people, sends invites and reads the log',async t=>{
+  const {f,call,at,add,list,person,join,w,workspace}=await place(t),dana=await add(),p=await person(),foreign=await person();
+  await join(p,(await w.invite(undefined,'provider')).code);const theirs=await workspace(foreign,'Other');
+  await at().post('invites/send',{address:mailbox(),role:'initiator'});const id=(await list('account=invited')).rows[0].invite!;
+  const calls:[string,object][]=[['people/save',{id:dana.id,revision:0,name:'X',job:'',email:'',phone:'',team:null}],['people/delete',{id:dana.id}],['people/import',{file:'Name\nX'}],['invites/send',{address:mailbox(),role:'manager'}],['invites/again',{id}],['invites/revoke',{id}],['audit/table',{search:'',page:0}]];
+  for(const [path,body] of calls){
+    assert.equal((await at(p).post(path,body)).status,403,path);assert.equal((await at(foreign).post(path,body)).status,403,path);assert.equal((await call(w.base+path,body)).status,401,path);
+    // The id of another workspace does nothing in their own.
+    if(path==='invites/again'||path==='people/delete'){const r=await at(foreign,theirs.tenant).post(path,body);assert.ok(r.status>=400||r.deleted===false,path);}
+  }
+  for(const who of [p,foreign])assert.equal((await at(who).get('person-requests?id='+encodeURIComponent(dana.id)+'&term=&page=0&state=')).status,403);
+  const seen=await list('',p,'provider');assert.equal(seen.status,200);
+  assert.ok(seen.rows.some(r=>r.actor===dana.id));assert.ok(!JSON.stringify(seen).includes('invited'),'A worker does not see who has an invite');
+  // The database says the same without the checks of the kernel.
+  const db=await f.app.connect();
+  try{
+    const refuse=async(sql:string,args:unknown[])=>{await db.query('BEGIN');await db.query("SELECT set_config('nouniq.tenant',$1,true)",[w.tenant]);await assert.rejects(db.query(sql,args),/policy|denied/);await db.query('ROLLBACK');};
+    await refuse('INSERT INTO kernel.people(tenant,actor,name) VALUES($1,$2,$3)',[w.tenant,'somebody','X']);
+    await refuse('UPDATE kernel.people SET actor=$1',['x']);
+    await db.query('BEGIN');await db.query("SELECT set_config('nouniq.tenant',$1,true)",[w.tenant]);
+    assert.equal((await db.query('DELETE FROM kernel.people WHERE actor=$1',[p.id])).rowCount,0);await db.query('ROLLBACK');
+    await db.query('BEGIN');await db.query("SELECT set_config('nouniq.tenant',$1,true)",[theirs.tenant]);
+    assert.equal((await db.query('SELECT FROM kernel.people WHERE actor=$1',[dana.id])).rowCount,0);await db.query('ROLLBACK');
+  }finally{db.release();}
+});

@@ -9,7 +9,8 @@ import {FileControls} from './file-controls.tsx';
 import {NewWorkflow,Workflows} from './flows.tsx';
 import type {Go} from './frame.tsx';
 import {Identities} from './identities.tsx';
-import {People,Places,Things} from './lookup.tsx';
+import {Places,Things} from './lookup.tsx';
+import {People} from './people.tsx';
 import {MailPage} from './mail.tsx';
 import {Records} from './noun-records.tsx';
 import {Teams} from './organization.tsx';
@@ -20,7 +21,7 @@ import {Schedules} from './schedules.tsx';
 import {Services} from './services.tsx';
 import {Emails} from './emails.tsx';
 import {Settings} from './settings.tsx';
-import {WhoChanged} from './who-changed.tsx';
+import {AuditLog} from './who-changed.tsx';
 import {WorkflowTransfer} from './workflow-transfer.tsx';
 
 type Props={base:string;view:string;query:string;go:Go;actor:string;w:Workspace;onDirty:(dirty:boolean)=>void};
@@ -36,7 +37,7 @@ export function Admin({base,view,query,go,actor,w,onDirty}:Props){
     case 'New':return <NewWorkflow base={base} go={go}/>;
     case 'Import':return <WorkflowTransfer base={base} go={go}/>;
     case 'Access':return <Access base={base} start={query} go={go}/>;
-    case 'History':return <WhoChanged base={base} actor={actor} go={go}/>;
+    case 'History':return <AuditLog base={base} actor={actor} go={go}/>;
     case 'Requests':return <AllRequests base={base} start={query} go={go}/>;
     case 'Email':return <MailPage base={base} go={go}/>;
     case 'Deliveries':return <Connections base={base} go={go}/>;

@@ -32,7 +32,7 @@ const places:Place[]=[
   {href:'/product/workflows',title:'Build a workflow',detail:'Try one for a laptop',noun:'process',Icon:Route,words:'workflow workflows builder rule automation steps condition itsm process version'},
   {href:'/product/records',title:'Things, places and loans',detail:'Who has the camera?',noun:'place',Icon:MapPin,words:'asset assets inventory cmdb device equipment loan location laptop import'},
   {href:'/product/support-pages',title:'A page for your customers',detail:'Guides, topics and a code',noun:'person',Icon:Headphones,words:'customer portal knowledge base article external domain brand helpdesk'},
-  {href:'/product/reports',title:'Where time goes',detail:'Reports and the history',noun:'thing',Icon:History,words:'report reports chart analytics metrics csat rating forecast capacity csv time audit'},
+  {href:'/product/reports',title:'Reports',detail:'Reports and the history',noun:'thing',Icon:History,words:'report reports chart analytics metrics csat rating forecast capacity csv time audit'},
   {href:'/product/connections',title:'Connect another system',detail:'API, webhooks and email',noun:'process',Icon:Route,words:'api webhook webhooks integration integrations connect slack teams entra azure microsoft email openapi developer'},
   {href:'/solutions/it',title:'NounIQ for IT',detail:'Laptops, apps and Wi-Fi',noun:'thing',Icon:Laptop,words:'it itsm helpdesk servicedesk service desk computer wifi access'},
   {href:'/solutions/people',title:'NounIQ for people teams',detail:'First days and last days',noun:'person',Icon:UserPlus,words:'hr onboarding offboarding hire employee first day joiner leaver'},

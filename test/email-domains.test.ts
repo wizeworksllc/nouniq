@@ -1,55 +1,13 @@
 import assert from 'node:assert/strict';
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {once} from 'node:events';
+import {createHash,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
-import {test,type TestContext} from 'node:test';
-import pg from 'pg';
-import {forgetOldSignIns,localAuth} from '../src/auth.ts';
-import {emailChange} from '../src/email-change.ts';
+import {test} from 'node:test';
+import {forgetOldSignIns} from '../src/auth.ts';
 import {atList,domainOf,forEverybody,listWords,type EmailRules} from '../src/email-domains.ts';
 import {emailProof} from '../src/email-proof.ts';
-import type {Letter} from '../src/email.ts';
-import {localhostServer} from '../src/http.ts';
-import {fixture} from '../scripts/fixture.ts';
+import {place,type Reply} from '../scripts/account-fixture.ts';
 
 const origin='http://localhost:4319';
-type Reply={status:number}&Record<string,any>;
-async function place(t:TestContext,on=true){
-  const f=await fixture(),secret=randomBytes(32).toString('hex');
-  const accounts=new pg.Pool({connectionString:process.env.AUTH_DATABASE_URL,options:'-c search_path=auth'});
-  const sent:{to:string;letter:Letter}[]=[],mail={down:false};
-  const send=async(to:string,letter:Letter)=>{if(mail.down)throw Error('down');sent.push({to,letter});};
-  const proof=emailProof(accounts,secret,origin,on?send:undefined);
-  const auth=localAuth(accounts,origin,secret,undefined,on?proof.checkSignUp:undefined),before=localAuth(accounts,origin,secret);
-  const change=emailChange(accounts,auth,secret,origin,on?send:undefined,user=>f.kernel.emailLimits(user));
-  const server=localhostServer(auth,f.kernel,origin,undefined,undefined,'',undefined,change,proof),ready=once(server,'listening');
-  server.listen(4319,'127.0.0.1');await ready;
-  t.after(async()=>{server.closeAllConnections();await new Promise<void>(done=>server.close(()=>done()));await accounts.end();await f.close();});
-  const call=async(path:string,body?:object,cookie='',from=origin):Promise<Reply>=>{
-    const r=await fetch(origin+path,body?{method:'POST',headers:{'Content-Type':'application/json',origin:from,cookie},body:JSON.stringify(body)}:{headers:{cookie}});
-    return {...await r.json().catch(()=>({})),status:r.status};
-  };
-  const codeFor=(to:string)=>sent.findLast(m=>m.to===to&&m.letter.card?.code)!.letter.card!.code!;
-  // An account from before the sign-up code, so nobody proved its address.
-  const person=async(domain='kestrel.example')=>{
-    const email=randomUUID()+'@'+domain,password=randomUUID(),id=(await before.api.signUpEmail({body:{name:'Person '+email.slice(0,4),email,password,terms:true} as never})).user.id;
-    const r=await auth.api.signInEmail({body:{email,password},asResponse:true});
-    return {id,email,password,cookie:r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')};
-  };
-  const prove=async(p:{email:string;cookie:string})=>{
-    const {ticket}=await call('/api/account/proof/code',{},p.cookie);
-    return call('/api/account/proof/confirm',{ticket,code:codeFor(p.email)},p.cookie);
-  };
-  const join=(p:{cookie:string},code:string)=>call('/api/workspaces/join',{code},p.cookie);
-  const workspace=async(boss:{cookie:string},title='Kestrel Foods')=>{
-    const {tenant}=await call('/api/workspaces',{title,key:randomUUID()},boss.cookie),base='/api/tenants/'+tenant+'/';
-    const rules=async()=>await call(base+'email-rules',undefined,boss.cookie) as Reply&EmailRules;
-    const save=async(on:boolean,domains:unknown[],revision?:number)=>call(base+'email-rules',{on,domains,revision:revision??(await rules()).revision},boss.cookie);
-    const invite=(address?:string,role='provider')=>call(base+'invites',{role,...(address===undefined?{}:{address})},boss.cookie);
-    return {tenant,base,rules,save,invite};
-  };
-  return {f,accounts,auth,sent,mail,call,codeFor,person,prove,join,workspace};
-}
 const other=(code:string)=>String((Number(code)+1)%100000000).padStart(8,'0');
 
 test('the part after the @ is read the same way everywhere',()=>{

@@ -37,8 +37,8 @@ Say what you need on the first page. Press **Ctrl K** to find a page, a request,
 Use the [operations guide](docs/07-delivery/OPERATIONS-062.md) to publish service questions, save portal drafts, distribute work by team capacity, inspect deadlines and replies, or retry a blocked receipt. See the [earlier walkthrough](docs/07-delivery/OPERATIONS-061.md) for service repair, field visibility, deadlines by priority, file screening and staged recovery.
 
 - **Settings** lists what needs you first. **Hours and promises** has the hours, the review day and the time limits of each service. **What works now** shows the queues.
-- **Where time goes** shows how long people waited, and for what. **More numbers** has the results for each service and each promise.
-- A blocked workflow shows in **What is stuck** for a manager, and in **Settings > All requests** for an administrator.
+- **Reports** shows how long people waited, and for what. **More numbers** has the results for each service and each promise.
+- A blocked workflow shows in **Blocked requests** for a manager, and in **Settings > All requests** for an administrator.
 - A manager can ask for checks after a request stopped. A person who asked can open a new request from a closed one.
 
 See the [routing and recovery decision record](docs/00-governance/ADR-014-ROUTING-AND-RECOVERY.md) for the exact public service restrictions, clock semantics and remaining limits.
@@ -72,13 +72,13 @@ The [website](http://localhost:4310/) links to [sign in](http://localhost:4310/l
 4. Go back to **Ask for things** and open **Your requests**. You see each step and the result.
 5. Change to **Set up NounIQ** and open **Workflows**. Open a workflow, change a sentence and select **Publish**. The old requests keep the old version.
 
-To test with more people, open **Settings > Who can do what** and select **Invite somebody**. Each code works once. With email on, a new account also needs the code from its inbox. The mail catcher shows it on this computer. Use a separate browser profile for each account. A person with an account types the code under **Make or join a workspace**. The person who asks and the person who says yes must be different people.
+To test with more people, open **People** and select **Invite people**. NounIQ sends an email with a link. **Get a code** makes a code that you send yourself. Each link and each code works once. With email on, a new account also needs the code from its inbox. The mail catcher shows it on this computer. Use a separate browser profile for each account. A person with an account types the code under **Make or join a workspace**. The person who asks and the person who says yes must be different people.
 
 ## How work reaches a person
 
 A step can go to one person, to a team, or to a manager who picks somebody. A job for one person shows in **My work**. A job for a team shows in **Team queue**, and a member selects **Take it**. The subject of the job shows after that. **Good for you** shows jobs that fit the free time of the person, if the workspace knows it.
 
-A manager opens **All open work** to find a request, give a job to somebody else or change the team. **What is stuck** shows only requests that wait for a person. A workflow with a fixed team keeps that team.
+A manager opens **All open work** to find a request, give a job to somebody else or change the team. **Blocked requests** shows only requests that wait for a person. A workflow with a fixed team keeps that team.
 
 In a job, **Messages and notes** has two parts. A message goes to the person who asked. A note is only for the team. **Ask and wait** sends a question, and the job waits for the answer. A message alone does not answer a question.
 
@@ -86,7 +86,7 @@ In a job, **Messages and notes** has two parts. A message goes to the person who
 
 To give equipment back, open **Your things**, pick the thing and select the button to give it back. A worker checks it and writes down that it is back.
 
-When you are away, open **Cover my decisions** and pick another manager and the days. That person decides for you, but never about their own requests. The decisions that are open come back to you after the last day.
+When you are away, open **Out of office** and pick another manager and the days. That person decides for you, but never about their own requests. The decisions that are open come back to you after the last day.
 
 A step that waits for a yes can have a time limit. When nobody answers in time, NounIQ tells the managers and waits. It can also stop the request, if you pick that in the workflow.
 

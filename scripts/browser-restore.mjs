@@ -5,8 +5,8 @@ import {randomUUID,randomBytes} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {launchBrowser} from './browser-launch.mjs';
 
-const source='nouniq-integration-check',clone='nouniq-restore-'+randomUUID().slice(0,8);
-const sourcePort=4321,clonePort=4331,sourceMail=4326,cloneMail=4336;
+const source=process.env.NOUNIQ_STACK??'nouniq-integration-check',clone='nouniq-restore-'+randomUUID().slice(0,8);
+const sourcePort=Number(process.env.NOUNIQ_PORT??4321),clonePort=4331,sourceMail=Number(process.env.NOUNIQ_MAIL_PORT??4326),cloneMail=4336;
 const env=(copy)=>({...process.env,NOUNIQ_PORT:String(copy?clonePort:sourcePort),NOUNIQ_MAIL_PORT:String(copy?cloneMail:sourceMail)});
 const docker=(args,copy=false)=>execFileSync('docker',args,{env:env(copy),encoding:'utf8',maxBuffer:8*1024*1024,windowsHide:true});
 const compose=(name,...args)=>docker(['compose','-f','compose.yaml','-p',name,...args],name===clone);

@@ -1,5 +1,5 @@
 import {Button,Card,CardBody,SearchInput} from '@wizeworks/silicaui-react';
-import {Activity,AlarmClock,Archive,AtSign,CalendarOff,ChevronRight,Globe,KeyRound,ListChecks,Mail,Paperclip,Plug,Route,Shapes,Target,UserCog,Users,type LucideIcon} from 'lucide-react';
+import {Activity,AlarmClock,Archive,AtSign,CalendarOff,ChevronRight,Globe,KeyRound,ListChecks,Mail,Paperclip,Plug,Route,Shapes,Target,UserCog,UserPlus,Users,type LucideIcon} from 'lucide-react';
 import {useState} from 'react';
 import type {Settings as Data} from '../admin-page.ts';
 import {atList} from '../email-domains.ts';
@@ -31,11 +31,12 @@ function cards({asks:a}:Data):Need[]{
 type Line=[icon:LucideIcon,title:string,detail:string,to:Destination,words:string];
 function groups({facts:f,asks:a}:Data,manager:boolean):[string,Line[]][]{
   return [['People and access',[
-      [UserCog,'Who can do what',many(f.administrators,'administrator')+', '+many(f.managers,'manager')+(f.invites?', '+many(f.invites,'person','people')+' invited':''),at('Access'),'role roles permission invite invitation code member suspend'],
+      [UserCog,'Roles and access',many(f.administrators,'administrator')+', '+many(f.managers,'manager'),at('Access'),'role roles permission member suspend'],
+      [UserPlus,'People',many(f.people,'person','people')+(f.invites?', '+many(f.invites,'invite')+' open':''),{role:'designer',view:'People'},'invite invitation code add import email phone directory'],
       [AtSign,'Whose email fits',!f.emails?'Anybody with a code':f.emails.length>2?atList(f.emails.slice(0,2))+' and '+(f.emails.length-2)+' more':'Only '+atList(f.emails),at('Emails'),'email domain address allowed list restrict sign up company'],
       [Users,'Teams',f.teams?many(f.teams,'team')+', '+many(f.workers,'person','people')+' do the work':'Make the first team',at('Teams'),'organization group queue approval reporting manager hours skills capacity'],
       [KeyRound,'Microsoft accounts',f.mapped?many(f.mapped,'person','people')+' connected':'Not connected',at('Identities'),'entra identity directory object id dispatch'],
-      ...(manager?[[CalendarOff,'Cover for time off',f.covers?many(f.covers,'person','people')+' away now':'Nobody is away now',{role:'manager',view:'Cover'},'holiday delegate approval'] as Line]:[])]],
+      ...(manager?[[CalendarOff,'Out of office',f.covers?many(f.covers,'person','people')+' away now':'Nobody is away now',{role:'manager',view:'Cover'},'holiday delegate approval'] as Line]:[])]],
     ['Services',[
       [Route,'What people can ask for',many(f.live,'thing')+' live',{role:'designer',view:'Workflows'},'workflow catalog service builder template'],
       [Target,'Hours and promises','Who can ask, and how fast we answer',at('Services'),'service target policy review audience retire response resolution bulk'],
@@ -61,7 +62,7 @@ export function Settings({base,title,manager,go}:{base:string;title:string;manag
       <div className="min-w-0 flex-[1_1_11rem] wrap-anywhere"><h2 className="m-0 text-base font-semibold">{c.title}</h2><p className="m-0 text-sm">{c.detail}</p></div><Button variant="outline" aria-label={c.act+': '+c.title} onClick={()=>go(c.to)}>{c.act}</Button></CardBody></Card>)}</div>}
     {!look&&first&&<Sheet title="Start here" id="start-here" lead="Do these three things, and people can ask."><Rows>
       <RowItem shape={<Shape noun="process"><Route/></Shape>} title="Make the first thing that people can ask for" detail="Start with an example." open={()=>go({role:'designer',view:'New'})}><ChevronRight size={20} aria-hidden="true"/></RowItem>
-      <RowItem shape={<Shape noun="person"><Users/></Shape>} title="Invite the people who do the work" detail={many(data.facts.workers,'person','people')+' now.'} open={()=>go(at('Access'))}><ChevronRight size={20} aria-hidden="true"/></RowItem>
+      <RowItem shape={<Shape noun="person"><Users/></Shape>} title="Invite the people who do the work" detail={many(data.facts.workers,'person','people')+' now.'} open={()=>go({role:'designer',view:'People'})}><ChevronRight size={20} aria-hidden="true"/></RowItem>
       <RowItem shape={<Shape noun="place"><Users/></Shape>} title="Put them in a team" detail={many(data.facts.teams,'team')+' now.'} open={()=>go(at('Teams'))}><ChevronRight size={20} aria-hidden="true"/></RowItem></Rows></Sheet>}
     {data&&!found.length&&<p role="status" className="m-0 text-muted">No setting has these words.</p>}
     <div className="grid items-start gap-4 md:grid-cols-2">{found.map(([name,lines])=><Sheet key={name} label={name}><Section title={name}/><div className="flex flex-col">{lines.map(([Icon,title,detail,to])=><Button key={title} variant="ghost" className="-mx-3 flex h-auto justify-start gap-4 px-3 py-2.5 text-left leading-snug font-normal whitespace-normal" onClick={()=>go(to)}>

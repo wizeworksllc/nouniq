@@ -20,17 +20,17 @@ export const entries:Entry[]=[
   {label:'Places',role:'provider',view:'Places',icon:MapPin,group:'Look up'},
   {label:'Things',role:'provider',view:'Things',icon:Box,group:'Look up'},
   {label:'Guides',role:'provider',view:'Guides',icon:BookOpen,group:'Look up'},
-  {label:'What is stuck',role:'manager',view:'Stuck',icon:OctagonPause,count:'stuck',also:['Overview']},
+  {label:'Blocked requests',role:'manager',view:'Stuck',icon:OctagonPause,count:'stuck',also:['Overview']},
   {label:'Your team',role:'manager',view:'Team',icon:Users,also:['Plan']},
   {label:'All open work',role:'manager',view:'',icon:ListChecks,count:'open',also:['Same','Withdrawal review']},
   {label:'Guides',role:'manager',view:'Guides',icon:BookOpen,group:'Look after'},
   {label:'Things on loan',role:'manager',view:'Loans',icon:Box,group:'Look after'},
-  {label:'Where time goes',role:'manager',view:'Reports',icon:Hourglass,group:'Look back'},
-  {label:'What people say',role:'manager',view:'Ratings',icon:MessageCircleHeart,group:'Look back'},
-  {label:'Cover my decisions',role:'manager',view:'Cover',icon:CalendarOff,group:'Your own'},
+  {label:'Reports',role:'manager',view:'Reports',icon:Hourglass,group:'Look back'},
+  {label:'Feedback',role:'manager',view:'Ratings',icon:MessageCircleHeart,group:'Look back'},
+  {label:'Out of office',role:'manager',view:'Cover',icon:CalendarOff,group:'Your own'},
   {label:'Workflows',role:'designer',view:'Workflows',icon:Route,count:'workflows',also:['Build','Changes','New','Import']},
   {label:'Settings',role:'designer',view:'Administration',icon:Settings,also:['Overview','Email','Deliveries','Access','Requests']},
-  {label:'Who changed what',role:'designer',view:'History',icon:History},
+  {label:'Audit log',role:'designer',view:'History',icon:History},
   {label:'People',role:'designer',view:'People',icon:UserRound,count:'people',group:'Look after'},
   {label:'Places',role:'designer',view:'Places',icon:MapPin,count:'places',group:'Look after'},
   {label:'Things',role:'designer',view:'Things',icon:Box,count:'things',group:'Look after'},
@@ -108,7 +108,7 @@ export function SideNav({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
       <AccountMenu f={f}><SidebarItem icon={<Face name={f.name} size="sm"/>} trailing={<ChevronsUpDown size={16}/>} aria-label={f.name+', '+roleNames[f.role]+', your account'}>{f.name}<small className="block font-normal">{jobNames[f.role].title}</small></SidebarItem></AccountMenu></SidebarFooter>
   </Sidebar>;
 }
-const docks:Record<Role,string[]>={initiator:['Ask','Your requests'],provider:['My work','Team queue'],manager:['What is stuck','All open work'],designer:['Workflows','Settings']};
+const docks:Record<Role,string[]>={initiator:['Ask','Your requests'],provider:['My work','Team queue'],manager:['Blocked requests','All open work'],designer:['Workflows','Settings']};
 export function Dock({f,counts,find}:{f:Frame;counts:Counts;find:()=>void}){
   const [more,setMore]=useState(false);
   const own=entries.filter(e=>e.role===f.role),open=(dest:Destination)=>{setMore(false);f.go(dest);};

@@ -5,7 +5,7 @@ const maya='[role=article][aria-label="Get into an app for Maya Okafor"]',ben='[
 const inBen=name=>({role:'button',name,within:{css:ben}});
 export default ()=>({who:'Elena',role:'manager',view:'Stuck',scenes:[
   {name:'Find what needs your yes',steps:[
-    say('Open What is stuck. The requests that need your yes are at the top.'),
+    say('Open Blocked requests. The requests that need your yes are at the top.'),
     show({role:'region',name:'You decide'},2600),
     say('The card tells you which rule sent it to you.',{wait:true}),
     show(css(maya+' p:has-text("You get this because")'),2400)]},

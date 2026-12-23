@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {setTimeout as wait} from 'node:timers/promises';
 
-const origin='http://localhost:4321',capture='http://localhost:4326',dir=process.env.NOUNIQ_PUBLIC_EVIDENCE;
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321',capture='http://localhost:'+(process.env.NOUNIQ_MAIL_PORT??'4326'),dir=process.env.NOUNIQ_PUBLIC_EVIDENCE;
 const browser=await launchBrowser();
 const page=await (await browser.newContext()).newPage(),errors=[];
 page.setDefaultTimeout(8000);
@@ -80,7 +80,7 @@ try{
   await page.getByRole('main').getByText(/Elena/).first().waitFor();
   // On a phone the menu has all pages in one list.
   await page.setViewportSize({width:390,height:844});await button('Menu').click();
-  await page.getByRole('menuitem',{name:'Where time goes'}).click();await page.waitForURL('**/product/reports');
+  await page.getByRole('menuitem',{name:'Reports'}).click();await page.waitForURL('**/product/reports');
   await page.setViewportSize({width:1440,height:950});
   await visit('Guides');
   await field('Search the guides').fill('zzznomatch');await page.getByText('No guide has these words.').waitFor();

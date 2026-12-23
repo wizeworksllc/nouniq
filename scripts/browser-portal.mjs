@@ -6,7 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import {button,createWorkspace,exact,pageUrl,row,unfold} from './browser-parts.mjs';
 
-const origin='http://localhost:4321',capture='http://localhost:4326';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321',capture='http://localhost:'+(process.env.NOUNIQ_MAIL_PORT??'4326');
 const slug='help-'+randomUUID().slice(0,12),email=slug+'@example.test';
 const path='/support/'+slug,api='/api'+path+'/';
 const browser=await launchBrowser();
@@ -156,7 +156,7 @@ try{
   await scan(admin,'own-address-steps');
   await own.getByText('Customers open the page at').waitFor({timeout:60000});
   await scan(admin,'own-address-live');
-  const domain='http://'+slug+'.localhost:4321';
+  const domain='http://'+slug+'.localhost:'+new URL(origin).port;
   const custom=await fresh();await custom.goto(domain);
   await custom.getByRole('heading',{level:1,name:'Northwind Help Center',exact:true}).waitFor();
   await scan(custom,'custom-host');

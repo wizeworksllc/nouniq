@@ -29,7 +29,7 @@ test('a worker can look up open records and people, and sees only requests that 
   await k.reassignTask(as('elena'),run,'fulfill',1,'theo','Please look');
 
   const people=await k.lookup(theo,'provider','people',{...all,term:'maya'}) as {rows:{actor:string;manager:string|null;teams:string[]}[];total:number};
-  assert.deepEqual(people.rows,[{actor:'maya',name:'Maya Okafor',manager:'Elena Brandt',teams:[]}]);assert.equal(people.total,6);
+  assert.deepEqual(people.rows,[{actor:'maya',name:'Maya Okafor',job:null,manager:'Elena Brandt',teams:[],roles:['initiator'],account:'active',invite:null}]);assert.equal(people.total,6);
   const card=async(who:typeof theo)=>await k.lookupOne(who,'provider','person','maya') as {jobs:{run:string;title:string}[]};
   assert.deepEqual((await card(theo)).jobs.map(j=>j.run),[run]);
   assert.deepEqual((await card(priya)).jobs,[]);

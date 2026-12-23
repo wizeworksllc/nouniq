@@ -1,6 +1,6 @@
 # Workspace design
 
-The 58 approved [boards](docs/03-experience/designs) are the reference for each page. [ADR-026](docs/00-governance/ADR-026-REDESIGN.md) records the choices. Put the board and the page side by side before you call a page done.
+Every page must follow the [page standards](docs/03-experience/PAGE-STANDARDS.md) and the [version 2 boards](docs/03-experience/designs/v2). They say where an item opens, what each table has, how to use space and which names to use. A page without a version 2 board follows the 58 first [boards](docs/03-experience/designs). [ADR-026](docs/00-governance/ADR-026-REDESIGN.md) and [ADR-040](docs/00-governance/ADR-040-PAGE-STANDARDS.md) record the choices. Put the board and the page side by side before you call a page done.
 
 ## What each page must do
 

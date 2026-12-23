@@ -1,15 +1,15 @@
-import {Button,Input} from '@wizeworks/silicaui-react';
+import {Button} from '@wizeworks/silicaui-react';
 import {Download,Settings as Gear} from 'lucide-react';
 import {useEffect,useState} from 'react';
-import type {AuditKind,AuditRow,Names} from '../admin-page.ts';
+import type {AuditKind,AuditPage,AuditRow,Names} from '../admin-page.ts';
 import {listWords} from '../email-domains.ts';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 import type {Destination,Go} from './frame.tsx';
-import {Face,firstName,Heading,listOf,RowItem,Rows,Shape,Sheet,when} from './parts.tsx';
-import {Pick,pill} from './sentence-fields.tsx';
+import {Face,listOf,Shape,when} from './parts.tsx';
+import {besidePanel,Filter,ListTitle,SidePanel,Sorted,TableBox,useAddress} from './table.tsx';
+import {To} from './task-sheet.tsx';
 
-type Page={rows:AuditRow[];next:string|null};
-const kinds:[AuditKind,string][]=[['changes','everything'],['people','people and access'],['workflows','workflows'],['settings','settings'],['requests','requests'],['looks','looks at private pages'],['all','everything, and what NounIQ did itself']];
+const size=12;
 const can:Record<string,string>={initiator:'ask',provider:'do the work',manager:'decide',designer:'change settings',agent:'work as an agent'};
 type Cause=Record<string,unknown>;
 export type Happened=Pick<AuditRow,'definition'|'revision'|'number'|'event'>&{about?:string|null;team?:string|null};
@@ -22,7 +22,8 @@ export const words:Record<string,Say>={
   'service.update_withdrawn':r=>'took back a note about '+name(r)+'.','service.update_response':r=>'answered a note about '+name(r)+'.',
   'schedule.created':r=>'made a plan: '+name(r)+' starts by itself.','schedule.paused':r=>'stopped the plan for '+name(r)+'.','schedule.resumed':r=>'started the plan for '+name(r)+' again.','schedule.rescheduled':r=>'moved the next '+name(r)+'.','schedule.started':r=>'started '+name(r)+' because of a plan.','schedule.blocked':r=>'could not start '+name(r)+'.',
   'membership.roles_changed':(r,c)=>'changed what '+(r.about??'somebody')+' can do. Now: '+rolesOf(c.to)+'.','membership.email_changed':(_,c)=>'changed the email address for sign-in. '+(c.from===c.to?'It still ends with @'+c.to+'.':'It ended with @'+c.from+'. Now it ends with @'+c.to+'.'),'membership.email_rules_changed':(_,c)=>listWords(c),'membership.suspended':r=>'took all access away from '+(r.about??'somebody')+'.','membership.restored':r=>'gave '+(r.about??'somebody')+' the access back.',
-  'invitation.created':(_,c)=>'made a code for somebody who can '+(can[String(c.role)]??'come in')+'.'+(c.domain?' Only one address at '+c.domain+' can use it.':''),'invitation.redeemed':()=>'joined with a code.','invitation.revoked':()=>'stopped a code.',
+  'invitation.created':(_,c)=>(c.sent?'sent an invite to somebody who can ':'made a code for somebody who can ')+(can[String(c.role)]??'come in')+'.'+(c.domain?' Only one address at '+c.domain+' can use it.':''),'invitation.redeemed':()=>'joined.','invitation.sent_again':()=>'sent an invite again. The old link stopped.','invitation.revoked':(_,c)=>c.sent?'canceled an invite.':'canceled a code.',
+  'person.added':r=>'added '+(r.about??'a person')+' to the list of people.','person.updated':r=>'changed the details of '+(r.about??'a person')+'.','person.deleted':()=>'deleted a person without an account.','person.imported':(_,c)=>'added '+(c.count??'some')+' people from a file.',
   'team.created':()=>'made a team.','team.member_added':r=>'put '+(r.about??'somebody')+' in '+(r.team??'a team')+'.','team.member_removed':r=>'took '+(r.about??'somebody')+' out of '+(r.team??'a team')+'.','team.capacity_changed':r=>'changed the hours of '+(r.about??'somebody')+' in '+(r.team??'a team')+'.','team.capacity_ended':r=>'stopped the hours of '+(r.about??'somebody')+' in '+(r.team??'a team')+'.',
   'provider.limits_changed':r=>'changed how much work '+(r.about??'somebody')+' gets.','reporting_line.updated':(r,c,who)=>c.manager?'made '+who(c.manager)+' the manager of '+(r.about??'somebody')+'.':'took away the manager of '+(r.about??'somebody')+'.','approval_group.saved':()=>'changed a group that decides.','approval_group.member_removed':r=>'took '+(r.about??'somebody')+' out of a group that decides.',
   'identity.mapping_changed':(r,c)=>(c.objectId?'connected ':'disconnected ')+(r.about??'somebody')+(c.objectId?' to':' from')+' a Microsoft account.','directory.dispatch_paused':()=>'turned the Microsoft connection off.','directory.dispatch_resumed':()=>'turned the Microsoft connection on.',
@@ -59,36 +60,51 @@ function open(r:AuditRow):Destination|undefined{
   if(/^(retention|messages)\./.test(r.event))return to('Administration','Safety');
   if(/^portal\./.test(r.event))return to('Administration','Portal');
 }
-const dayOf=(at:string)=>{const w=when(at,true).split(', ')[0];return w;},clock=(at:string)=>new Date(at).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+// The short name of an action, as in other logs: "Request approved". An event without a name here gets one from its own words.
+const actions:Record<string,string>={'draft.saved':'Workflow changed','version.published':'Workflow published','membership.roles_changed':'Role changed','membership.suspended':'Access removed','membership.restored':'Access restored','membership.email_changed':'Sign-in email changed','membership.email_rules_changed':'Email rules changed',
+  'invitation.created':'Invite created','invitation.sent_again':'Invite sent again','invitation.redeemed':'Invite accepted','invitation.revoked':'Invite canceled','provider.limits_changed':'Work limits changed','reporting_line.updated':'Manager changed','directory.created':'Record added','directory.updated':'Record changed',
+  'noun.schema_published':'Record type changed','mail.retry_requested':'Email sent again','delivery.retry_requested':'Receipt asked again','provider.message':'Message to requester','requester.message':'Message from requester','information.requested':'Question asked','information.received':'Question answered','information.reminded':'Question asked again',
+  'information.withdrawn':'Question taken back','run.started':'Request sent','run.completed':'Request closed','run.cancelled':'Request stopped','run.rejected':'Request declined','approval.approved':'Request approved','approval.rejected':'Request declined by manager','approval.voted':'Vote given','approval.delegated':'Decision passed on','task.claimed':'Task taken',
+  'task.released':'Task given back','task.reassigned':'Task assigned','task.unrouted':'Task without a person','task.escalated':'Task late','audit.page_viewed':'Audit log viewed','audit.exported':'Audit log exported','audit.member_access_viewed':'Access list viewed','audit.execution_viewed':'Request steps viewed','audit.custody_viewed':'Loans viewed',
+  'coverage.scheduled':'Out of office set','coverage.ended':'Out of office ended'};
+export function actionName(event:string){
+  const plain=event.replace(/^audit\./,'').replace(/^run\./,'request.').replace(/[._]+/g,' ');
+  return actions[event]??plain[0].toUpperCase()+plain.slice(1);
+}
+const roleNames:Record<string,string>={initiator:'Requester',provider:'Support staff',manager:'Manager',agent:'AI agent'};
+const areas:[AuditKind,string][]=[['people','People and access'],['workflows','Workflows'],['settings','Settings'],['requests','Requests'],['looks','Private pages viewed'],['all','Everything, with automatic steps']];
+const dates:[string,string][]=[['1','Last day'],['7','Last 7 days'],['90','Last 90 days'],['0','All time']];
+const start={find:'',date:'30',who:'',action:'',area:'',at:'0',entry:''};
 
-export function WhoChanged({base,actor,go}:{base:string;actor:string;go:Go}){
-  const names=useResource<Names>(base+'admin-names'),[kind,setKind]=useState<AuditKind>('changes'),[person,setPerson]=useState(''),[days,setDays]=useState(7),[text,setText]=useState('');
-  const [rows,setRows]=useState<AuditRow[]>(),[next,setNext]=useState<string|null>(null),[shown,setShown]=useState(''),a=useAction(),[error,setError]=useState('');
-  const filter={search:text.trim(),kind,...(person?{person}:{}),...(days?{days}:{})},key=JSON.stringify(filter);
+export function AuditLog({base,actor,go}:{base:string;actor:string;go:Go}){
+  const names=useResource<Names>(base+'admin-names'),[f,set]=useAddress(start),[data,setData]=useState<AuditPage>(),[asked,setAsked]=useState(''),[error,setError]=useState(''),a=useAction();
+  const page=Math.max(0,parseInt(f.at)||0),days=[1,7,30,90].includes(+f.date)?+f.date:0,kind=areas.find(([k])=>k===f.area)?.[0]??'changes';
+  const filter={search:f.find.trim(),kind,...(f.who?{person:f.who}:{}),...(days?{days}:{}),...(f.action?{event:f.action}:{})},key=JSON.stringify({...filter,page});
   useEffect(()=>{
     let live=true;
-    const timer=setTimeout(()=>void api<Page>(base+'audit/search',{...JSON.parse(key),before:null,exportPage:false}).then(p=>{if(live){setRows(p.rows);setNext(p.next);setError('');}},e=>{if(live)setError((e as Error).message);}),250);
+    const timer=setTimeout(()=>void api<AuditPage>(base+'audit/table',JSON.parse(key)).then(p=>{if(live){setData(p);setAsked(key);setError('');}},e=>{if(live)setError((e as Error).message);}),200);
     return ()=>{live=false;clearTimeout(timer);};
   },[base,key]);
-  const older=()=>void a.act(async()=>{const p=await api<Page>(base+'audit/search',{...filter,before:next,exportPage:false});setRows([...rows??[],...p.rows]);setNext(p.next);});
-  // The file starts at the first line that you see, also when something new happened after that.
+  const narrow=(patch:Partial<typeof start>)=>set({entry:'',at:'0',...patch});
+  // The file starts at the newest entry that fits, not only at the ones on this page.
   const save=()=>void a.act(async()=>{
-    const first=rows?.[0];if(!first)return;
-    const p=await api<Page>(base+'audit/search',{...filter,before:(BigInt(first.seq)+1n).toString(),exportPage:true}),url=URL.createObjectURL(new Blob([JSON.stringify(p.rows,null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download='nouniq-audit-'+first.seq+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return 'The newest lines are in your downloads.';
+    const p=await api<{rows:AuditRow[]}>(base+'audit/search',{...filter,before:null,exportPage:true}),url=URL.createObjectURL(new Blob([JSON.stringify(p.rows,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='nouniq-audit-log.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return 'The newest '+p.rows.length+' entries that fit are in your downloads.';
   });
-  const who=(id:unknown)=>id===actor?'you':names.data?.people.find(p=>p.actor===id)?.name??'somebody',groups=new Map<string,AuditRow[]>();
-  for(const r of rows??[]){const day=dayOf(r.occurred_at);groups.set(day,[...groups.get(day)??[],r]);}
-  return <div className="flex flex-col gap-stack"><Heading title="Who changed what" lead="Nobody can edit this list. Not even you."><Button variant="outline" disabled={a.busy||!rows?.length} onClick={save}><Download size={18}/>Download</Button></Heading>
-    <div role="group" aria-label="What the list shows" className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-ask">Show <Pick who label="What" value={kind} change={v=>setKind(v as AuditKind)}>{kinds.map(([k,label])=><option key={k} value={k}>{label}</option>)}</Pick> from <Pick who label="Who" value={person} change={setPerson}><option value="">anybody</option>{names.data?.people.map(p=><option key={p.actor} value={p.actor}>{p.name}{p.actor===actor?' (you)':''}</option>)}</Pick> in{' '}
-      <Pick who label="Days" value={String(days)} change={v=>setDays(+v)}><option value="1">the last day</option><option value="7">the last 7 days</option><option value="30">the last 30 days</option><option value="90">the last 90 days</option><option value="0">all time</option></Pick> about <Input className={pill+' placeholder:font-semibold'} aria-label="Words" placeholder="anything" maxLength={180} value={text} onChange={e=>setText(e.target.value)}/></div>
-    <Feedback error={error||names.error}/>{a.notice}{rows?.length===0&&<Sheet><p role="status" className="m-0 text-muted">Nothing here. Pick more days, or a different person.</p></Sheet>}
-    {[...groups].map(([day,list])=><Sheet key={day} title={day} id={'day-'+day.replace(/\W/g,'-')}><Rows label={day}>{list.map(r=>{
-      let cause:Cause={};try{const c=JSON.parse(r.cause);if(c&&typeof c==='object')cause=c;}catch{/* Many causes are one word, not a list. */}
-      const own=r.authority==='worker',me=r.actor===actor,to=open(r),act=words[r.event]?.(r,cause,who)??'did “'+r.event.replace(/[._]/g,' ')+'” for '+name(r)+'.',say=me?act.replace(/^looks after/,'look after').replace(/^decides /,'decide ').replace(/^follows /,'follow '):act;
-      return <RowItem key={r.seq} shape={<><time dateTime={r.occurred_at} className="w-18 flex-none text-sm text-muted max-sm:hidden">{clock(r.occurred_at)}</time>{own?<Shape noun="process"><Gear/></Shape>:<Face name={r.name}/>}</>} title={<span className="font-normal"><strong className="font-semibold">{own?'NounIQ':me?'You':r.name?firstName(r.name):'Somebody who left'}</strong> {say}</span>}
-        detail={<>{typeof cause.reason==='string'&&cause.reason}<span className="sm:hidden"> {clock(r.occurred_at)}</span></>} label={'Details of '+(me?'you':r.name??'NounIQ')+' '+say} open={()=>setShown(shown===r.seq?'':r.seq)} below={shown===r.seq&&<dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-2xl bg-shell p-4 text-sm wrap-anywhere [&_dd]:m-0">
-          <dt>Event</dt><dd>{r.event}</dd><dt>Person</dt><dd>{r.name??r.actor}</dd><dt>As</dt><dd>{r.authority}</dd><dt>Workflow</dt><dd>{r.definition}, version {r.revision}</dd>{r.run&&<><dt>Request</dt><dd>{r.run}</dd></>}{r.node&&<><dt>Step</dt><dd>{r.node}</dd></>}<dt>Cause</dt><dd>{r.cause}</dd><dt>Number</dt><dd>{r.seq}</dd></dl>}>
-        {to&&<Button variant="outline" size="sm" aria-label={'See it: '+say} onClick={()=>go(to)}>See it</Button>}</RowItem>;})}</Rows></Sheet>)}
-    {next&&<Button variant="outline" className="self-start" disabled={a.busy} onClick={older}>Show older ones</Button>}</div>;
+  const who=(id:unknown)=>id===actor?'you':names.data?.people.find(p=>p.actor===id)?.name??'somebody';
+  const read=(r:AuditRow)=>{
+    let cause:Cause={};try{const c=JSON.parse(r.cause);if(c&&typeof c==='object')cause=c;}catch{/* Many causes are one word, not a list. */}
+    return {own:r.authority==='worker',say:words[r.event]?.(r,cause,who)??'did “'+r.event.replace(/[._]/g,' ')+'” for '+name(r)+'.',action:r.event==='invitation.created'&&cause.sent?'Invite sent':actionName(r.event),reason:typeof cause.reason==='string'?cause.reason:r.event.startsWith('invitation.')&&typeof cause.role==='string'&&roleNames[cause.role]?'Role: '+roleNames[cause.role]:'',item:r.about??r.team??(typeof cause.reference==='string'?cause.reference:/^(People|Organization|Workspace membership|Workspace access|Audit history|Directory|Equipment custody)$/.test(r.definition)?'':r.definition+(r.number?', version '+r.number:r.run?', '+r.run.slice(0,8):''))};
+  };
+  const shown=data?.rows.find(r=>r.seq===f.entry),entry=shown&&read(shown),to=shown&&open(shown),events=[...new Set([...(data?.events??[]),...(f.action?[f.action]:[])])].map(e=>[e,actionName(e)] as const).sort((x,y)=>x[1].localeCompare(y[1])),wide=shown?' xl:hidden':'';
+  return <div className={'flex flex-col gap-4 '+(shown?besidePanel:'')}><ListTitle title="Audit log" note={<>{data&&data.matched.toLocaleString()+(data.matched===1?' entry. ':' entries. ')}Nobody can change or delete them.</>}><Button variant="outline" disabled={a.busy||!data?.matched} onClick={save}><Download size={18}/>Export log</Button></ListTitle>
+    <Feedback error={error||names.error}/>{a.notice}
+    <TableBox label="Audit log" find="Search the log" term={f.find} search={find=>narrow({find})} filtered={f.date!=='30'||!!(f.who||f.action||f.area)} clear={()=>narrow({find:'',date:'30',who:'',action:'',area:''})} page={pageFrom(data?.page,page,asked!==key)} size={size} matched={data?.matched} turn={n=>set({at:String(n),entry:''})} loading={asked!==key}
+      filters={<><Filter name="Date" all="Last 30 days" value={f.date==='30'?'':f.date} change={date=>narrow({date:date||'30'})} options={dates}/><Filter name="Person" value={f.who} change={who=>narrow({who})} options={(names.data?.people??[]).map(p=>[p.actor,p.name+(p.actor===actor?' (you)':'')] as const)}/><Filter name="Action" value={f.action} change={action=>narrow({action})} options={events}/><Filter name="Area" value={f.area} change={area=>narrow({area,action:''})} options={areas}/></>}
+      empty={<p className="m-0 text-muted">There are no entries in the last 30 days.</p>} head={<><th scope="col" aria-sort="descending"><Sorted down>Time</Sorted></th><th scope="col">Person</th><th scope="col">Action</th><th scope="col" className={wide}>Item</th><th scope="col" className={wide}>Reason</th></>}>
+      {data?.rows.map(r=>{const e=read(r);return <tr key={r.seq}><th scope="row" className="whitespace-nowrap"><To onClick={()=>set({entry:r.seq},true)}><time dateTime={r.occurred_at}>{when(r.occurred_at,true)}</time></To></th><td data-label="Person"><span className="inline-flex items-center gap-2.5">{e.own?<Shape noun="process" size="xs"><Gear/></Shape>:<Face name={r.name} size="xs"/>}{e.own?'NounIQ':r.name??'Somebody who left'}</span></td>
+        <td data-label="Action">{e.action}</td><td data-label="Item" className={'wrap-anywhere'+wide}>{e.item}</td><td data-label="Reason" className={'wrap-anywhere'+wide}>{e.reason}</td></tr>;})}</TableBox>
+    <SidePanel title="Log entry" open={!!shown} close={()=>set({entry:''})} footer={to&&<Button color="primary" onClick={()=>go(to)}>Open item</Button>}>{shown&&entry&&<><p className="m-0 text-ask"><strong>{entry.own?'NounIQ':shown.name??'Somebody who left'}</strong> {entry.say}</p>
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 wrap-anywhere [&_dd]:m-0 [&_dt]:text-muted"><dt>Time</dt><dd>{new Date(shown.occurred_at).toLocaleString()}</dd>{entry.reason&&<><dt>Reason</dt><dd>{entry.reason}</dd></>}<dt>Event</dt><dd>{shown.event}</dd><dt>Person</dt><dd>{shown.name??shown.actor}</dd><dt>As</dt><dd>{shown.authority}</dd><dt>Workflow</dt><dd>{shown.definition}, version {shown.revision}</dd>
+        {shown.run&&<><dt>Request</dt><dd>{shown.run}</dd></>}{shown.node&&<><dt>Step</dt><dd>{shown.node}</dd></>}<dt>Cause</dt><dd>{shown.cause}</dd><dt>Number</dt><dd>{shown.seq}</dd></dl></>}</SidePanel></div>;
 }

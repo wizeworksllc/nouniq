@@ -10,6 +10,8 @@ Build the full NounIQ platform. Use milestones to sequence engineering and track
 - Preserve one governed history. Design distinct surfaces for requester intent/progress, provider tasks, manager decisions/blockers and administrator configuration. Follow the [experience architecture](docs/03-experience/EXPERIENCE-ARCHITECTURE.md).
 - Implement every visual graph operation with a keyboard and structured-list path. Show the current responsibility and next action. Follow the [builder](docs/03-experience/WORKFLOW-BUILDER.md) and [brand standards](docs/06-brand/BRAND-STANDARDS.md), including light/dark readability, Inter and the approved four distinct silhouettes.
 
+Every workspace page must follow the [page standards](docs/03-experience/PAGE-STANDARDS.md) and the version 2 boards. Read them before you add or change a page. Compare the page with its board before you call it done. If a page needs something that the standards do not allow, ask the owner first.
+
 Use SilicaUI components for workspace controls and the equivalent SilicaUI classes on plain HTML account forms. Define shared theme values in `src/silica.css`. Keep page layouts and workflow-specific geometry in the page stylesheets. See [ADR-003](docs/00-governance/ADR-003-DESIGN-SYSTEM.md).
 
 ## Code and data

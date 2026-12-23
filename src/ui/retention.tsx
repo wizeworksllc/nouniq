@@ -51,7 +51,7 @@ function Ready({base,now,dirty}:{base:string;now:Policy;dirty:boolean}){
     {list&&(total?<><Rows>{list.messages.length>0&&<RowItem title={'Messages of '+count(list.messages.length,'closed request')} detail={<Numbers list={list.messages.map(m=>m.run)}/>}/>}
         {list.files.length>0&&<RowItem title={count(list.files.length,'file')+' of closed requests'} detail={<Numbers list={list.files.map(f=>f.run)}/>}/>}
         {list.drafts>0&&<RowItem title={count(list.drafts,'request')+' that nobody sent'} detail="Only the owner could see them."/>}</Rows>
-      <p className="m-0 text-sm text-muted">The list “Who changed what” stays. Old backups still have these things.{list.protectedFiles?' '+count(list.protectedFiles,'file')+' must stay, so we left '+(list.protectedFiles===1?'it':'them')+' out.':''}</p>
+      <p className="m-0 text-sm text-muted">The list “Audit log” stays. Old backups still have these things.{list.protectedFiles?' '+count(list.protectedFiles,'file')+' must stay, so we left '+(list.protectedFiles===1?'it':'them')+' out.':''}</p>
       <label className={tick}><Checkbox color="primary" checked={sure} disabled={a.busy} onChange={e=>setSure(e.target.checked)}/>I looked at the list. Delete all of it. I cannot get it back.</label>
       <div className="flex flex-wrap gap-2"><Button color="error" disabled={!sure||a.busy||dirty} onClick={remove}>Delete them now</Button><Button variant="ghost" onClick={()=>setList(undefined)}>Cancel</Button></div></>:<p role="status" className="m-0">Nothing is old enough now.</p>)}
     {rules&&!total&&<Button variant="outline" className="self-start" disabled={a.busy||dirty} onClick={()=>void a.act(look)}>{list?'Look again':'Look at the list'}</Button>}{a.notice}</Sheet>;
