@@ -15,7 +15,7 @@ import {saveCopy} from './workflow-transfer.tsx';
 
 export function Changes({base,name,go}:{base:string;name:string;go:Go}){
   const all=useWorkflow(base,name);
-  return all.loaded?<Review key={all.loaded.draft.revision} base={base} name={name} all={all.loaded} reload={all.reload} go={go}/>:<div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Workflows</BackLink><Feedback error={all.error}/>{!all.error&&<p role="status" className="m-0">{all.missing?'This workflow is not here anymore.':'One moment…'}</p>}</div>;
+  return all.loaded?<Review key={all.loaded.draft.revision} base={base} name={name} all={all.loaded} reload={all.reload} go={go}/>:<div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Processes</BackLink><Feedback error={all.error}/>{!all.error&&<p role="status" className="m-0">{all.missing?'This workflow is not here anymore.':'One moment…'}</p>}</div>;
 }
 const moved='Somebody else changed this workflow. Load it again and look at it first.';
 function Review({base,name,all,reload,go}:{base:string;name:string;all:Loaded;reload:()=>Promise<void>;go:Go}){

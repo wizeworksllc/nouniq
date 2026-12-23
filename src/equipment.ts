@@ -1,4 +1,5 @@
 import type {PoolClient} from 'pg';
+import {pageOf} from './page-of.ts';
 import {isCalendarDate} from './intake.ts';
 import {InvalidPublication,record as audit,type Command,type Identity} from './kernel.ts';
 
@@ -105,11 +106,13 @@ export async function reviewLoans({db,who}:Command,filter:string,term:string,pag
     FROM kernel.equipment_loans l JOIN kernel.directory_records d ON (d.tenant,d.id)=(l.tenant,l.asset)
     JOIN kernel.people p ON (p.tenant,p.actor)=(l.tenant,l.borrower)`+loanJoin+`
     WHERE l.tenant=$1 AND l.returned_at IS NULL AND strpos(lower(concat_ws(' ',d.title,d.reference,p.name)),lower($3))>0
-  ) SELECT * FROM loans WHERE CASE $4
+  ),picked AS MATERIALIZED (SELECT * FROM loans WHERE CASE $4
     WHEN 'overdue' THEN due<today WHEN 'pending' THEN requested IS NOT NULL AND NOT "returning"
     WHEN 'week' THEN due::date BETWEEN today::date AND today::date+6 WHEN 'unset' THEN due IS NULL
-    WHEN 'returning' THEN "returning" ELSE true END
-    ORDER BY (requested IS NOT NULL AND NOT "returning") DESC,due NULLS LAST,issued_at,loan LIMIT 21 OFFSET $5`,
-    [who.tenant,who.actor,term,filter,page*20]);
-  return {rows:rows.slice(0,20),more:rows.length>20};
+    WHEN 'returning' THEN "returning" ELSE true END),
+    n AS (SELECT count(*)::int AS matched,least($5::int,greatest(0,(count(*)::int-1)/20)) AS page FROM picked)
+    SELECT n.matched,n.page,p.* FROM n LEFT JOIN picked p ON true
+    ORDER BY (requested IS NOT NULL AND NOT "returning") DESC,due NULLS LAST,issued_at,loan LIMIT 20 OFFSET (SELECT page*20 FROM n)`,
+    [who.tenant,who.actor,term,filter,page]);
+  return pageOf(rows,r=>r.loan);
 }

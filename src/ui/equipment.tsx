@@ -1,9 +1,10 @@
-import {Button,NativeSelect,Input,SearchInput,Collapse,CollapseTitle,CollapseContent} from '@wizeworks/silicaui-react';
-import {Heading,numberWords,Pic,RowItem,Rows,Sheet,sinceDay,Tag,when} from './parts.tsx';
+import {Button,Input,NativeSelect,Collapse,CollapseTitle,CollapseContent,Tabs,TabsList,TabsTab} from '@wizeworks/silicaui-react';
+import {numberWords,Pic,RowItem,Rows,sinceDay,Tag,when} from './parts.tsx';
+import {Filter,ListTitle,TableBox} from './table.tsx';
 import type {TermAction} from '../equipment.ts';
 import {Turns} from './setting-page.tsx';
 import {useState} from 'react';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 
 type Option={id:string;title:string;reference:string;loan:string|null};
 export function EquipmentWork({base,run,node,reloadTask,who}:{who:string;base:string;run:string;node:string;reloadTask:()=>Promise<void>}){
@@ -73,21 +74,24 @@ export function LoanActions({base,row,reload,manager=false,notify}:{notify?:(mes
 
 type Reminders={overdue:number;soon:number;pending:number};
 
-const loanFilters=[['all','Everything'],['pending','They want more time'],['overdue','Late'],['week','Back in 7 days'],['unset','No date'],['returning','On the way back']];
+const loanFilters:[string,string][]=[['pending','They want more time'],['overdue','Late'],['week','Back in 7 days'],['unset','No date'],['returning','On the way back']];
 // Things that people borrowed. A manager sets the day, and says yes or no to more time.
-export function LoanReview({base}:{base:string}){
-  const [filter,choose]=useState('all'),[term,search]=useState(''),[page,go]=useState(0),[notice,notify]=useState('');
-  const summary=useResource<Reminders>(base+'equipment/team-reminders',30000),s=summary.data,params=new URLSearchParams({filter,term,page:String(page)});
-  const list=useResource<{rows:Loan[];more:boolean}>(base+'equipment/review?'+params,30000),things=(n:number)=>n===1?'One thing':numberWords(n)+' things';
-  const title=!s?'Things on loan':s.pending?(s.pending===1?'One person wants':numberWords(s.pending)+' people want')+' more time.':s.overdue?things(s.overdue)+(s.overdue===1?' is':' are')+' late.':s.soon?things(s.soon)+' must come back this week.':'No thing is late.';
-  return <div className="flex flex-col gap-stack"><Heading title={title} lead="A person keeps the thing until your team writes down that it came back."/><Feedback error={list.error||summary.error} message={notice}/>
-    <Sheet title="On loan now" id="equipment-loans"><div className="flex flex-wrap items-center gap-2.5"><SearchInput className="min-w-0 flex-[1_1_14rem] sm:max-w-md" aria-label="Find a thing or a person" placeholder="Find a thing or a person" maxLength={100} value={term} onValueChange={v=>{search(v.slice(0,100));go(0);}}/>
-      <NativeSelect className="w-auto" aria-label="Show" value={filter} onChange={e=>{choose(e.target.value);go(0);}}>{loanFilters.map(([v,name])=><option key={v} value={v}>{name}</option>)}</NativeSelect></div>
-      {!list.data?!list.error&&<p role="status" className="m-0">One moment…</p>:!list.data.rows.length?<p role="status" className="m-0 text-muted">{term||filter!=='all'||page?'Nothing matches.':'Nobody has a thing on loan.'}</p>:<Rows>{list.data.rows.map(r=>{
+// A manager has two lists of things: all of them, and the ones that somebody borrowed.
+export function ThingTabs({on,go}:{on:'all'|'loan';go:(view:'all'|'loan')=>void}){
+  return <Tabs value={on} onValueChange={v=>go(v as 'all'|'loan')}><TabsList aria-label="Which things"><TabsTab value="all">All things</TabsTab><TabsTab value="loan">On loan</TabsTab></TabsList></Tabs>;
+}
+export function LoanReview({base,all}:{base:string;all?:()=>void}){
+  const [filter,choose]=useState(''),[term,search]=useState(''),[page,go]=useState(0),[notice,notify]=useState('');
+  const summary=useResource<Reminders>(base+'equipment/team-reminders',30000),s=summary.data,params=new URLSearchParams({filter:filter||'all',term,page:String(page)});
+  const list=useResource<{rows:Loan[];matched:number;page:number}>(base+'equipment/review?'+params,30000,base+'loans'),things=(n:number)=>n===1?'One thing':numberWords(n)+' things';
+  const note=!s?'':s.pending?(s.pending===1?'One person wants':numberWords(s.pending)+' people want')+' more time.':s.overdue?things(s.overdue)+(s.overdue===1?' is':' are')+' late.':s.soon?things(s.soon)+' must come back this week.':'No thing is late.';
+  return <div className="flex flex-col gap-4"><ListTitle title={all?'Things':'Things on loan'} note={note}/>{all&&<ThingTabs on="loan" go={v=>{if(v==='all')all();}}/>}<Feedback error={list.error||summary.error} message={notice}/>
+    <TableBox label="On loan now" find="Search things or people" term={term} search={v=>{search(v);go(0);}} filtered={!!filter} clear={()=>{search('');choose('');go(0);}} page={pageFrom(list.data?.page,page,list.updating)} size={20} matched={list.data?.matched} turn={go} loading={list.updating}
+      filters={<Filter name="Status" value={filter} change={v=>{choose(v);go(0);}} options={loanFilters}/>} empty={<p className="m-0 text-muted">Nobody has a thing on loan.</p>}><Rows>{list.data?.rows.map(r=>{
         const late=!!r.due&&r.due<r.today;return <RowItem key={r.loan+r.revision} shape={<Pic text={r.title} kind="asset"/>} title={r.title} detail={(r.borrower??'Somebody')+' has it since '+sinceDay(r.issued_at)+'. Number '+r.reference+'.'+(r.requested?' They want it until '+sinceDay(r.requested+'T12:00:00')+'.':'')}>
           <Tag tone={late?'error':r.requested?'warning':'neutral'}>{r.returning?'On the way back':!r.due?'No date':(late?'Late since ':'Back by ')+sinceDay(r.due+'T12:00:00')}</Tag>
-          <LoanActions row={r} base={base} notify={notify} manager reload={async()=>{await Promise.all([list.reload(),summary.reload()]);}}/></RowItem>;})}</Rows>}
-      {(page>0||list.data?.more)&&<nav aria-label="More things on loan" className="flex gap-2"><Button variant="outline" disabled={!page} onClick={()=>go(page-1)}>Back</Button><Button variant="outline" disabled={!list.data?.more} onClick={()=>go(page+1)}>More</Button></nav>}</Sheet></div>;
+          <LoanActions row={r} base={base} notify={notify} manager reload={async()=>{await Promise.all([list.reload(),summary.reload()]);}}/></RowItem>;})}</Rows></TableBox>
+    <p className="m-0 text-sm text-muted">A person keeps the thing until your team writes down that it came back.</p></div>;
 }
 
 export function receipt(row:Loan){

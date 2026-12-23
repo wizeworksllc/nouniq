@@ -9,7 +9,9 @@ import {loanFields,loanJoin} from './equipment.ts';
 export type LookupRole='provider'|'designer';
 export const thingFilters=['all','loan','late','shelf'] as const;
 export type ThingFilter=typeof thingFilters[number];
-export type LookupQuery={term:string;page:number;filter:ThingFilter};
+export const placeFilters=['all','jobs','used','unused'] as const;
+export type PlaceFilter=typeof placeFilters[number];
+export type LookupQuery={term:string;page:number;filter:ThingFilter;place?:PlaceFilter};
 
 // active: can sign in. invited: got the email, and did not join yet. none: is only in the list. stopped: the access is taken away.
 export const accountStates=['active','invited','none','stopped'] as const;
@@ -22,7 +24,7 @@ export type PersonRow={actor:string;name:string;job:string|null;manager:string|n
 export type Job={run:string;title:string;definition:string;request_type:string|null;requester:string|null;instructions:string;due_at:string|null;waiting:boolean};
 export type Held={loan:string;asset:string;reference:string;title:string;issued_at:string;due:string|null;today:string};
 export type PersonCard=PersonRow&{manager_id:string|null;email:string|null;phone:string|null;team:string|null;revision:number;requests:number;jobs:Job[];things:Held[]};
-export type PlaceRow={id:string;reference:string;title:string;jobs:number};
+export type PlaceRow={id:string;reference:string;title:string;archived:boolean;only:string|null;jobs:number};
 export type PlaceCard=Omit<PlaceRow,'jobs'>&{jobs:Job[]};
 export type ThingRow={id:string;reference:string;title:string;holder:string|null;holder_id:string|null;keeper:string|null;keeper_id:string|null;since:string|null;due:string|null;today:string;jobs:number;archived:boolean};
 export type Turn={loan:string;borrower:string;issued_at:string;issued_by:string|null;returned_at:string|null;returned_by:string|null;due:string|null};
@@ -65,9 +67,6 @@ const personJoin=(role:LookupRole)=>`FROM kernel.people p LEFT JOIN kernel.repor
   LEFT JOIN LATERAL (SELECT i.id,i.role FROM kernel.invites i WHERE ${role==='designer'} AND i.tenant=p.tenant AND i.address=p.email AND ${waitingInvite} ORDER BY i.id LIMIT 1) inv ON true
   WHERE p.tenant=$1 AND $2::text IS NOT NULL AND NOT 'worker'=ANY(ms.roles) AND (${role==='designer'} OR p.actor LIKE 'person:%' OR cardinality(ms.roles)>0)`;
 export const peoplePage=12;
-// The number beside People in the menu is the same as the number on the page.
-export const everybody=`SELECT p.actor FROM kernel.people p WHERE p.tenant=$1 AND NOT EXISTS(SELECT FROM kernel.memberships m WHERE (m.tenant,m.actor)=(p.tenant,p.actor) AND m.role='worker')
-  UNION ALL SELECT i.id::text FROM kernel.invites i WHERE i.tenant=$1 AND ${waitingInvite} AND NOT EXISTS(SELECT FROM kernel.people p WHERE p.tenant=i.tenant AND p.email=i.address)`;
 export function findPeople({db,who}:Command,role:LookupRole,q:LookupQuery,f:PeopleFilter={}){
   const people=`SELECT x.*,x.team_ids AS teams_in FROM (SELECT ${personFields},p.name||' '||concat_ws(' ',p.job,p.email,boss.name) AS words,
     ARRAY(SELECT m.team FROM kernel.team_members m WHERE (m.tenant,m.actor)=(p.tenant,p.actor))||p.team AS team_ids ${personJoin(role)}) x`;
@@ -99,11 +98,12 @@ export function personRequests({db,who}:Command,actor:string,q:LookupQuery,state
 }
 
 export function findPlaces({db,who}:Command,role:LookupRole,q:LookupQuery){
-  return paged<PlaceRow>(db,`SELECT d.id,d.reference,d.title,(SELECT count(*)::int FROM (${myJobs}) j WHERE ${about('d.id')}) AS jobs,d.title||' '||d.reference AS words
-    FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind='place' AND ${open(role)}`,'s.title,s.id','true',[who.tenant,who.actor,q.term],q.page);
+  const keep:Record<PlaceFilter,string>={all:'true',jobs:'s.jobs>0',used:'NOT s.archived',unused:'s.archived'};
+  return paged<PlaceRow>(db,`SELECT d.id,d.reference,d.title,d.archived,(SELECT c.name FROM kernel.people c WHERE (c.tenant,c.actor)=(d.tenant,d.custodian)) AS only,(SELECT count(*)::int FROM (${myJobs}) j WHERE ${about('d.id')}) AS jobs,d.title||' '||d.reference AS words
+    FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind='place' AND ${open(role)}`,'s.archived,s.title,s.id',keep[q.place??'all'],[who.tenant,who.actor,q.term],q.page);
 }
 export async function readPlace({db,who}:Command,role:LookupRole,id:string):Promise<PlaceCard>{
-  const place=(await db.query(`SELECT d.id,d.reference,d.title FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind='place' AND d.id=$3 AND ${open(role)}`,[who.tenant,who.actor,id])).rows[0];
+  const place=(await db.query(`SELECT d.id,d.reference,d.title,d.archived,(SELECT c.name FROM kernel.people c WHERE (c.tenant,c.actor)=(d.tenant,d.custodian)) AS only FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind='place' AND d.id=$3 AND ${open(role)}`,[who.tenant,who.actor,id])).rows[0];
   if(!place)throw Error('Workspace record unavailable');
   return {...place,jobs:await jobsAbout(db,who,id)};
 }

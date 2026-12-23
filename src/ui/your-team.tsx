@@ -6,9 +6,10 @@ import type {LoadPerson,TeamLoad} from '../team-load.ts';
 import {api,Feedback} from './common.tsx';
 import type {Frame} from './frame.tsx';
 import {LoadBar,loadWords,useLoad} from './give.tsx';
-import {Face,firstName,Heading,listOf,numberWords,RowItem,Rows,Sheet,Strip} from './parts.tsx';
+import {Face,firstName,listOf,numberWords,RowItem,Rows,Sheet,Strip} from './parts.tsx';
 import {Fold} from './service-report.tsx';
 import {loadTitle,useMove} from './stuck.tsx';
+import {cut,Filter,ListTitle,TableBox,useAddress} from './table.tsx';
 import {Dispatch,homeZone,Shifts,TeamHistory,TeamRoom} from './team-tools.tsx';
 
 const hours=(minutes:number)=>{const h=Math.max(.5,Math.round(minutes/30)/2);return h+(h===1?' hour':' hours');};
@@ -21,11 +22,13 @@ function Note({p}:{p:LoadPerson}){
 }
 export function YourTeam({base,w,section,go}:{base:string;w:Frame['w'];section:string;go:Frame['go']}){
   const load=useLoad(base),move=useMove(base,load),d=load.data,on=d?.people.filter(p=>p.on).length??0,waiting=d?.teams.filter(t=>t.waiting)??[],jobs=waiting.reduce((n,t)=>n+t.waiting,0),[giving,setGiving]=useState(0);
-  if(!d)return <div className="flex flex-col gap-stack"><Heading title="Your team"/><Feedback error={load.error} message={load.error?'':'One moment…'}/></div>;
-  if(!d.teams.length||!d.people.length)return <div className="flex flex-col gap-stack"><Heading title="You have no team yet." lead="An administrator makes a team and puts people in it. Then you see here who has too much work."/>{w.roles.includes('designer')&&<Button color="primary" className="self-start" onClick={()=>go({role:'designer',view:'People'})}>Make a team</Button>}</div>;
-  return <div className="flex flex-col gap-stack"><Heading title={loadTitle(d)} lead={move.go?'Move one job, and the work is fair again.':on===d.people.length?'Everybody is at work now.':numberWords(on)+' of '+d.people.length+(on===1?' is':' are')+' at work now.'}>{move.go&&<Button color="primary" disabled={move.busy} onClick={move.go}>Move {move.title} to {move.to}</Button>}</Heading>{move.notice}
-    <Sheet title="Today" id="today"><Rows>{d.people.map(p=><RowItem wide key={p.actor} shape={<Face name={p.name}/>} title={p.name} detail={p.skills.join(', ')||p.teams.map(t=>d.teams.find(x=>x.id===t)?.name).filter(Boolean).join(', ')||undefined}>
-      <span className="w-75 max-lg:w-40 max-md:min-w-0 max-md:flex-1"><LoadBar p={p}/></span><span className="min-w-28 text-base-content">{loadWords(p)}</span><span className="min-w-0 max-md:w-full md:w-56 md:text-right"><Note p={p}/></span></RowItem>)}</Rows></Sheet>
+  const [f,set]=useAddress({find:'',team:'',at:'0'}),narrow=(patch:Partial<typeof f>)=>set({...patch,at:'0'});
+  if(!d)return <div className="flex flex-col gap-stack"><ListTitle title="Your team"/><Feedback error={load.error} message={load.error?'':'One moment…'}/></div>;
+  if(!d.teams.length||!d.people.length)return <div className="flex flex-col gap-stack"><ListTitle title="Your team"/><p className="m-0">You have no team yet. An administrator makes a team and puts people in it. Then you see here who has too much work.</p>{w.roles.includes('designer')&&<Button color="primary" className="self-start" onClick={()=>go({role:'designer',view:'People'})}>Make a team</Button>}</div>;
+  const look=f.find.trim().toLowerCase(),found=d.people.filter(p=>(p.name+' '+p.skills.join(' ')).toLowerCase().includes(look)&&(!f.team||p.teams.includes(f.team))),shown=cut(found,Math.max(0,parseInt(f.at)||0),12);
+  return <div className="flex flex-col gap-4"><ListTitle title="Your team" count={d.people.length} note={loadTitle(d)+' '+(move.go?'Move one job, and the work is fair again.':on===d.people.length?'Everybody is at work now.':numberWords(on)+' of '+d.people.length+(on===1?' is':' are')+' at work now.')}>{move.go&&<Button color="primary" disabled={move.busy} onClick={move.go}>Move {move.title} to {move.to}</Button>}</ListTitle>{move.notice}
+    <TableBox label="Today" find="Search people" term={f.find} search={find=>narrow({find})} filtered={!!f.team} clear={()=>narrow({find:'',team:''})} page={shown.page} size={12} matched={found.length} turn={n=>set({at:String(n)})} filters={<Filter name="Team" value={f.team} change={team=>narrow({team})} options={d.teams.map(t=>[t.id,t.name] as const)}/>} empty={null}><Rows>{shown.rows.map(p=><RowItem wide key={p.actor} shape={<Face name={p.name}/>} title={p.name} detail={p.skills.join(', ')||p.teams.map(t=>d.teams.find(x=>x.id===t)?.name).filter(Boolean).join(', ')||undefined}>
+      <span className="w-75 max-lg:w-40 max-md:min-w-0 max-md:flex-1"><LoadBar p={p}/></span><span className="min-w-28 text-base-content">{loadWords(p)}</span><span className="min-w-0 max-md:w-full md:w-56 md:text-right"><Note p={p}/></span></RowItem>)}</Rows></TableBox>
     {jobs>0&&<Strip icon={Inbox} actions={<Button color="paper" onClick={()=>{setGiving(giving+1);requestAnimationFrame(()=>document.getElementById('give-out')?.scrollIntoView({block:'start'}));}}>See who can take them</Button>}><p className="m-0"><strong>{numberWords(jobs)} {jobs===1?'job waits':'jobs wait'} in a team queue.</strong> {listOf(waiting.map(t=>t.name))} {waiting.length===1?'has':'have'} not taken {jobs===1?'it':'them'} yet.</p></Strip>}
     <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"><NextWeek d={d} tenant={w.tenant} change={w.roles.includes('designer')?()=>go({role:'designer',view:'People'}):undefined}/><WhatNext base={base} teams={d.teams} open={()=>go({role:'manager',view:'Plan'})}/></div>
     <section aria-label="More about your team" className="m-0 flex flex-col gap-2"><div id="give-out" className="scroll-mt-4"><Fold key={giving} start={giving>0} title="Give out the jobs that wait"><Dispatch base={base} teams={d.teams} reload={load.reload}/></Fold></div>

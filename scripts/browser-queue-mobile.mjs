@@ -136,20 +136,20 @@ try{
   const began=performance.now();
   for(let i=0;i<10;i++)await api(base+'start',{definition,version:1,key:randomUUID()});
   await open('provider','Team queue');
-  const nav=page.getByRole('navigation',{name:'More jobs'});
-  await button('More',nav).waitFor();
+  const nav=page.getByRole('navigation',{name:'Pages of team queue'});
+  const next=nav.getByRole('button',{name:/next/i});await page.getByText('1–10 of 11').waitFor({timeout:30000});
   console.log('Passed ten workflow starts to paged team queue in '+Math.round(performance.now()-began)+' ms including navigation.');
-  await activate(button('More',nav));
-  await nav.getByText('11 to 11 of 11').waitFor();
-  assert.ok(await button('More',nav).isDisabled());
-  await activate(button('Back',nav));
-  await page.getByLabel('Find in the team queue').fill(run.slice(0,8));
+  await activate(next);
+  await page.getByText('11–11 of 11').waitFor();
+  assert.ok(await next.isDisabled());
+  await activate(nav.getByRole('button',{name:/previous/i}));
+  await page.getByLabel('Search jobs').fill(run.slice(0,8));
   const take=page.getByRole('button',{name:new RegExp('^Take .*number '+run.slice(0,8))});
   await take.waitFor();
   // The job can be on the first page already, so it says nothing about the search. Wait until the other jobs are gone.
   await page.waitForFunction(()=>[...document.querySelectorAll('button')].filter(b=>/^Take /.test(b.getAttribute('aria-label')??b.textContent)).length===1);
   assert.equal(await page.getByRole('button',{name:/^Take /}).count(),1);
-  await inspect('filtered-queue',page.getByLabel('Find in the team queue'));
+  await inspect('filtered-queue',page.getByLabel('Search jobs'));
   await activate(take);
   await page.waitForURL('**q='+run);
   const detail=page.getByRole('region',{name:'This job'});

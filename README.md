@@ -12,7 +12,7 @@ docker compose up --build -d api
 
 Open [NounIQ on localhost](http://localhost:4310) and sign in or create a local account. The API, database and workflow worker come up together. Existing accounts can use the same credentials.
 
-Say what you need on the first page. Press **Ctrl K** to find a page, a request, a person or a thing. A person with more than one role changes the job at the top of the menu: **Ask for things**, **Do the work**, **Lead the team** or **Set up NounIQ**. [The guide to the new screens](docs/07-delivery/OPERATIONS-086.md) has a list of old and new names.
+Say what you need on the first page. Press **Ctrl K** to find a page, a request, a person or a thing. The side menu shows every page that you can open. **Back to work** leads from the ask page to your jobs. [The guide to the new screens](docs/07-delivery/OPERATIONS-086.md) has a list of old and new names.
 
 ## Service operations
 

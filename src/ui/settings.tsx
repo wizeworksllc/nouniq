@@ -5,7 +5,8 @@ import type {Settings as Data} from '../admin-page.ts';
 import {atList} from '../email-domains.ts';
 import {Feedback,useResource} from './common.tsx';
 import type {Destination,Go} from './frame.tsx';
-import {Heading,numberWords,onDay,Pic,RowItem,Rows,Section,Shape,Sheet,type Noun} from './parts.tsx';
+import {numberWords,onDay,Pic,RowItem,Rows,Section,Shape,Sheet,type Noun} from './parts.tsx';
+import {ListTitle} from './table.tsx';
 
 const at=(query:string):Destination=>({role:'designer',view:'Administration',query}),many=(n:number,one:string,more=one+'s')=>(n||'No')+' '+(n===1?one:more);
 type Need={noun:Noun;icon:LucideIcon;title:string;detail:string;act:string;to:Destination;name?:string};
@@ -38,7 +39,7 @@ function groups({facts:f,asks:a}:Data,manager:boolean):[string,Line[]][]{
       [KeyRound,'Microsoft accounts',f.mapped?many(f.mapped,'person','people')+' connected':'Not connected',at('Identities'),'entra identity directory object id dispatch'],
       ...(manager?[[CalendarOff,'Out of office',f.covers?many(f.covers,'person','people')+' away now':'Nobody is away now',{role:'manager',view:'Cover'},'holiday delegate approval'] as Line]:[])]],
     ['Services',[
-      [Route,'What people can ask for',many(f.live,'thing')+' live',{role:'designer',view:'Workflows'},'workflow catalog service builder template'],
+      [Route,'Processes',f.live+(f.live===1?' process live':' processes live'),{role:'designer',view:'Workflows'},'workflow catalog service builder template'],
       [Target,'Hours and promises','Who can ask, and how fast we answer',at('Services'),'service target policy review audience retire response resolution bulk'],
       [AlarmClock,'Requests that start by themselves',f.schedules?many(f.schedules,'plan')+' on':'None now',at('Automation'),'schedule automation timer recurring'],
       [Shapes,'Other kinds of things',f.types?many(f.types,'kind'):'Only places and things now',at('Records'),'record type noun custom field schema']]],
@@ -56,8 +57,8 @@ export function Settings({base,title,manager,go}:{base:string;title:string;manag
   const {data,error}=useResource<Data>(base+'settings',30000),[term,setTerm]=useState(''),look=term.trim().toLowerCase();
   const asks=data?cards(data):[],found=data?groups(data,manager).map(([name,lines])=>[name,lines.filter(([,title,detail,,words])=>(name+' '+title+' '+detail+' '+words).toLowerCase().includes(look))] as const).filter(([,lines])=>lines.length):[];
   const first=data&&!data.facts.live;
-  return <div className="flex flex-col gap-stack"><Heading title={!data?'Settings':asks.length?numberWords(asks.length)+(asks.length===1?' thing needs you.':' things need you.'):'Nothing needs you.'} lead={data&&(asks.length?'Everything else in '+title+' is running.':'Everything in '+title+' is running.')}>
-      <SearchInput className="w-full sm:w-72" aria-label="Find a setting" placeholder="Find a setting" value={term} onValueChange={setTerm}/></Heading><Feedback error={error}/>
+  return <div className="flex flex-col gap-stack"><ListTitle title="Settings" note={data&&(asks.length?numberWords(asks.length)+(asks.length===1?' thing needs you.':' things need you.')+' Everything else in '+title+' is running.':'Everything in '+title+' is running.')}>
+      <SearchInput className="w-full sm:w-72" aria-label="Search settings" placeholder="Search settings" value={term} onValueChange={setTerm}/></ListTitle><Feedback error={error}/>
     {!look&&asks.length>0&&<div className="grid gap-3.5 md:grid-cols-2" role="group" aria-label="Things that need you">{asks.map(c=><Card key={c.title} className="border-0 bg-note"><CardBody className="flex-row flex-wrap items-center gap-x-4 gap-y-3 p-4 md:px-5">{c.name?<Pic text={c.name}/>:<Shape noun={c.noun}><c.icon/></Shape>}
       <div className="min-w-0 flex-[1_1_11rem] wrap-anywhere"><h2 className="m-0 text-base font-semibold">{c.title}</h2><p className="m-0 text-sm">{c.detail}</p></div><Button variant="outline" aria-label={c.act+': '+c.title} onClick={()=>go(c.to)}>{c.act}</Button></CardBody></Card>)}</div>}
     {!look&&first&&<Sheet title="Start here" id="start-here" lead="Do these three things, and people can ask."><Rows>

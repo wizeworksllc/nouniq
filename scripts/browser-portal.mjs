@@ -659,7 +659,7 @@ try{
   assert.equal((await setup('withdrawals')).filter(w=>w.recovery).length,0);
   console.log('Passed blocked child receipt escalation, manager review and required verification assignment.');
   await openStaff('designer','Requests');
-  await staff.getByRole('combobox',exact('Which requests')).selectOption('failed');
+  await staff.getByRole('combobox',exact('Status')).selectOption('failed');
   await staff.getByText('It did not work',{exact:true}).first().waitFor();
   const repair=await setup('start',{definition:'Repair coordination',version:1,key:randomUUID(),answers:{}});
   await report('Check this delivery before closing.',{timeout:30000});

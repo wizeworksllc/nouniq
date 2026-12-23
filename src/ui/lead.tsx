@@ -14,6 +14,7 @@ import {YourTeam} from './your-team.tsx';
 
 // One page for each line of the manager menu. An address with a request number opens that request.
 export function Lead({base,view,query,section,name,w,go}:{base:string;view:string;query:string;section:string;name:string;w:Workspace;go:Frame['go']}){
+  const directory=w.roles.includes('designer')?'designer':w.roles.includes('provider')?'provider':undefined;
   switch(view){
     case '':return query?<OneRequest key={query} base={base} run={query} stop={false} go={go} me={name}/>:<OpenWork base={base} me={name} go={go} start={section==='Recent outcomes'?'done':section==='System waits'?'system':''}/>;
     case 'Withdrawal review':if(query)return <OneRequest key={query} base={base} run={query} stop go={go} me={name}/>;break;
@@ -23,7 +24,7 @@ export function Lead({base,view,query,section,name,w,go}:{base:string;view:strin
     case 'Reports':return <TimeGoes base={base} query={query} section={section} w={w} go={go}/>;
     case 'Ratings':return <Ratings base={base} open={section==='Experience'} go={go}/>;
     case 'Cover':return <Cover base={base} go={go}/>;
-    case 'Loans':return <LoanReview base={base}/>;
+    case 'Loans':return <LoanReview base={base} all={directory?()=>go({role:directory,view:'Things'}):undefined}/>;
     case 'Guides':return <Guides base={base} initial={query} canWrite/>;
   }
   return <Stuck base={base} w={w} go={go}/>;

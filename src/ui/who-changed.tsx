@@ -72,7 +72,7 @@ export function actionName(event:string){
   return actions[event]??plain[0].toUpperCase()+plain.slice(1);
 }
 const roleNames:Record<string,string>={initiator:'Requester',provider:'Support staff',manager:'Manager',agent:'AI agent'};
-const areas:[AuditKind,string][]=[['people','People and access'],['workflows','Workflows'],['settings','Settings'],['requests','Requests'],['looks','Private pages viewed'],['all','Everything, with automatic steps']];
+const areas:[AuditKind,string][]=[['people','People and access'],['workflows','Processes'],['settings','Settings'],['requests','Requests'],['looks','Private pages viewed'],['all','Everything, with automatic steps']];
 const dates:[string,string][]=[['1','Last day'],['7','Last 7 days'],['90','Last 90 days'],['0','All time']];
 const start={find:'',date:'30',who:'',action:'',area:'',at:'0',entry:''};
 

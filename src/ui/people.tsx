@@ -13,7 +13,7 @@ import {BackLink,Face,field,firstName,Pic,RowItem,Rows,Sheet,sinceDay,theDay,whe
 import {besidePanel,Filter,ListTitle,SidePanel,Sorted,State,TableBox,useAddress} from './table.tsx';
 import {To} from './task-sheet.tsx';
 
-type Props={base:string;role:LookupRole;initial:string;go:Go;canAsk:boolean};
+type Props={base:string;role:LookupRole;initial:string;go:Go;canAsk:boolean;lends?:boolean};
 type Rowed=Found<PersonRow>&{choices:{id:string;name:string}[]};
 const size=12,accounts:[AccountState,string][]=[['active','Active'],['invited','Invited'],['none','No account'],['stopped','Access removed']];
 export const roleLabels:[PersonRole,string][]=[['initiator','Requester'],['provider','Support staff'],['manager','Manager'],['designer','Administrator'],['agent','AI agent']];

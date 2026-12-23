@@ -91,7 +91,7 @@ try{
  // Reproduce a rate-limited lookup without weakening the server policy.
  await a.route('**/api/auth/get-session',route=>route.fulfill({status:429,headers:{'Retry-After':'1'},json:{message:'Session busy'}}),{times:1});
  await go('designer','Requests');
- await a.getByLabel('Which requests').selectOption('no_reply');
+ await a.getByRole('combobox',{name:'Status'}).selectOption('no_reply');
  await a.getByRole('button',{name:'See each step of '+definition+', number '+run.slice(0,8),exact:true}).waitFor();
  console.log('Requester and administrator found the reviewed no-reply closure.');
  const [reply]=await api(a,base+'reply-report/30');

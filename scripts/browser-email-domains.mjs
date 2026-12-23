@@ -72,7 +72,7 @@ try{
   assert.match((await mailTo(mail,'You have a NounIQ account already')).Text,/Nothing changed/);
 
   await boss.getByLabel('What is your company called?').fill('Kestrel Foods');await button(boss,'Open my workspace').click();
-  await heading(boss,'Nothing needs you.').waitFor();
+  await heading(boss,'Settings').waitFor();
   const {tenant}=(await api(boss,'/api/workspaces'))[0],base='/api/tenants/'+tenant+'/';
   await look(boss,'4-settings');
   await boss.getByRole('button',{name:/^Whose email fits/}).click();

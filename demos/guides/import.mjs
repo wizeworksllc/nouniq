@@ -5,11 +5,11 @@ import {button,label,heading,css,say,pause,show,click,see,type,upload} from '../
 const file=css('input[type=file][accept*=json]');
 export default (demo,more)=>({who:'Nadia',role:'designer',view:'Things',scenes:[
   {name:'Open the file box',steps:[
-    see(heading('9 things.')),
-    say('Open Things and tap From a file.'),
-    show(button('From a file'),1400),
-    click(button('From a file')),
-    see({role:'region',name:'Add many from a file'}),
+    see(heading('Things')),
+    say('Open Things and tap Import.'),
+    show(button('Import'),1400),
+    click(button('Import')),
+    see({role:'dialog',name:'Import places and things'}),
     say('One file can have up to 200 things and places. Get the example file first.',{wait:true}),
     show(css('a:has-text("Get an example file")'),2200),
     say('Put your things in it. Each one needs a number that no other thing has.',{wait:true})]},
@@ -25,9 +25,9 @@ export default (demo,more)=>({who:'Nadia',role:'designer',view:'Things',scenes:[
     say('Now NounIQ shows what is new, and what is here already.',{wait:true}),
     show(css('[role=status]:has-text("We add 4.")'),2600)]},
   {name:'Add them',steps:[
-    say('When the list looks right, tap Add them.'),
-    show(button('Add them'),1400),
-    click(button('Add them')),
+    say('When the list looks right, tap Add.'),
+    show(button('Add 4'),1400),
+    click(button('Add 4')),
     see(heading('12 things.')),
     type(label('Find a thing'),'tablet',90),
     see(css('button:has-text("Tablet for the warehouse") >> nth=0')),

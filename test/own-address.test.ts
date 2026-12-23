@@ -185,7 +185,7 @@ test('the admins get one email when the own address is live or stuck, and none a
   const live=(await k.claimMail(worker))!;
   assert.equal(live.recipient_email,email);assert.equal(live.hostname,hostname);assert.equal(live.run,null);
   assert.equal(await k.finishMail(worker,live,'sent'),true);
-  assert.equal((await k.mailHistory(a)).find(m=>m.event==='portal.address_live')?.definition,'Support page');
+  assert.equal(((await k.mailHistory(a)).rows).find(m=>m.event==='portal.address_live')?.definition,'Support page');
 
   // Stuck: the email says why. A second worker answer for the same lease adds no second email.
   await k.stopAddress(a);job=(await k.claimAddress(worker))!;await k.settleAddress(worker,job,{state:'removed'});

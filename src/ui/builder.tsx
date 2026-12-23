@@ -34,7 +34,7 @@ export function useWorkflow(base:string,name:string){
 export function Builder({base,name,go,onDirty}:{base:string;name:string;go:Go;onDirty:(dirty:boolean)=>void}){
   const all=useWorkflow(base,name);
   if(!all.loaded)return <div className="flex flex-col items-start gap-4 p-panel">
-    <Button variant="ghost" color="primary" onClick={()=>go({role:'designer',view:'Workflows'})}><ArrowLeft size={18}/>Workflows</Button>
+    <Button variant="ghost" color="primary" onClick={()=>go({role:'designer',view:'Workflows'})}><ArrowLeft size={18}/>Processes</Button>
     <Feedback error={all.error}/>{!all.error&&<p role="status" className="m-0">{all.missing?'This workflow is not here anymore.':'One moment…'}</p>}</div>;
   return <Editor key={name} base={base} {...all.loaded} reload={all.versions} go={go} onDirty={onDirty}/>;
 }
@@ -128,7 +128,7 @@ function Editor({base,draft,drafts,people,organization,versions,reload,go,onDirt
   const state=saving?'Saving…':conflict?'Somebody else changed it.':problem?'Not saved.':dirty?'Not saved yet.':saved?'Saved just now.':'Saved.';
   return <div className="flex min-h-dvh flex-col">
     <header className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-base-100 px-4 py-4 md:px-8">
-      <Button variant="ghost" className="btn-square -mr-1" aria-label="Back to workflows" disabled={saving} onClick={()=>leave('Workflows')}><ArrowLeft size={21}/></Button>
+      <Button variant="ghost" className="btn-square -mr-1" aria-label="Back to processes" disabled={saving} onClick={()=>leave('Workflows')}><ArrowLeft size={21}/></Button>
       <img src="/branding/nouniq-symbol-color.svg" alt="" className="h-9.5 max-sm:hidden"/>
       <div className="min-w-0 flex-[1_1_12rem]"><h1 className="m-0 text-section font-bold wrap-anywhere">{title}</h1>
         <p role="status" className="m-0 text-sm text-muted">{fresh?'Version '+next+', not live yet. ':'Version '+live.number+' is live. '}{state}</p></div>

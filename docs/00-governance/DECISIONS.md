@@ -70,3 +70,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-030 Decided 2026-12-22.** People has everybody at the company, also a person who never signs in. NounIQ sends an invite by email, and the person joins with the link. See [ADR-039](ADR-039-PEOPLE-AND-INVITES.md).
 
 **D-031 Decided 2026-12-22.** Every workspace page follows the page standards and the version 2 boards: one rule for what opens where, tables with search, filters and pages, dense work pages, and usual names. See [ADR-040](ADR-040-PAGE-STANDARDS.md).
+
+**D-032 Decided 2026-12-22.** One sidebar shows all pages that a person can open, in the groups Work, Directory, Manage and Review, with Settings at the bottom. Directory has People, Places, Things and Processes. See [ADR-041](ADR-041-SIDEBAR.md).

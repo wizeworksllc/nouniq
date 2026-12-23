@@ -2,26 +2,26 @@ import {Button,Input} from '@wizeworks/silicaui-react';
 import {Mail} from 'lucide-react';
 import {useState} from 'react';
 import {addressSubjects,mailSubjects} from '../mail-events.ts';
-import {api,Feedback,useAction,useResource} from './common.tsx';
+import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
-import {field,RowItem,Rows,Shape,Sheet,Tag,when,type Tone} from './parts.tsx';
+import {field,RowItem,Rows,Section,Shape,Sheet,Tag,when,type Tone} from './parts.tsx';
 import {Pick} from './sentence-fields.tsx';
 import {row,SettingPage,Turns,wide} from './setting-page.tsx';
+import {Filter,TableBox} from './table.tsx';
 
 type Notice={reports:{source:string;status:string;code:string;received_at:string}[];gateway:null|string;id:string;event:string;definition:string;recipient:string|null;state:string;attempts:number;problem:string|null;created_at:string};
 const gateway:Record<string,[string,Tone]>={bounced:['Came back','error'],delayed:['Late','warning'],delivered:['Arrived','primary'],conflicting:['Not sure','warning']},states:Record<string,[string,Tone]>={queued:['Waits','neutral'],sending:['On its way','neutral'],sent:['Sent','primary'],blocked:['Did not go out','error'],suppressed:['We do not send here','neutral']};
-const filters:Record<string,string>={all:'all emails',blocked:'emails that did not go out',bounced:'emails that came back',delayed:'late emails',conflicting:'emails we are not sure about',suppressed:'emails we do not send',delivered:'emails that arrived'};
+const filters:[string,string][]=[['delivered','Arrived'],['blocked','Did not go out'],['bounced','Came back'],['delayed','Late'],['conflicting','Not sure'],['suppressed','We do not send here']];
 export function MailPage({base,go}:{base:string;go:Go}){
-  const [filter,setFilter]=useState('all'),[page,setPage]=useState(0),[open,setOpen]=useState(''),list=useResource<Notice[]>(base+'mail?'+new URLSearchParams({filter,page:String(page)}),10000),a=useAction();
+  const [filter,setFilter]=useState(''),[term,setTerm]=useState(''),[page,setPage]=useState(0),[open,setOpen]=useState(''),list=useResource<{rows:Notice[];matched:number;page:number}>(base+'mail?'+new URLSearchParams({filter:filter||'all',term,page:String(page)}),10000,base+'mail'),a=useAction();
   return <SettingPage go={go} title="Email" lead="What we sent, and what came in and needs a person."><Incoming base={base}/>
-    <div role="group" aria-label="What the list shows" className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-ask sm:text-band">Show <Pick label="Which emails" value={filter} change={v=>{setFilter(v);setPage(0);}}>{Object.entries(filters).map(([v,label])=><option key={v} value={v}>{label}</option>)}</Pick></div>
-    <Feedback error={list.error}/>{a.notice}{list.data&&<Sheet title="Sent" id="sent-emails">{!list.data.length&&<p className="m-0 text-muted">There are no such emails.</p>}<Rows>{list.data.map(m=>{
+    <Feedback error={list.error}/>{a.notice}<Section title="Sent"/><TableBox label="Sent" find="Search emails" term={term} search={v=>{setTerm(v);setPage(0);}} filtered={!!filter} clear={()=>{setTerm('');setFilter('');setPage(0);}} page={pageFrom(list.data?.page,page,list.updating)} size={20} matched={list.data?.matched} turn={setPage} loading={list.updating}
+      filters={<Filter name="Status" value={filter} change={v=>{setFilter(v);setPage(0);}} options={filters}/>} empty={<p className="m-0 text-muted">We did not send an email yet.</p>}><Rows>{list.data?.rows.map(m=>{
       const [label,tone]=m.gateway?gateway[m.gateway]??[m.gateway,'neutral']:states[m.state]??[m.state,'neutral'],more=m.reports?.length>0||!!m.problem;
       return <RowItem key={m.id} shape={<Shape noun="process"><Mail/></Shape>} title={mailSubjects[m.event]??addressSubjects[m.event]??m.event} detail={'To '+(m.recipient??'somebody here')+', about “'+m.definition+'”. '+when(m.created_at,true)+(m.attempts>1?', '+m.attempts+' tries':'')} open={more?()=>setOpen(open===m.id?'':m.id):undefined} label={more?'Details of the email to '+(m.recipient??'somebody')+', '+when(m.created_at,true):undefined}
         below={open===m.id&&<div className="rounded-2xl bg-shell p-4 text-sm wrap-anywhere">{m.problem&&<p className="m-0">{m.problem}</p>}{m.reports?.map((r,i)=><p key={i} className="m-0">{when(r.received_at,true)}: {r.source} says “{r.status}”, {r.code}</p>)}</div>}><Tag tone={tone}>{label}</Tag>
-        {m.state==='blocked'&&<Button variant="outline" size="sm" disabled={a.busy} aria-label={'Send the email to '+(m.recipient??'somebody')+' again'} onClick={()=>void a.act(async()=>{const r=await api<{queued:boolean}>(base+'mail/retry',{id:m.id,attempts:m.attempts});await list.reload();changed();return r.queued?'We send it again.':'Somebody did this already.';})}>Send it again</Button>}</RowItem>;})}</Rows>
-      <Turns page={page} more={list.data.length===100} turn={setPage} label="More emails"/></Sheet>}</SettingPage>;
+        {m.state==='blocked'&&<Button variant="outline" size="sm" disabled={a.busy} aria-label={'Send the email to '+(m.recipient??'somebody')+' again'} onClick={()=>void a.act(async()=>{const r=await api<{queued:boolean}>(base+'mail/retry',{id:m.id,attempts:m.attempts});await list.reload();changed();return r.queued?'We send it again.':'Somebody did this already.';})}>Send it again</Button>}</RowItem>;})}</Rows></TableBox></SettingPage>;
 }
 
 type Held={id:string;source:string;message_key:string;reason:string;state:string;revision:number;updated_at:string};

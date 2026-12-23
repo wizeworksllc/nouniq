@@ -5,9 +5,9 @@ const step=n=>({role:'group',name:'Step '+n+' of 6'});
 export default ()=>({who:'Nadia',role:'designer',view:'Workflows',scenes:[
   {name:'Change the steps',steps:[
     say('Open requests keep the old rules. Only new ones use your change.'),
-    show(button('Open New laptop'),2400),
-    say('Open Workflows and then the workflow.',{wait:true}),
-    click(button('Open New laptop')),
+    show(button('New laptop'),2400),
+    say('Open Processes and then the process.',{wait:true}),
+    click(button('New laptop')),
     see(step(4)),
     say('Change the steps. Here, Theo gets one day to bring the laptop. NounIQ saves while you work.'),
     show(step(4),1800),
