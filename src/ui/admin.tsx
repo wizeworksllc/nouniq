@@ -29,7 +29,7 @@ const lookups={People,Places,Things};
 // One page for each line of the menu, and one page for each line of Settings.
 export function Admin({base,view,query,go,actor,w,onDirty}:Props){
   const Look=lookups[view as keyof typeof lookups];
-  if(Look)return <Look base={base} role="designer" initial={query} go={go} canAsk={w.roles.includes('initiator')}/>;
+  if(Look)return <Look base={base} role="designer" initial={query} go={go} canAsk={w.roles.includes('initiator')} lends={w.roles.includes('manager')}/>;
   switch(view){
     case 'Workflows':return <Workflows base={base} go={go}/>;
     case 'Build':return <Builder base={base} name={query} go={go} onDirty={onDirty}/>;

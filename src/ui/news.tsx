@@ -30,11 +30,15 @@ export function newsWords(m:News){
     default:return {title:mailSubjects[m.event]??m.event,detail:about};
   }
 }
-export function NewsPage({base,role,go}:{base:string;role:Role;go:Go}){
+// The news is the same for every role of the person. Only the questions to look at a process again belong to a role.
+export function NewsPage({base,role,roles,go}:{base:string;role:Role;roles:readonly Role[];go:Go}){
   const [unread,setUnread]=useState(false);
   const path=base+'inbox/'+role+(unread?'?unread=1':'');
   const box=useResource<News[]>(path,true),action=useAction();
-  const reviews=useResource<Review[]>(role==='initiator'?null:base+'service-reviews/'+role,60000);
+  const look=(r:Role)=>roles.includes(r)?base+'service-reviews/'+r:null;
+  const reviews=[['designer',useResource<Review[]>(look('designer'),60000)],['manager',useResource<Review[]>(look('manager'),60000)],['provider',useResource<Review[]>(look('provider'),60000)]] as const;
+  // Two roles can see the same review. It shows one time, for the role that can do more.
+  const checks=reviews.map(([r,list],i)=>[r,{...list,data:list.data?.filter(x=>!reviews.slice(0,i).some(([,l])=>l.data?.some(y=>y.id===x.id)))}] as const);
   const fresh=box.data?.filter(m=>!m.read).map(m=>m.id)??[];
   async function seen(ids:string[]){
     await api(path,{ids});window.dispatchEvent(new Event('nouniq-changed'));await box.reload();
@@ -51,6 +55,6 @@ export function NewsPage({base,role,go}:{base:string;role:Role;go:Go}){
         open={()=>void action.act(async()=>{if(!m.read)await seen([m.id]);go({role:m.role,view:notificationView(m.event),query:m.run});})}>
         <span className="text-sm max-md:hidden md:min-w-22"><When value={m.created_at}/></span><span className="size-2.5 rounded-full data-new:bg-warning" data-new={m.read?undefined:''}>{!m.read&&<span className="sr-only">New</span>}</span></RowItem>;})}</Rows></Sheet>;})}
     {box.data?.length===50&&<p className="m-0 text-sm text-muted">These are the newest 50{unread?' you have not seen':''}.</p>}
-    {role!=='initiator'&&<ServiceReviews base={base} role={role} list={reviews}/>}
+    {checks.map(([r,list])=>roles.includes(r)&&<ServiceReviews key={r} base={base} role={r} list={list}/>)}
     <p className="m-0 text-sm text-muted">Too many messages? <Button variant="link" onClick={()=>go({role,view:'You'})}>Choose what we send you</Button></p></div>;
 }

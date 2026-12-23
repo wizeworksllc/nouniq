@@ -68,7 +68,7 @@ test('overdue work escalates once, preserves the assigned person and queues mana
   assert.equal(results.filter(Boolean).length,1);
   assert.ok((await k.operations(as('m')))[0].escalated_at);
   assert.equal((await k.inspect(as('designer'),run)).history.filter(e=>e.event==='task.escalated').length,1);
-  assert.equal((await k.mailHistory(as('designer'))).filter(e=>e.event==='task.escalated').length,1);
+  assert.equal(((await k.mailHistory(as('designer'))).rows).filter(e=>e.event==='task.escalated').length,1);
   await k.complete(as('technician'),run,'verify');assert.equal(await k.escalate(as('local-worker')),false);
 });
 
@@ -85,13 +85,13 @@ test('mail leases fence stale acknowledgements and exhaustion supports an audite
     assert.equal(await k.finishMail(worker,first,'sent'),false);
     assert.equal(await k.finishMail(worker,next,'failed'),true);
   }
-  const [blocked]=await k.mailHistory(as('designer'));assert.equal(blocked.state,'blocked');assert.equal(blocked.attempts,3);
+  const [blocked]=(await k.mailHistory(as('designer'))).rows;assert.equal(blocked.state,'blocked');assert.equal(blocked.attempts,3);
   await assert.rejects(k.retryMail(as('requester'),blocked.id,3),/denied/);
   assert.equal(await k.retryMail(as('designer'),blocked.id,2),false);
   assert.equal(await k.retryMail(as('designer'),blocked.id,3),true);
   const retry=await k.claimMail(worker);assert.ok(retry);assert.equal(retry.id,first.id);
   await k.finishMail(worker,retry,'suppressed');
-  assert.equal((await k.mailHistory(as('designer')))[0].state,'suppressed');
+  assert.equal(((await k.mailHistory(as('designer'))).rows)[0].state,'suppressed');
   assert.equal((await k.inspect(as('designer'),run)).history.at(-1)?.event,'mail.retry_requested');
 });
 
@@ -100,7 +100,9 @@ test('gateway delivery evidence fences a stale lease and preserves later or conf
   t.after(async()=>{await Promise.all([f.close(),other.close()]);});
   await k.saveDraft(as('designer'),'Handoff',checklist);await k.publish(as('designer'),'Handoff',1);
   const run=await k.start(as('requester'),'Handoff',1,'notify');
-  const [m]=await k.mailHistory(as('designer'));
+  const [m]=(await k.mailHistory(as('designer'))).rows;
+  const found=await k.mailHistory(as('designer'),'all',9,m.run);assert.ok(found.matched>0&&found.page===0&&found.rows.every(r=>r.run===m.run),'A search finds the emails of one request');
+  assert.deepEqual(await k.mailHistory(as('designer'),'all',0,'no such person'),{matched:0,page:0,rows:[]});
   const report=(e:string,state:'bounced'|'delayed'|'delivered',code:string)=>k.mailReport(as('designer'),'gateway',e,m.id,state,code);
   await assert.rejects(report('early','delayed','4.0.0'),/unavailable/);
   const claim=await k.claimMail(as('local-worker'));assert.ok(claim);
@@ -112,11 +114,11 @@ test('gateway delivery evidence fences a stale lease and preserves later or conf
   assert.equal(await k.claimMail(as('local-worker')),null);
   await assert.rejects(report('1','bounced','5.1.1'),/different details/);
   await report('2','bounced','5.1.1');await report('3','delayed','4.2.0');
-  const [bounced]=await k.mailHistory(as('designer'),'bounced');
+  const [bounced]=(await k.mailHistory(as('designer'),'bounced')).rows;
   assert.equal(bounced.id,claim.id);assert.equal(bounced.state,'sent');assert.equal(bounced.reports.length,3);
-  assert.deepEqual(await k.mailHistory(as('designer'),'delayed'),[]);
+  assert.deepEqual((await k.mailHistory(as('designer'),'delayed')).rows,[]);
   await report('4','delivered','2.0.0');
-  assert.equal((await k.mailHistory(as('designer'),'conflicting'))[0].id,m.id);
+  assert.equal(((await k.mailHistory(as('designer'),'conflicting')).rows)[0].id,m.id);
   const h=(await k.inspect(as('designer'),run)).history.filter(e=>e.event.startsWith('mail.'));
   assert.equal(h.length,4);
 });

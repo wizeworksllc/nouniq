@@ -25,15 +25,16 @@ export function Filter({name,value,change,options,all='All'}:{name:string;value:
   return <NativeSelect className="field-sizing-content w-auto max-w-full font-semibold" aria-label={name} value={value} onChange={e=>change(e.target.value)}><option value="">{name}: {all}</option>{options.map(([v,label])=><option key={v} value={v}>{name}: {label}</option>)}</NativeSelect>;
 }
 const look='[&_:is(th,td)]:text-base [&_thead]:bg-shell [&_thead_th]:text-sm [&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_tr]:border-base-300 @2xl:[&_:is(th,td)]:py-2 @2xl:[&_:is(th,td)]:align-middle @2xl:[&_:is(th,td):first-child]:pl-4 @2xl:[&_:is(th,td):last-child]:pr-4 [&_tbody_th]:text-left';
+// Rows with their own buttons and forms come without a head.
 // Search and filters above the rows, the count and the pages below. The footer stays when there is one page, so the table does not jump.
 export function TableBox({label,find,term,search,filters,filtered,clear,head,children,page,size,matched,turn,empty,loading}:{label:string;find:string;term:string;search:(term:string)=>void;filters?:ReactNode;filtered:boolean;clear:()=>void;
-  head:ReactNode;children:ReactNode;page:number;size:number;matched?:number;turn:(page:number)=>void;empty:ReactNode;loading?:boolean}){
+  head?:ReactNode;children:ReactNode;page:number;size:number;matched?:number;turn:(page:number)=>void;empty:ReactNode;loading?:boolean}){
   const n=matched??0;
   return <Card role="region" aria-label={label} aria-busy={loading||undefined} className="overflow-hidden max-md:-mx-page max-md:rounded-none max-md:border-x-0">
     <div role="search" className="flex flex-wrap items-center gap-2 p-3 md:px-4"><SearchInput className="w-full sm:w-80" maxLength={100} aria-label={find} placeholder={find} value={term} onValueChange={search}/>{filters}
       {(filtered||term)&&<Button variant="ghost" color="primary" onClick={clear}>Clear filters</Button>}</div>
     {matched===undefined?<p role="status" className="m-0 px-4 py-8 text-muted">One moment…</p>:!n?<div role="status" className="flex flex-col items-start gap-2 border-t border-base-300 px-4 py-8">{filtered||term?<p className="m-0 text-muted">Nothing matches.</p>:empty}</div>:
-      <Table stack="2xl" className={look}><thead><tr>{head}</tr></thead><tbody>{children}</tbody></Table>}
+      !head?<div className="border-t border-base-300 px-4 py-1">{children}</div>:<Table stack="2xl" className={look}><thead><tr>{head}</tr></thead><tbody>{children}</tbody></Table>}
     <div className="border-t border-base-300 px-4 py-2"><Pages label={label} page={page} size={size} matched={n} turn={turn}/></div></Card>;
 }
 // The count on the left and the pages on the right, below each table.

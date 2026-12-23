@@ -1,11 +1,12 @@
 import {Button} from '@wizeworks/silicaui-react';
 import type {ReactNode} from 'react';
 import type {Go} from './frame.tsx';
-import {BackLink,Heading} from './parts.tsx';
+import {BackLink} from './parts.tsx';
+import {ListTitle} from './table.tsx';
 
 // One page below Settings: the way back, the title, and one sentence that says what the page is for.
 export function SettingPage({title,lead,actions,children,go}:{title:ReactNode;lead?:ReactNode;actions?:ReactNode;children:ReactNode;go:Go}){
-  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Administration'})}>Settings</BackLink><Heading title={title} lead={lead}>{actions}</Heading>{children}</div>;
+  return <div className="flex flex-col gap-4"><BackLink onClick={()=>go({role:'designer',view:'Administration'})}>Settings</BackLink><div><ListTitle title={title}>{actions}</ListTitle>{lead&&<p className="m-0 mt-1 max-w-prose text-muted">{lead}</p>}</div>{children}</div>;
 }
 export function Turns({page,more,turn,label='More of this list',newer='Newer',older='Older',disabled}:{page:number;more?:boolean;turn:(page:number)=>void;label?:string;newer?:string;older?:string;disabled?:boolean}){
   if(!page&&!more)return null;

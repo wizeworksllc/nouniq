@@ -1,7 +1,7 @@
 import {submitSignup} from './browser-signup.mjs';
 // Run against a dedicated local Compose project. Browser accounts use unique synthetic emails.
 import {launchBrowser} from './browser-launch.mjs';
-import {builderUrl,createWorkspace,find,menu,openStep,pageUrl,publish,row,saved,step,takeJob,unfold,yourAccount} from './browser-parts.mjs';
+import {builderUrl,createWorkspace,find,menu,openStep,pageUrl,publish,row,saved,step,unfold,yourAccount} from './browser-parts.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -255,7 +255,7 @@ async function verifyDirectoryWorkflow(admin,requester,provider,manager,workspac
   await button(admin,'Bring it in').click();
   await admin.getByText('It is here. Nobody sees it before you publish.').waitFor();
   await admin.goto(visit('designer','Workflows'));
-  await admin.getByRole('listitem').filter({hasText:'Imported directory workflow'}).getByText('Not live yet').first().waitFor();
+  await admin.getByRole('row').filter({hasText:'Imported directory workflow'}).getByText('Not live yet').first().waitFor();
 }
 async function verifyOnboarding(admin,requester,provider,manager,workspace,base){
   const service='New colleague onboarding',employee='Sam Morgan';
@@ -266,15 +266,14 @@ async function verifyOnboarding(admin,requester,provider,manager,workspace,base)
   for(const team of ['People operations','IT','Facilities'])await teams.getByRole('combobox',{name:'Who does the part of '+team,exact:true}).selectOption({label:'Sky'});
   await teams.getByLabel('Who says that all is ready').selectOption({label:'Robin'});
   await button(teams,'Make them and publish').click();
-  const workflows=admin.getByRole('region',{name:'Workflows'});
-  await workflows.getByRole('listitem').first().waitFor();
-  const more=workflows.getByRole('button',{name:/^Show \d+ more$/});if(await more.count())await more.click();
-  for(const name of [service,...['People operations','IT','Facilities'].map(t=>service+' · '+t)])await button(workflows,'Open '+name).waitFor();
+  const workflows=admin.getByRole('region',{name:'Processes',exact:true});
+  await workflows.getByRole('searchbox',{name:'Search processes'}).fill(service);
+  for(const name of [service,...['People operations','IT','Facilities'].map(t=>service+' · '+t)])await button(workflows,name).waitFor();
   if(process.argv.includes('--onboarding-exceptions')){
     const {onboardingExceptions}=await import('./browser-onboarding-exceptions.mjs');
     return onboardingExceptions({admin,requester,provider,manager,workspace,base,service,employee,api,button,origin,accessibility,askToCancel,unfold,pageUrl,row});
   }
-  await button(workflows,'Open '+service).click();
+  await button(workflows,service).click();
   const parts=await openStep(admin,2);
   const mapping=parts.getByRole('group',{name:'Answers for “'+service+' · IT”'});
   assert.equal(await mapping.getByRole('combobox',{name:'Where the answer comes from: Employee name'}).inputValue(),'newHire');
@@ -614,7 +613,7 @@ async function verifyCoverage(admin,requester,provider,manager,workspace,base){
   await manager.goto(visit('manager',{q:first}));
   await button(manager,'Yes, go ahead').waitFor();
   assert.equal((await api(provider,base+'approvals/coverage')).status,403);
-  await menu(manager,'Out of office').click();
+  await yourAccount(manager).click();await manager.getByRole('menuitem',{name:'Out of office'}).click();
   const plan=manager.getByRole('region',{name:'Pick who decides for you'}),out=manager.getByRole('region',{name:'Who decides for you',exact:true});
   await plan.getByLabel('Who decides for you').selectOption({label:'Morgan'});
   const today=await manager.evaluate(()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);});
@@ -906,10 +905,10 @@ async function verifyDisplay(admin,base){
   // One search finds the line with these words, on each page that has a list.
   const region=name=>main.getByRole('region',{name,exact:true});
   for(const [role,view,ready,box,term,list] of [
-    ['designer','Workflows',()=>button(main,'Open Laptop delivery'),null,'',null],
+    ['designer','Workflows',()=>button(main,'Laptop delivery'),'Search processes','Laptop delivery',()=>region('Processes').getByRole('rowheader')],
     ['designer','People',()=>region('People').locator('tbody tr').first(),'Search people','Morgan',()=>region('People').locator('tbody tr')],
     ['designer','Things',()=>button(main,'Design laptop'),'Search things','DL-001',()=>region('Things').getByRole('rowheader')],
-    ['designer','Places',()=>region('Places').getByRole('listitem').first(),null,'',null],
+    ['designer','Places',()=>region('Places').getByRole('rowheader').first(),'Search places','Maple',()=>region('Places').getByRole('rowheader')],
     ['initiator','Overview',()=>main.getByRole('region').first(),'What do you need?','delivery',()=>main.getByRole('button',{name:/^Ask for /})],
     ['initiator','My requests',()=>main.getByRole('heading',{name:'Nothing is open.'}),null,'',null],
     ['manager','',()=>region('Open requests').or(main.getByText('No open requests.')).first(),null,'',null]
@@ -963,18 +962,16 @@ async function verifyDisplay(admin,base){
 }
 
 async function verifyNavigation(admin,users){
-  const menus={initiator:['Ask','Your requests','Your things','Help'],provider:['My work','Team queue','People','Places','Things','Guides'],
-    manager:['Blocked requests','Your team','All open work','Guides','Things on loan','Reports','Feedback','Out of office'],
-    designer:['Workflows','Settings','Audit log','People','Places','Things']};
-  const jobs={initiator:'Ask for things',provider:'Do the work',manager:'Lead the team',designer:'Set up NounIQ'};
+  const asks=['Ask','Your requests','Your things','Help'],does=['My work','Team queue','People','Places','Things','Guides'],leads=['Blocked requests','All open work','Things','Your team','Guides','Reports','Feedback'];
+  // An owner sees the pages of every role in one menu. The other people see only their own.
+  const owns=['My work','Team queue','Blocked requests','All open work','People','Places','Things','Processes','Your team','Guides','Reports','Feedback','Audit log','Settings'];
   const tenant=(await api(admin,'/api/workspaces')).data[0].tenant;
-  for(const [who,page,roles] of [['admin',admin,['designer','manager','provider','initiator']],['requester',users.initiator,['initiator']],['provider',users.provider,['provider']],['manager',users.manager,['manager']]]){
-    for(const role of roles){
-      const labels=menus[role];
+  for(const [who,page,parts] of [['admin',admin,[['designer',owns],['initiator',asks]]],['requester',users.initiator,[['initiator',asks]]],['provider',users.provider,[['provider',does]]],['manager',users.manager,[['manager',leads]]]]){
+    for(const [role,labels] of parts){
       await page.goto(pageUrl(origin,tenant,role,role==='initiator'?'Overview':''));
       await menu(page,labels[0]).waitFor();
-      const shown=(await page.getByRole('navigation').getByRole('button').allTextContents()).map(n=>n.replace(/\d+$/,'')).filter(n=>menus[role].includes(n));
-      assert.deepEqual([...shown].sort(),[...labels].sort(),who+' '+role);
+      const shown=(await page.getByRole('navigation').getByRole('button').allTextContents()).map(n=>n.replace(/\d+$/,'')).filter(n=>n&&n!=='Ask for something');
+      assert.deepEqual(shown,labels,who+' '+role);
       for(const label of labels){
         const target=menu(page,label),title=page.getByRole('heading',{level:1}).first();
         await target.click();await title.waitFor();
@@ -1051,9 +1048,9 @@ async function verifyNavigation(admin,users){
         await menu(page,'Help').click();await button(page,'Ask a question').click();
         await page.getByRole('heading',{level:1,name:'Tell us what you need'}).waitFor();
         await page.getByLabel('Say it in a few words').waitFor();
-      }else if(roles.length>1){
+      }else if(parts.length>1){
         await button(page,'Ask for something').click();await menu(page,'Ask').waitFor();
-        await takeJob(page,jobs[role]);await menu(page,labels[0]).waitFor();
+        await button(page,'Back to work').click();await menu(page,labels[0]).waitFor();
       }
     }
   }
@@ -1061,23 +1058,23 @@ async function verifyNavigation(admin,users){
 async function verifyRequestEntry(admin,requester,provider,manager,workspace,base){
   const visit=(role,view='',extra={})=>pageUrl(origin,workspace.tenant,role,view,extra),main=requester.getByRole('main');
   const batch={format:'nouniq.directory.v1',records:[{kind:'place',reference:'RM-201',title:'Training room',custodian:null,archived:false}]};
-  const picked={name:'rooms.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(batch))},many=admin.getByRole('region',{name:'Add many from a file'});
+  const picked={name:'rooms.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(batch))},many=admin.getByRole('dialog',{name:'Import places and things'});
   await admin.goto(visit('designer','Places'));
-  await button(admin,'From a file').click();await many.locator('input[type=file]').setInputFiles(picked);
+  await button(admin,'Import').click();await many.locator('input[type=file]').setInputFiles(picked);
   await many.getByText('We add 1.',{exact:true}).waitFor();
-  await button(many,'Add them').click();await many.waitFor({state:'hidden'});
-  await admin.getByRole('region',{name:'Places',exact:true}).getByRole('button',{name:/^Training room/}).waitFor();
-  await button(admin,'From a file').click();await many.locator('input[type=file]').setInputFiles(picked);
+  await button(many,'Add 1').click();await many.waitFor({state:'hidden'});
+  await button(admin.getByRole('region',{name:'Places',exact:true}),'Training room').waitFor();
+  await button(admin,'Import').click();await many.locator('input[type=file]').setInputFiles(picked);
   await many.getByText('There is nothing new in it. 1 is here already.',{exact:true}).waitFor();
   assert.ok(await button(many,'Add them').isDisabled());
   await admin.goto(visit('designer','Things'));await button(admin,'Add thing').click();
   await admin.getByLabel('Number',{exact:true}).fill('LT-102');
   await admin.getByLabel('Name',{exact:true}).fill('Design laptop');
   await admin.getByRole('combobox',{name:'Who can see it'}).selectOption({label:'Only Riley'});
-  await button(admin,'Add it').click();
+  await button(admin.getByRole('dialog',{name:'Add thing'}),'Add thing').click();
   await admin.getByRole('heading',{level:1,name:'Design laptop'}).waitFor();
   await admin.reload();
-  await button(admin,'Change it').click();
+  await button(admin,'Edit').click();await admin.getByRole('dialog',{name:'Edit Design laptop'}).waitFor();
   assert.equal(await admin.getByLabel('Name',{exact:true}).inputValue(),'Design laptop');
   assert.equal(await admin.getByRole('combobox',{name:'Who can see it'}).locator('option:checked').innerText(),'Only Riley');
   await requester.goto(visit('initiator','New Request'));
@@ -1151,9 +1148,9 @@ async function verifyRequestEntry(admin,requester,provider,manager,workspace,bas
     const overview=await manager.context().newPage();
     try{
       await overview.goto(visit('manager','Loans'));
-      await overview.getByRole('heading',{level:1,name:'One person wants more time.'}).waitFor();
+      await overview.getByRole('heading',{level:1,name:'Things'}).waitFor();
       const loans=overview.getByRole('region',{name:'On loan now'});
-      await loans.getByRole('combobox',{name:'Show'}).selectOption('pending');
+      await loans.getByRole('combobox',{name:'Status'}).selectOption('pending');
       await loans.getByRole('listitem').filter({hasText:'Design laptop'}).waitFor();
       await button(loans,'Yes, keep it longer').waitFor();
       await overview.setViewportSize({width:320,height:860});
@@ -1355,9 +1352,9 @@ try {
   assert.equal(await surface(),dark,'Explicit dark appearance survives a reload');
   await look('Light');
   assert.equal(await surface(),light);
-  // Each job has its own menu, and the menu stays the same on every page of that job.
-  for(const [job,first] of [['Do the work','My work'],['Lead the team','Blocked requests'],['Set up NounIQ','Workflows']]){
-    await takeJob(admin,job);await menu(admin,first).waitFor();
+  // One menu has the pages of every role, and it stays the same on all of them.
+  {
+    const first='My work';await menu(admin,first).waitFor();
     const names=async()=>(await admin.getByRole('navigation').getByRole('button').allTextContents()).map(n=>n.replace(/\d+$/,'')).filter(Boolean);
     const destinations=await names();
     assert.ok(destinations.includes(first));
@@ -1368,14 +1365,14 @@ try {
       assert.deepEqual(await names(),destinations);
     }
   }
-  await menu(admin,'Settings').click();await admin.getByRole('heading',{level:1,name:/needs? you\.$/}).waitFor();
+  await menu(admin,'Settings').click();await admin.getByRole('heading',{level:1,name:'Settings'}).waitFor();
   await find(admin,'reports',/^Reports/);
   await admin.getByRole('heading',{level:1,name:'Reports'}).waitFor();
-  await admin.goBack();await admin.getByRole('heading',{level:1,name:/needs? you\.$/}).waitFor();
+  await admin.goBack();await admin.getByRole('heading',{level:1,name:'Settings'}).waitFor();
   await admin.goForward();await admin.getByRole('heading',{level:1,name:'Reports'}).waitFor();
   await admin.getByRole('main').getByRole('combobox',{name:'Show'}).first().selectOption('7');
   await admin.getByText('No request was finished in these 7 days.').waitFor();
-  await takeJob(admin,'Set up NounIQ');await menu(admin,'Workflows').waitFor();
+  await menu(admin,'Settings').click();await admin.getByRole('heading',{level:1,name:'Settings'}).waitFor();
   await accessibility(admin,'Settings');
   const workspace = (await api(admin, '/api/workspaces')).data[0],
     base = '/api/tenants/' + workspace.tenant + '/';
@@ -1527,7 +1524,7 @@ try {
     assert.equal(await admin.getByText(subject).count(),0);
     // A list keeps its filter in the address, and an old link still opens the same request.
     await button(admin,'All requests').click();
-    await admin.getByLabel('Which requests').selectOption('week');
+    await admin.getByRole('combobox',{name:'Status'}).selectOption('week');
     await row(admin.getByRole('region',{name:'Requests'}),'See each step of ').first().click();
     assert.equal(new URL(admin.url()).searchParams.get('q'),run);
     await admin.goto(pageUrl(origin,workspace.tenant,'designer','History',{trace:run}));await admin.getByRole('heading',{name:'Each step',exact:true}).waitFor();
@@ -1576,10 +1573,10 @@ try {
     for(let i=0;i<6;i++)assert.equal((await api(requester,base+'general-request',{key:randomUUID(),category:'asset',subject:'Extra '+i,details:'Extra work',context:'',files:[]})).status,200);
     await waitForRecord(manager,base+'open-work',d=>d.rows.filter(r=>r.title.startsWith('Extra ')&&r.kind==='humanTask').length===6,'six more requests');
     for(const r of (await api(manager,base+'open-work')).data.rows.filter(r=>r.title.startsWith('Extra ')))assert.equal((await api(manager,base+'route-team',{run:r.run,node:r.node,revision:r.assignment_revision,team:desk,reason:'More work.',id:randomUUID()})).status,200);
-    const look=first.getByRole('searchbox',{name:'Find in the team queue'});await look.waitFor({timeout:30000});
-    await button(first,'High or urgent').click();
-    await first.getByText('No job matches.',{exact:true}).waitFor();
-    await button(first,'Show everything').click();await waitForCount(take,7);
+    const look=first.getByRole('searchbox',{name:'Search jobs'});await look.waitFor({timeout:30000});
+    await first.getByRole('combobox',{name:'Priority'}).selectOption('urgent');
+    await first.getByText('Nothing matches.',{exact:true}).waitFor();
+    await button(first,'Clear filters').click();await waitForCount(take,7);
     await look.fill(run);await waitForCount(take,1);
     const original=await claim(first);
     await original.getByRole('list',{name:'What happened'}).getByText('Check dock power',{exact:true}).waitFor();
@@ -1610,7 +1607,7 @@ try {
       ['initiator',users.initiator,'My requests',null,pressed(need)],
       ['provider',users.provider,'','Find and sort',choice(users.provider,'Show','High or urgent','All work')],
       ['manager',users.manager,'','More filters',choice(users.manager,'Show','reply','')],
-      ['designer',admin,'Requests',null,choice(admin,'Which requests','week','all')]
+      ['designer',admin,'Requests',null,choice(admin,'Status','week','')]
     ]){
       const name='Saved '+role+' filters',url=pageUrl(origin,workspace.tenant,role,view);
       const visit=async()=>{await page.goto(url);await page.getByRole('main').waitFor();const more=open&&page.getByRole('button',{name:new RegExp('^'+open)});if(more){await more.waitFor();if(await more.getAttribute('aria-expanded')==='false')await more.click();}return unfold(page.getByRole('main'),'Your saved filters');};
@@ -2164,8 +2161,8 @@ try {
   assert.equal(await end(otherTab).inputValue(),'Saved before connection loss');
   // The page saves the last words when a person leaves.
   await end(otherTab).fill('Saved when I left');
-  await button(otherTab,'Back to workflows').click();
-  await button(otherTab,'Open '+incompleteName).waitFor();
+  await button(otherTab,'Back to processes').click();
+  await button(otherTab,incompleteName).waitFor();
   const preserved=await draftOf(otherTab,incompleteName);
   assert.equal(preserved.graph.nodes.find(n=>n.type==='end').outcome,'Saved when I left');
   assert.equal(preserved.published,null);

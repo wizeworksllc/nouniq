@@ -3,8 +3,7 @@ import {button,label,css,say,pause,show,click,see,type} from '../steps.mjs';
 // Elena goes on holiday. Nadia decides for her for one week.
 export default ()=>({who:'Elena',role:'manager',view:'Cover',scenes:[
   {name:'Fill in the sentence',steps:[
-    say('Do this before your holiday. Open Out of office.'),
-    show(button('Out of office'),2000),
+    say('Do this before your holiday. Tap your name, then Out of office.'),
     say('Fill in the sentence: who decides for you, from which day, until which day, and why.',{wait:true}),
     show({role:'combobox',name:'Who decides for you'},1600),
     show(label('First day'),1200),

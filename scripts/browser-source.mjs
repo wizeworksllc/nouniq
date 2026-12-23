@@ -123,7 +123,7 @@ try{
   await selectPackage(original);await button('Bring it in').click();
   await page.getByText('It is here. Nobody sees it before you publish.').waitFor();
   await at('designer','Workflows');
-  await page.getByRole('listitem').filter({hasText:'Signed incident copy'}).getByText(/Not live yet/).waitFor();
+  await page.getByRole('row').filter({hasText:'Signed incident copy'}).getByText(/Not live yet/).waitFor();
 
   const clients=Object.fromEntries(['monitor','budget','gateway'].map(name=>[name,
     createSourceClient({origin,source:name,keyId:'rotation-b',secret:secret.toString('hex')})]));
@@ -198,7 +198,7 @@ try{
   await incoming.getByRole('button',{name:'Open the email: Gateway could not verify the sender',exact:true}).waitFor();
   let notice;
   for(let attempt=0;attempt<80&&!notice;attempt++){
-    notice=(await api(base+'mail')).find(m=>m.run===accepted.run&&m.state==='sent');
+    notice=(await api(base+'mail?term='+accepted.run)).rows.find(m=>m.run===accepted.run&&m.state==='sent');
     if(!notice)await new Promise(resolve=>setTimeout(resolve,250));
   }
   assert.ok(notice,'SMTP accepted a notification for the signed intake');
@@ -207,7 +207,7 @@ try{
   assert.equal((await send('mail-delivery',{...report,code:'2.0.0'},'gateway')).status,400);
   assert.equal((await (await send('mail-delivery',report,'gateway')).json()).recorded,true);
   assert.equal((await (await send('mail-delivery',report,'gateway')).json()).recorded,false);
-  await page.getByLabel('Which emails').selectOption('bounced');
+  await page.getByRole('region',{name:'Sent',exact:true}).getByRole('combobox',{name:'Status'}).selectOption('bounced');
   const bounced=page.getByRole('region',{name:'Sent',exact:true}).getByRole('listitem').filter({hasText:'Came back'}).first();
   await bounced.getByRole('button',{name:/^Details of the email to /}).click();await bounced.getByText(/gateway says “bounced”, 5\.1\.1/).waitFor();
   console.log('Passed signed bounce correlation, invalid status rejection, replay and the administrator delivery filter.');
@@ -215,13 +215,13 @@ try{
   // Each list has its own address, so a person can keep or send the link. Old links use the old name of the page.
   for(const [view,filter] of [['Requests','open'],['History','processing'],['Requests','week'],['History','period-14']]){
     await at('designer',view,{q:filter});
-    const choice=page.getByRole('combobox',{name:'Which requests'});await choice.waitFor();
+    const choice=page.getByRole('combobox',{name:'Status'});await choice.waitFor();
     assert.equal(await choice.inputValue(),filter);
     await page.reload();await choice.waitFor();assert.equal(await choice.inputValue(),filter);
     if(filter==='week')await page.getByRole('button',{name:new RegExp('^See each step of '+definition)}).first().waitFor();
   }
   await at('designer','Overview');await page.getByRole('button',{name:/^All requests/}).click();
-  const list=page.getByRole('combobox',{name:'Which requests'});await list.selectOption('open');
+  const list=page.getByRole('combobox',{name:'Status'});await list.selectOption('open');
   await page.waitForURL('**q=open');await page.reload();await list.waitFor();assert.equal(await list.inputValue(),'open');
   assert.deepEqual(faults,[]);
   await at('designer','Import');
@@ -313,7 +313,7 @@ try{
     await provider.getByRole('textbox',{name:/^Write to /}).fill('Our team will inspect the screen at noon.');
     await provider.getByRole('button',{name:'Send',exact:true}).click();
     await provider.getByRole('list',{name:'What happened'}).getByText('Our team will inspect the screen at noon.').waitFor();
-    const update=(await api(base+'mail')).find(m=>m.run===accepted.run&&m.event==='provider.message');
+    const update=(await api(base+'mail?term='+accepted.run)).rows.find(m=>m.run===accepted.run&&m.event==='provider.message');
     assert.ok(update);
     const reply={...mail,authenticated:true,messageId:'shared-update',inReplyTo:'<'+update.id+'@nouniq.test>',body:'Please use the east entrance.'};
     for(let i=0;i<2;i++)assert.equal((await (await send('mail',reply,'gateway')).json()).run,accepted.run);

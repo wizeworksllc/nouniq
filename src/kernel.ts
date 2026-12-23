@@ -24,6 +24,7 @@ import type {PersonEntry} from './people-file.ts';
 import {spareTime,type Spare} from './spare-time.ts';
 import {draftPath,readPaths} from './request-path.ts';
 import {navCounts,type NavRole} from './nav-counts.ts';
+import {pageOf} from './page-of.ts';
 import {stuckList} from './stuck.ts';
 import {finishedWork,oneRequest,workPage,type WorkQuery} from './open-work.ts';
 import {dismissAlike,findAlike} from './look-alike.ts';
@@ -1318,23 +1319,25 @@ export class Kernel {
       FROM kernel.runs WHERE tenant=$1 GROUP BY definition ORDER BY definition`, [who.tenant])).rows);
   }
 
-  async executionPage(who:Identity,filter:ExecutionFilter,page:number){
+  async executionPage(who:Identity,filter:ExecutionFilter,page:number,term=''){
     return this.command(who,'designer',async ({db})=>{
       const dateRange=filter.startsWith('period-');
       const days=dateRange?Number(filter.slice(7)):0;
       const criteria=filter==='failed'?"r.closure_kind='failed'":filter==='no_reply'?"r.closure_kind='no_reply'":
         filter==='false_alarm'?"r.closure_kind='false_alarm'":filter==='open'?"r.state IN ('ready','waiting')":filter==='processing'?processingCriteria:
         filter==='week'?"completed.occurred_at>=date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'":
-        dateRange?"completed.occurred_at>=(((now() AT TIME ZONE 'UTC')::date-($3::int-1))::timestamp AT TIME ZONE 'UTC')":'true';
-      const list=await db.query(`SELECT r.run,r.definition,r.version,r.node,r.state,r.closure_kind,r.outcome,r.queued_at,r.wake_at,r.blocked_reason,r.waiting_signal,r.parent,
+        dateRange?"completed.occurred_at>=(((now() AT TIME ZONE 'UTC')::date-($4::int-1))::timestamp AT TIME ZONE 'UTC')":'true';
+      const list=await db.query(`WITH picked AS MATERIALIZED (SELECT r.run,coalesce(completed.occurred_at,r.queued_at) AS moved_at,r.definition,r.version,r.node,r.state,r.closure_kind,r.outcome,r.queued_at,r.wake_at,r.blocked_reason,r.waiting_signal,r.parent,
         t.kind,d.state AS delivery,extract(epoch FROM completed.occurred_at-started.occurred_at)::float8 AS duration
         FROM kernel.runs r LEFT JOIN kernel.tasks t ON (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node) AND t.completed_by IS NULL AND t.cancelled_at IS NULL
         LEFT JOIN kernel.deliveries d ON (d.tenant,d.run,d.node)=(r.tenant,r.run,r.node)
         LEFT JOIN kernel.events completed ON (completed.tenant,completed.run)=(r.tenant,r.run) AND completed.event='run.completed'
         LEFT JOIN kernel.events started ON (started.tenant,started.run)=(r.tenant,r.run) AND started.event='run.started'
-        WHERE r.tenant=$1 AND `+criteria+' ORDER BY coalesce(completed.occurred_at,r.queued_at) DESC,r.run LIMIT 26 OFFSET $2',
-        dateRange?[who.tenant,page*25,days]:[who.tenant,page*25]);
-      return {rows:list.rows.slice(0,25),more:list.rows.length>25};
+        WHERE r.tenant=$1 AND strpos(lower(r.definition||' '||r.run),lower($3))>0 AND `+criteria+`),
+        n AS (SELECT count(*)::int AS matched,least($2::int,greatest(0,(count(*)::int-1)/20)) AS page FROM picked)
+        SELECT n.matched,n.page,p.* FROM n LEFT JOIN picked p ON true ORDER BY p.moved_at DESC,p.run LIMIT 20 OFFSET (SELECT page*20 FROM n)`,
+        dateRange?[who.tenant,page,term,days]:[who.tenant,page,term]);
+      return pageOf(list.rows,r=>r.run);
     });
   }
 
@@ -2943,8 +2946,8 @@ export class Kernel {
     });
   }
 
-  async mailHistory(who:Identity,filter='all',page=0) {
-    return this.command(who,'designer',async ({db})=>(await db.query(`SELECT m.id,m.run,m.event,m.state,m.attempts,m.problem,
+  async mailHistory(who:Identity,filter='all',page=0,term='') {
+    return this.command(who,'designer',async ({db})=>pageOf((await db.query(`WITH picked AS MATERIALIZED (SELECT m.id,m.run,m.event,m.state,m.attempts,m.problem,m.seq,
       m.created_at,coalesce(r.definition,'Support page') AS definition,p.name AS recipient,g.gateway,
       coalesce((SELECT jsonb_agg(q ORDER BY q.received_at DESC,q.source,q.code) FROM (
         SELECT source,status,code,received_at FROM kernel.mail_reports x WHERE (x.tenant,x.mail)=(m.tenant,m.id)
@@ -2955,7 +2958,10 @@ export class Kernel {
         WHEN bool_or(status='bounced') THEN 'bounced' WHEN bool_or(status='delivered') THEN 'delivered'
         WHEN bool_or(status='delayed') THEN 'delayed' END AS gateway FROM kernel.mail_reports x WHERE (x.tenant,x.mail)=(m.tenant,m.id)) g
       WHERE m.tenant=$1 AND ($2='all' OR g.gateway=$2 OR m.state=$2)
-      ORDER BY (m.state='blocked') DESC,m.created_at DESC,m.seq DESC,m.id LIMIT 100 OFFSET $3`,[who.tenant,filter,page*100])).rows);
+        AND strpos(lower(concat_ws(' ',coalesce(r.definition,'Support page'),p.name,m.run)),lower($4))>0),
+      n AS (SELECT count(*)::int AS matched,least($3::int,greatest(0,(count(*)::int-1)/20)) AS page FROM picked)
+      SELECT n.matched,n.page,p.* FROM n LEFT JOIN picked p ON true
+      ORDER BY (p.state='blocked') DESC,p.created_at DESC,p.seq DESC,p.id LIMIT 20 OFFSET (SELECT page*20 FROM n)`,[who.tenant,filter,page,term])).rows,r=>r.id));
   }
 
   async retryMail(who:Identity,id:string,attempts:number) {

@@ -57,7 +57,7 @@ export function WorkflowTransfer({base,go}:{base:string;go:Go}){
     const live=updating&&publish;changed();await studio.reload();setFile(undefined);setSignature(undefined);setName('');again();
     return live?'The new version is live.':'It is here. Nobody sees it before you publish.';
   }
-  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Workflows</BackLink><Heading title="Bring a workflow in." lead="Use a file from another NounIQ workspace. To make such a file, open a workflow and tap “Versions”."/><Feedback error={studio.error||organization.error}/>
+  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Processes</BackLink><Heading title="Bring a workflow in." lead="Use a file from another NounIQ workspace. To make such a file, open a workflow and tap “Versions”."/><Feedback error={studio.error||organization.error}/>
     <Sheet label="The file"><form className="m-0 flex flex-col gap-5" onSubmit={e=>{e.preventDefault();void a.act(send);}}>
       <label className={field}>The file<FileInput accept=".json,application/json" disabled={a.busy||!studio.data||!organization.data} onChange={e=>{const picked=e.currentTarget.files?.[0];e.currentTarget.value='';pick(picked);}}/></label>
       {file&&<><p className="m-0">“{file.name}”, version {file.version}, {file.graph.nodes.length} steps.{file.format==='nouniq.workflow.v2'&&file.dependencies.length>0&&' It also brings '+listOf(file.dependencies.map(d=>'“'+d.name+'”'))+'.'}{signature&&' The file has a signature. We check it when you bring it in.'}</p>

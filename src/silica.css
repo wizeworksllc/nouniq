@@ -241,3 +241,9 @@ h1, h2, h3, strong { font-weight: 700; }
 .side { background-image: none; --sidebar-ink: var(--color-base-content); --sidebar-accent: var(--color-base-content); --color-base-100: #2e3a46; --color-base-200: #42515f; --color-neutral: #f8f6ee; --color-neutral-content: #26313b; }
 :root[data-theme="dark"] .side { --color-base-100: #121920; --color-base-200: #2b3743; }
 .side .sidebar-group-label { color: var(--color-muted); font-weight: 500; }
+/* All pages of an owner fit on a normal screen. On a smaller one the list scrolls, and a shadow says that there is more. */
+.side .sidebar-content { gap: .375rem; padding-block: .25rem .375rem; background: linear-gradient(var(--color-base-100) 40%,transparent) 0 0/100% 2.5rem no-repeat local, linear-gradient(transparent,var(--color-base-100) 60%) 0 100%/100% 2.5rem no-repeat local, linear-gradient(#0009,transparent) 0 0/100% .875rem no-repeat scroll, linear-gradient(transparent,#0009) 0 100%/100% .875rem no-repeat scroll; }
+.side .sidebar-group { gap: 0; }
+.side .sidebar-group-label { padding-block: .1875rem; }
+.side .sidebar-content .sidebar-item { padding-block: .3125rem; }
+@media(pointer:coarse) { .side .sidebar-content .sidebar-item { padding-block: .625rem; } }

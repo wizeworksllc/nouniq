@@ -130,7 +130,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
           ) : (
             <div key={w.tenant + '/' + role + '/' + revision} className="contents">
               <DisplayProvider scope={[user.id,w.tenant,role??'',view]}>
-              {view==='Inbox'&&role ? <NewsPage base={base} role={role} go={navigate}/> : view==='You' ? <YouPage base={base} w={w} name={user.name} user={user.id} role={role??'initiator'} go={navigate}/> :
+              {view==='Inbox'&&role ? <NewsPage base={base} role={role} roles={w.roles} go={navigate}/> : view==='You' ? <YouPage base={base} w={w} name={user.name} user={user.id} role={role??'initiator'} go={navigate}/> :
               role === 'designer' ? (
                 <Admin base={base} view={view} query={query} go={navigate} actor={user.id} w={w} onDirty={setDirty}/>
               ) : role === 'provider' ? (
@@ -153,7 +153,7 @@ function Work({base,view,query,name,w,go}:{base:string;view:string;query:string;
   if(view==='Team queue')return <TeamQueue base={base} target={query} go={go}/>;
   if(view==='Guides')return <Guides base={base} initial={query} canWrite={w.roles.includes('manager')}/>;
   const Look=lookups[view as keyof typeof lookups];
-  return Look?<Look base={base} role="provider" initial={query} go={go} canAsk={w.roles.includes('initiator')}/>:<MyWork base={base} initial={query} me={name} go={go}/>;
+  return Look?<Look base={base} role="provider" initial={query} go={go} canAsk={w.roles.includes('initiator')} lends={w.roles.includes('manager')}/>:<MyWork base={base} initial={query} me={name} go={go}/>;
 }
 const bare=(f:Frame)=>f.role==='designer'&&f.view==='Build';
 // People who ask get a bar at the top. People who do the work get a menu at the side.
@@ -164,7 +164,7 @@ function Chrome({f,children}:{f?:Frame;children:ReactNode}){
   return f?<Framed f={f}>{main}</Framed>:main;
 }
 function Framed({f,children}:{f:Frame;children:ReactNode}){
-  const [find,setFind]=useState(false),counts=useCounts(f.base,f.role),open=()=>setFind(true);
+  const [find,setFind]=useState(false),counts=useCounts(f.base,f.role,f.w.roles),open=()=>setFind(true);
   // The builder has its own bar and uses the whole screen.
   if(bare(f))return <>{children}<Finder f={f} open={find} change={setFind}/></>;
   return <><div className={f.role==='initiator'?'flex min-h-dvh flex-col':'flex min-h-dvh'}>{f.role==='initiator'?<TopBar f={f} counts={counts} find={open}/>:<SideNav f={f} counts={counts} find={open}/>}{children}</div>

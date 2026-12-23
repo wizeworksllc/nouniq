@@ -26,7 +26,7 @@ test('an invite goes out by email, and the link makes an account and joins',asyn
   assert.ok(code.length>=20);assert.ok(!JSON.stringify(made).includes(code),'An administrator never sees the code');
   assert.match(JSON.stringify(sent.at(-1)!.letter),/Welcome to the front desk/);
   const waits=(await list('account=invited')).rows;
-  assert.deepEqual(waits.map(r=>[r.name,r.account]),[[to,'invited']]);assert.equal((await at().get('nav-counts/designer')).people,(await list()).total,'The menu and the page say the same number');assert.ok(!JSON.stringify(await at().get('invites?page=0')).includes(code));
+  assert.deepEqual(waits.map(r=>[r.name,r.account]),[[to,'invited']]);assert.ok(!JSON.stringify(await at().get('invites?page=0')).includes(code));
   assert.deepEqual(await call('/api/account/invite',{code}),{status:200,title:'Kestrel Foods',from:(await list('term=Person')).rows[0].name,email:to,known:false});
   // The code proves only the address that got it.
   await assert.rejects(signUp(mailbox(),code),/not right/);
@@ -148,4 +148,25 @@ test('only an administrator of the workspace changes people, sends invites and r
     await db.query('BEGIN');await db.query("SELECT set_config('nouniq.tenant',$1,true)",[theirs.tenant]);
     assert.equal((await db.query('SELECT FROM kernel.people WHERE actor=$1',[dana.id])).rowCount,0);await db.query('ROLLBACK');
   }finally{db.release();}
+});
+
+test('places and requests have search, filters and pages on the server',async t=>{
+  const {at,call,person,w}=await place(t);
+  for(let i=1;i<=23;i++)assert.equal((await at().post('records/save',{id:randomUUID(),revision:0,kind:'place',reference:'RM-'+i,title:'Room '+String(i).padStart(2,'0'),custodian:null,archived:i>21})).status,200);
+  const places=async(query:object)=>await at().get('lookup/designer/places?'+new URLSearchParams({term:'',page:'0',filter:'all',...query})) as Reply&{rows:{title:string;archived:boolean}[];total:number;matched:number;page:number};
+  const first=await places({}),last=await places({page:'99'});
+  assert.equal(first.matched,23);assert.equal(first.rows[0].title,'Room 01');assert.ok(last.page===1&&last.rows.length===3,'A page after the end is the last page');
+  assert.deepEqual(last.rows.slice(-2).map(r=>[r.title,r.archived]),[['Room 22',true],['Room 23',true]],'Places that we do not use come last');
+  assert.deepEqual((await places({filter:'unused'})).rows.map(r=>r.title),['Room 22','Room 23']);assert.equal((await places({filter:'used'})).matched,21);
+  assert.equal((await places({filter:'jobs'})).matched,0);assert.deepEqual((await places({term:'rm-7'})).rows.map(r=>r.title),['Room 07']);
+  assert.ok((await at().get('lookup/designer/places?term=&page=0&filter=other')).status>=400,'An unknown filter is refused');
+  const definition='Fix a lamp',graph={nodes:[{type:'start',id:'start'},{type:'end',id:'end',outcome:'Fixed'}],edges:[{from:'start',to:'end'}]};
+  assert.equal((await at().post('drafts',{definition,revision:0,graph})).status,200);assert.equal((await at().post('publish',{definition,revision:1})).status,200);
+  for(let i=0;i<21;i++)assert.equal((await at().post('start',{definition,version:1,key:randomUUID()})).status,200);
+  const runs=async(query:object)=>await at().get('executions?'+new URLSearchParams({filter:'all',page:'0',...query})) as Reply&{rows:{run:string}[];matched:number;page:number};
+  const one=await runs({}),two=await runs({page:'7'});
+  assert.deepEqual([one.rows.length,one.matched,two.rows.length,two.page],[20,21,1,1]);assert.ok(!one.rows.some(r=>r.run===two.rows[0].run));
+  assert.deepEqual((await runs({term:two.rows[0].run.slice(0,8)})).rows.map(r=>r.run),[two.rows[0].run]);
+  assert.deepEqual((({rows,matched,page})=>({rows,matched,page}))(await runs({term:'no such request'})),{rows:[],matched:0,page:0});
+  const other=await person();assert.ok((await call('/api/tenants/'+w.tenant+'/executions?filter=all&page=0&term=',undefined,other.cookie)).status>=400,'Another person sees nothing');
 });

@@ -7,8 +7,8 @@ export default ()=>({who:'Nadia',role:'designer',view:'Workflows',scenes:[
   {name:'Start from an example',steps:[
     say('A workflow says what you ask, and who does what, in which order.'),
     show(css('main h1'),2200),
-    say('Open Workflows and tap Make a new one.',{wait:true}),
-    click(button('Make a new one')),
+    say('Open Processes and tap Add process.',{wait:true}),
+    click(button('Add process')),
     see({role:'radiogroup',name:'Start with'}),
     say('Start from an example, or from nothing.',{wait:true}),
     click(text('Get an app, with a short way')),

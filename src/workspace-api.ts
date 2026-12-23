@@ -1,5 +1,5 @@
 import {workOrders,workStates} from './work-filter.ts';
-import {accountStates,personRoles,thingFilters} from './lookups.ts';
+import {accountStates,personRoles,placeFilters,thingFilters} from './lookups.ts';
 import {readPeopleFile,readPersonFields} from './people-file.ts';
 import {isAuditKind} from './admin-page.ts';
 import {isFirst} from './first-workflows.ts';
@@ -237,9 +237,9 @@ export async function workspaceRequest(
       return k.taskPage(who,{term,service,selected,filter,order,zone,page});
     }
     if(action==='executions'){
-      const params=new URL(req.url!,'http://localhost').searchParams,filter=params.get('filter')??'all',page=Number(params.get('page')??0);
-      if(!executionFilter(filter)||!Number.isSafeInteger(page)||page<0||page>1000000)throw new InputError('Choose a valid execution filter or page.');
-      return k.executionPage(who,filter,page);
+      const params=new URL(req.url!,'http://localhost').searchParams,filter=params.get('filter')??'all',page=Number(params.get('page')??0),term=(params.get('term')??'').trim();
+      if(!executionFilter(filter)||term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000)throw new InputError('Choose a valid execution filter or page.');
+      return k.executionPage(who,filter,page,term);
     }
     if(action==='team-capacity/history'){
       const params=new URL(req.url!,'http://localhost').searchParams,team=params.get('team')??'',days=Number(params.get('days')??30),page=Number(params.get('page')??0);
@@ -309,12 +309,12 @@ export async function workspaceRequest(
         return k.lookupOne(who,role,kind,id);
       }
       if(kind==='people'||kind==='places'||kind==='things'){
-        const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),filter=thingFilters.find(f=>f===(params.get('filter')??'all'));
-        if(term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||!filter)throw new InputError('Check the search and the page.');
+        const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),asked=params.get('filter')??'all',place=placeFilters.find(f=>f===asked),filter=kind==='things'?thingFilters.find(f=>f===asked):'all';
+        if(term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||!filter||kind==='places'&&!place)throw new InputError('Check the search and the page.');
         const account=params.get('account')||undefined,job=params.get('as')||undefined,team=params.get('team')||undefined;
         const state=accountStates.find(s=>s===account),as=personRoles.find(r=>r===job);
         if(account&&!state||job&&!as||team&&!runId.test(team))throw new InputError('Check the filters.');
-        return k.lookup(who,role,kind,{term,page,filter},{account:state,role:as,team});
+        return k.lookup(who,role,kind,{term,page,filter,place},{account:state,role:as,team});
       }
     }
     if(action==='person-requests'){
@@ -341,10 +341,10 @@ export async function workspaceRequest(
     }
     if(action==='mail'){
       const params=new URL(req.url!,'http://localhost').searchParams;
-      const filter=params.get('filter')??'all',page=Number(params.get('page')??0);
-      if(!['all','blocked','bounced','delivered','delayed','conflicting','suppressed'].includes(filter)||!Number.isSafeInteger(page)||page<0||page>1000000)
+      const filter=params.get('filter')??'all',page=Number(params.get('page')??0),term=(params.get('term')??'').trim();
+      if(term.length>100||term.includes('\0')||!['all','blocked','bounced','delivered','delayed','conflicting','suppressed'].includes(filter)||!Number.isSafeInteger(page)||page<0||page>1000000)
         throw new InputError('Choose a valid notification filter and page.');
-      return k.mailHistory(who,filter,page);
+      return k.mailHistory(who,filter,page,term);
     }
     if (action === 'deliveries') return k.deliveries(who);
     if(action==='service-updates')return k.serviceNotices(who);

@@ -27,7 +27,7 @@ Use the SilicaUI React parts for each control, form, alert, table and menu. Use 
 
 ## Page frame
 
-`src/ui/frame.tsx` has the one menu for each role. People who only ask see a bar at the top. The other jobs have a side menu. A phone has a bar at the bottom, and "More" opens the rest. A person with more than one role changes the job in the menu.
+`src/ui/frame.tsx` has the menu. People who only ask see a bar at the top. Everybody else has one side menu with the pages of all their roles, in groups. A phone has a bar at the bottom, and "More" opens the rest.
 
 Old addresses keep their meaning. `src/ui/workspace-route.ts` sends each one to the new page. Add a line there when a page moves.
 

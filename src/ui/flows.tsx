@@ -1,5 +1,5 @@
-import {Button,CardBody,Input,NativeSelect,SearchInput,SelectableCard} from '@wizeworks/silicaui-react';
-import {ChevronRight,Plus,TriangleAlert,Upload} from 'lucide-react';
+import {Button,CardBody,Input,NativeSelect,SelectableCard} from '@wizeworks/silicaui-react';
+import {TriangleAlert} from 'lucide-react';
 import {useState} from 'react';
 import type {WorkflowRow} from '../admin-page.ts';
 import {onboardingTeams} from '../onboarding.ts';
@@ -8,7 +8,9 @@ import {worksOn,api,ApiError,Feedback,useAction,useResource} from './common.tsx'
 import type {Go} from './frame.tsx';
 import {changed} from './give.tsx';
 import type {Organization} from './organization.tsx';
-import {BackLink,field,Heading,numberWords,Pic,RowItem,Rows,Sheet,Strip,Tag,type Tone} from './parts.tsx';
+import {BackLink,field,Heading,numberWords,Pic,Sheet,Strip,type Tone} from './parts.tsx';
+import {cut,Filter,ListTitle,State,TableBox,useAddress} from './table.tsx';
+import {To} from './task-sheet.tsx';
 import {templates,templateSteps} from './templates.ts';
 
 const lost='Choose an owner team or republish with a responsible administrator';
@@ -25,20 +27,23 @@ function state(w:WorkflowRow):[string,Tone]{
 // Things that need somebody come first. Then the ones that people ask for most.
 const rank=(w:WorkflowRow)=>w.retired?3:state(w)[1]==='warning'?0:w.child_only?2:1;
 
+// A process is what people can ask for. Its workflow is the steps from “I need” to “I have it”.
+const states:[string,string][]=[['live','Live'],['draft','Not live yet'],['look','Needs a look'],['part','Part of others'],['off','Not used anymore']];
+const group=(w:WorkflowRow)=>w.retired?'off':state(w)[0].startsWith('Not live yet')?'draft':state(w)[1]==='warning'?'look':w.child_only?'part':'live';
+const tones={live:'on',draft:'wait',look:'wait',part:'off',off:'off'} as const,size=12;
 export function Workflows({base,go}:{base:string;go:Go}){
-  const list=useResource<WorkflowRow[]>(base+'workflow-list',30000),a=useAction(),[term,setTerm]=useState(''),[all,setAll]=useState(false);
-  const rows=list.data,live=rows?.filter(w=>w.version!==null&&!w.retired&&!w.child_only).length??0,alone=rows?.filter(w=>!w.retired&&w.version!==null&&w.issues.includes(lost))??[];
-  const look=term.trim().toLowerCase(),found=rows?.filter(w=>(w.definition+' '+w.summary+' '+(w.owner??'')).toLowerCase().includes(look)).sort((a,b)=>rank(a)-rank(b)||b.asked-a.asked||a.definition.localeCompare(b.definition))??[];
-  const shown=all||look?found:found.slice(0,9),own=(w:WorkflowRow)=>void a.act(async()=>{await api(base+'service-owner',{id:w.id,revision:w.revision});await list.reload();changed();return 'You look after “'+w.definition+'” now.';});
-  return <div className="flex flex-col gap-stack"><Heading title={!rows?'Workflows':live?numberWords(live)+(live===1?' thing':' things')+' people can ask for.':'Nobody can ask for anything yet.'} lead="Each one has a workflow: the steps from “I need” to “I have it”.">
-      <Button variant="outline" onClick={()=>go({role:'designer',view:'Import'})}><Upload size={18}/>Bring one in</Button><Button color="primary" onClick={()=>go({role:'designer',view:'New'})}><Plus size={18}/>Make a new one</Button></Heading>
+  const list=useResource<WorkflowRow[]>(base+'workflow-list',30000),a=useAction(),[f,set]=useAddress({find:'',status:'',owner:'',at:'0'}),narrow=(patch:Partial<typeof f>)=>set({...patch,at:'0'});
+  const rows=list.data,alone=rows?.filter(w=>!w.retired&&w.version!==null&&w.issues.includes(lost))??[],owners=[...new Set(rows?.flatMap(w=>w.owner??[]))].sort();
+  const look=f.find.trim().toLowerCase(),found=rows?.filter(w=>(w.definition+' '+w.summary+' '+(w.owner??'')).toLowerCase().includes(look)&&(!f.status||group(w)===f.status)&&(!f.owner||w.owner===f.owner)).sort((a,b)=>rank(a)-rank(b)||b.asked-a.asked||a.definition.localeCompare(b.definition))??[];
+  const shown=cut(found,Math.max(0,parseInt(f.at)||0),size),own=(w:WorkflowRow)=>void a.act(async()=>{await api(base+'service-owner',{id:w.id,revision:w.revision});await list.reload();changed();return 'You look after “'+w.definition+'” now.';});
+  return <div className="flex flex-col gap-4"><ListTitle title="Processes" count={rows?.length}><Button variant="outline" onClick={()=>go({role:'designer',view:'Import'})}>Import</Button><Button color="primary" onClick={()=>go({role:'designer',view:'New'})}>Add process</Button></ListTitle>
     <Feedback error={list.error}/>{a.notice}
-    {alone.length>0&&<Strip icon={TriangleAlert} actions={alone.length===1&&<Button color="paper" disabled={a.busy} onClick={()=>own(alone[0])}>I look after it</Button>}><p className="m-0">{alone.length===1?<><strong>“{alone[0].definition}” has no owner.</strong> Somebody must look after it.</>:<><strong>{numberWords(alone.length)} workflows have no owner.</strong> Open one, and pick a team in its first step.</>}</p></Strip>}
-    {(rows?.length??0)>9&&<SearchInput className="w-full sm:max-w-96" aria-label="Find a workflow" placeholder={'Find one of '+rows!.length} value={term} onValueChange={setTerm}/>}
-    {rows&&<Sheet label="Workflows">{!found.length&&<p className="m-0 text-muted">{look?'No workflow has these words.':'Make the first one. Start with an example, and change the words.'}</p>}
-      <Rows>{shown.map(w=>{const [label,tone]=state(w);return <RowItem key={w.id} big shape={<Pic text={w.definition}/>} title={w.definition} detail={w.owner?w.owner+' looks after it':w.version===null?w.summary||'Nobody sees it yet':'Nobody looks after it'}
-          label={'Open '+w.definition} open={()=>go({role:'designer',view:'Build',query:w.definition})}><span className="max-sm:hidden md:mr-6">{w.asked?w.asked+' in 90 days':''}</span><Tag tone={tone}>{label}</Tag><ChevronRight size={20} aria-hidden="true" className="max-sm:hidden"/></RowItem>;})}</Rows>
-      {found.length>shown.length&&<Button variant="link" color="primary" className="self-start p-0" onClick={()=>setAll(true)}>Show {found.length-shown.length} more</Button>}</Sheet>}</div>;
+    {alone.length>0&&<Strip icon={TriangleAlert} actions={alone.length===1&&<Button color="paper" disabled={a.busy} onClick={()=>own(alone[0])}>I look after it</Button>}><p className="m-0">{alone.length===1?<><strong>“{alone[0].definition}” has no owner.</strong> Somebody must look after it.</>:<><strong>{numberWords(alone.length)} processes have no owner.</strong> Open one, and pick a team in its first step.</>}</p></Strip>}
+    <TableBox label="Processes" find="Search processes" term={f.find} search={find=>narrow({find})} filtered={!!(f.status||f.owner)} clear={()=>narrow({find:'',status:'',owner:''})} page={shown.page} size={size} matched={rows&&found.length} turn={n=>set({at:String(n)})}
+      filters={<><Filter name="Status" value={f.status} change={status=>narrow({status})} options={states}/><Filter name="Owner" value={f.owner} change={owner=>narrow({owner})} options={owners.map(o=>[o,o] as const)}/></>}
+      empty={<p className="m-0 text-muted">Nobody can ask for anything yet. Add the first process. Start with an example, and change the words.</p>} head={<><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Open now</th><th scope="col">Asked in 90 days</th></>}>
+      {shown.rows.map(w=><tr key={w.id}><th scope="row"><span className="flex items-center gap-2.5 wrap-anywhere"><Pic text={w.definition} size="xs"/><To onClick={()=>go({role:'designer',view:'Build',query:w.definition})}>{w.definition}</To></span></th><td data-label="Owner">{w.owner??<span className="text-muted">Nobody</span>}</td>
+        <td data-label="Status"><State tone={tones[group(w)]}>{state(w)[0]}</State></td><td data-label="Open now">{w.open}</td><td data-label="Asked in 90 days">{w.asked}</td></tr>)}</TableBox></div>;
 }
 
 const plainNames:Record<string,[string,string]>={'Monitoring incident':['A system raises an alarm','Somebody looks at it. It closes when the system works again.'],'Routed software access':['Get an app, with a short way','The normal apps need no yes. Other apps go to the manager.']};
@@ -54,7 +59,7 @@ export function NewWorkflow({base,go}:{base:string;go:Go}){
     changed();go({role:'designer',view:'Build',query:name.trim()});
   }
   const card=(value:string,title:string,detail:string,fill='')=><SelectableCard key={value} name="start" value={value} checked={pick===value} onChange={()=>choose(value,fill)} className="m-0"><CardBody className="flex-row items-start gap-4 text-left"><Pic text={title}/><span className="min-w-0"><span className="block font-semibold">{title}</span><span className="block text-sm font-normal text-muted">{detail}</span></span></CardBody></SelectableCard>;
-  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Workflows</BackLink><Heading title="What can people ask for?" lead="Start with an example. You can change each step. Nobody sees it before you publish."/><Feedback error={studio.error}/>
+  return <div className="flex flex-col gap-stack"><BackLink onClick={()=>go({role:'designer',view:'Workflows'})}>Processes</BackLink><Heading title="What can people ask for?" lead="Start with an example. You can change each step. Nobody sees it before you publish."/><Feedback error={studio.error}/>
     <div role="radiogroup" aria-label="Start with" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">{card(start[0],'Start with nothing','One question, one job, done.')}
       {templates.map(t=>{const [title,detail]=plainNames[t.name]??[t.name,t.summary];return card(t.name,title,detail,t.name);})}
       {card(start[1],'A new person starts, with three teams','People operations, IT and Facilities work at the same time.','Employee onboarding')}</div>
