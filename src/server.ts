@@ -38,7 +38,7 @@ import {emailProof} from './email-proof.ts';
 const mailFile=process.env.NOUNIQ_RECOVERY_SMTP??process.env.NOUNIQ_SMTP;
 const kernel=new Kernel(database),mail=accountMail(mailFile);
 // Without a mail server there is no code, so a developer can still make accounts.
-const proof=emailProof(accounts,secret,origin,mail);
+const proof=emailProof(accounts,secret,origin,mail,code=>kernel.lookInvite(code));
 // Agents sign in to this address (ADR-038). Without an own host it is <origin>/mcp.
 const mcpOrigin=process.env.NOUNIQ_MCP_ORIGIN||origin;
 if(new URL(mcpOrigin).origin!==mcpOrigin||process.env.NOUNIQ_RELEASE&&!mcpOrigin.startsWith('https://'))throw Error('NOUNIQ_MCP_ORIGIN is not a web address');

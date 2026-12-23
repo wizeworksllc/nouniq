@@ -16,7 +16,7 @@ export function atList(domains:string[]){
   const names=domains.map(d=>'@'+d);
   return names.length>1?names.slice(0,-1).join(', ')+' and '+names.at(-1):names[0]??'';
 }
-// The line in "Who changed what", after the name of the administrator.
+// The line in "Audit log", after the name of the administrator.
 export function listWords({on,was,added,removed}:Record<string,unknown>){
   const ends=(v:unknown)=>atList(Array.isArray(v)?v.map(String):[]);
   if(on===was)return [ends(added)&&'put '+ends(added)+' in the email list',ends(removed)&&'took '+ends(removed)+' out of the email list'].filter(Boolean).join(' and ')+'.';

@@ -8,22 +8,23 @@ import type {WorkOrder,WorkState} from '../work-filter.ts';
 import {api,Feedback,pageFrom,useAction,useResource} from './common.tsx';
 import type {Frame} from './frame.tsx';
 import {canGive,each,firstTarget,gaveWords,give,GiveMenu,suggest,useLoad,type Target} from './give.tsx';
-import {Face,firstName,Heading,isLate,listOf,numberWords,onDay,Pic,Sheet,Strip,tableLook,Tag,when} from './parts.tsx';
+import {Face,firstName,isLate,listOf,numberWords,onDay,Pic,Sheet,Strip,tableLook,Tag,when} from './parts.tsx';
 import {SavedViews} from './saved-views.tsx';
+import {ListTitle,Pages} from './table.tsx';
 import {To} from './task-sheet.tsx';
 import {FollowupHistory} from './withdrawals.tsx';
 
 export type Alike=Awaited<ReturnType<typeof findAlike>>;
 type Filters={term:string;state:WorkState;order:WorkOrder;owner:string;service:string};
 const plain:Filters={term:'',state:'',order:'due',owner:'',service:''};
-const tabs=[['','Everything','all'],['stuck','Stuck','stuck'],['nobody','Nobody has it','nobody']] as const;
+const tabs=[['','Everything','all'],['stuck','Blocked','stuck'],['nobody','Nobody has it','nobody']] as const;
 const more:Record<string,string>={approval:'Waits for a yes',reply:'Waits for an answer',escalated:'Late',system:'Waits by itself',done:'Finished'};
 const orders:Record<WorkOrder,string>={due:'what is due first',priority:'what matters most',oldest:'what is oldest'};
 const soon=(r:OpenRow)=>!!r.due_at&&Date.parse(r.due_at)-Date.now()<864e5;
 
 export function StateTag({r}:{r:OpenRow}){
   if(isLate(r.due_at))return <Tag tone="error">Late</Tag>;
-  if(r.reason)return <Tag tone="warning">Stuck</Tag>;
+  if(r.reason)return <Tag tone="warning">Blocked</Tag>;
   if(r.question_id||r.wake_at)return <Tag>Waiting</Tag>;
   return soon(r)?<Tag tone="error">Due soon</Tag>:<Tag tone="primary">Moving</Tag>;
 }
@@ -41,9 +42,8 @@ export function OpenWork({base,me,go,start}:{base:string;me:string;go:Frame['go'
   const run=(work:()=>Promise<string>)=>void a.act(async()=>{try{return await work();}finally{await list.reload();pick([]);}});
   const jobs=chosen.filter(canGive),best=suggest(load.data,jobs),many=(n:number)=>n===1?'One request':numberWords(n)+' requests',group=alike.data?.[0];
   const handOut=(to:Target)=>run(()=>each(jobs,j=>give(base,j,to),n=>n===1&&jobs.length===1?gaveWords(to):firstTarget(to)+' has '+many(n).toLowerCase()+' more now.'));
-  const title=!d?done?'Finished requests':'All open work':d.counts.all?d.counts.all+(d.counts.all===1?' open request. ':' open requests. ')+(d.counts.stuck?d.counts.stuck+(d.counts.stuck===1?' is stuck.':' are stuck.'):'All of them move.'):'No open requests.';
-  return <div className="flex flex-col gap-stack"><Heading id="open-work" title={title} lead={done?'The newest ones come first.':'Tick some, then give them to one person at once.'}>
-      <SearchInput className="w-full sm:w-72 lg:w-84" maxLength={256} aria-label="Find a request, person or thing" placeholder="Find a request, person or thing" value={f.term} onValueChange={term=>change({term})}/></Heading>
+  const title=done?'Finished requests':'All open work',how=!d?undefined:d.counts.all?(d.counts.stuck?d.counts.stuck+(d.counts.stuck===1?' is blocked.':' are blocked.'):'All of them move.'):'No open requests.';
+  return <div className="flex flex-col gap-stack"><ListTitle id="open-work" title={title} count={d?.counts.all} note={done?"The newest ones come first.":how}><SearchInput className="w-full sm:w-72 lg:w-84" maxLength={256} aria-label="Find a request, person or thing" placeholder="Find a request, person or thing" value={f.term} onValueChange={term=>change({term})}/></ListTitle>
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <ToggleGroup color="neutral" className="max-md:w-full max-md:flex-wrap max-md:[&_button]:flex-auto max-md:[&_button]:px-2" aria-label="Which requests" value={[f.state||'all']} onValueChange={([v])=>{if(v!==undefined)change({state:(v==='all'?'':v) as WorkState});}}>{tabs.map(([state,name,key])=><ToggleGroupItem key={state} value={state||'all'}><span className="whitespace-nowrap">{name}{d&&<><span className="max-sm:hidden">,</span> {d.counts[key]}</>}</span></ToggleGroupItem>)}</ToggleGroup>
       <div className="flex flex-wrap items-center gap-2">{!done&&<label className="m-0 flex items-center gap-2 font-normal text-muted"><span className="whitespace-nowrap">Sorted by</span><NativeSelect value={f.order} onChange={e=>change({order:e.target.value as WorkOrder})}>{Object.entries(orders).map(([k,v])=><option key={k} value={k}>{v}</option>)}</NativeSelect></label>}
@@ -69,7 +69,7 @@ export function OpenWork({base,me,go,start}:{base:string;me:string;go:Frame['go'
           <td data-label="For">{r.requester??'Nobody'}</td>
           <td data-label="Who has it">{name?<span className="inline-flex items-center gap-2.5"><Face name={name} size="xs"/>{r.assignee_name===me?'You':r.assignee_name?firstName(name):name}</span>:r.kind?<strong className="font-semibold text-note-content">Nobody</strong>:<span className="text-muted">It waits by itself</span>}</td>
           <td data-label="Due or waiting">{r.wake_at&&!r.kind?'Goes on '+onDay(r.wake_at):r.due_at&&(!r.reason||isLate(r.due_at))?when(r.due_at,true):'Since '+when(r.since).replace('Yesterday','yesterday')}</td><td className="@2xl:text-right"><StateTag r={r}/></td></tr>;})}</tbody></Table>}
-      {d.matched>rows.length&&<nav aria-label="More requests" className="flex flex-wrap items-center gap-2 pt-1"><Button variant="outline" disabled={!at} onClick={()=>turn(at-1)}>Back</Button><Button variant="outline" disabled={(at+1)*20>=d.matched} onClick={()=>turn(at+1)}>More</Button><span className="text-sm text-muted">{d.page*20+1} to {d.page*20+rows.length} of {d.matched}</span></nav>}</Sheet>}
+      <Pages label="Requests" page={at} size={20} matched={d.matched} turn={turn}/></Sheet>}
     {ended&&<Sheet label="Finished requests">{!ended.rows.length?<p className="m-0 text-muted">No finished request matches.</p>:<Table stack="2xl" className={tableLook}><thead><tr><th scope="col">Request</th><th scope="col">For</th><th scope="col">Finished</th><th scope="col"><span className="sr-only">How it ended</span></th></tr></thead>
         <tbody>{ended.rows.map(r=><tr key={r.run}><th scope="row"><span className="flex items-center gap-3.5 text-left"><Pic text={r.title} kind={r.request_type} size="sm"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>look(r.run)}>{r.title}</To></span></span></th><td data-label="For">{r.requester??'Nobody'}</td><td data-label="Finished">{when(r.finished,true)||'Not known'}</td>
           <td className="@2xl:text-right"><Tag tone={r.state==='completed'?'primary':'neutral'}>{closedWords(r)}</Tag></td></tr>)}</tbody></Table>}

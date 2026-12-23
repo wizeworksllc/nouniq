@@ -97,16 +97,17 @@ try{
   await look(boss,'7-only');
   await boss.setViewportSize(phone);await look(boss,'8-phone-only');await boss.setViewportSize(wide);
 
-  await boss.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'designer',view:'Administration',q:'Access'}));
-  const invite=boss.getByRole('region',{name:'Invite somebody'});
+  await boss.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'designer',view:'People'}));
+  await button(boss,'Invite people').click();await button(boss,'Get a code').click();
+  const invite=boss.getByRole('dialog',{name:'Get a code'});
   await invite.getByRole('radio',{name:/^An address from your list/}).waitFor();
-  await button(invite,'Make a code').click();
+  await button(invite,'Get a code').click();
   const listed=await invite.getByRole('textbox',{name:'The code',exact:true}).inputValue();
   const guest='lena'+Date.now()+'@gmail.example';
   await invite.getByRole('radio',{name:/^One other address/}).click();
   await invite.getByLabel('Their email').fill(guest);
   await look(boss,'9-invite');
-  await button(invite,'Make a code').click();await boss.getByText('Only '+guest+'.').waitFor();
+  await button(invite,'Get a code').click();await boss.getByText('Only '+guest+'.').waitFor();
   const own=await invite.getByRole('textbox',{name:'The code',exact:true}).inputValue();
   await look(boss,'10-waiting');
 
@@ -145,8 +146,9 @@ try{
   await look(lena,'14-change-no');
 
   await boss.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'designer',view:'History'}));
-  await boss.getByText(/turned the email list on/).waitFor();
-  await boss.getByText(/put @farms-\S+ in the email list/).waitFor();
+  const lines=boss.getByRole('row',{name:/Email rules changed/}),entry=boss.getByRole('dialog',{name:'Log entry'});await lines.nth(1).waitFor();
+  await lines.last().getByRole('button').first().click();await entry.getByText(/turned the email list on/).waitFor();await boss.keyboard.press('Escape');await entry.waitFor({state:'hidden'});
+  await lines.filter({hasText:'Email rules changed'}).first().getByRole('button').first().click();await entry.getByText(/@farms-\S+/).waitFor();
   await look(boss,'15-history');
   console.log('Passed: a code for a new account, a list of addresses, a code for one other person, one proof for an old account, and a refusal that says what fits.');
 }finally{await browser.close();}

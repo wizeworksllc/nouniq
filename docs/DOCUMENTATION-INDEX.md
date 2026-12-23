@@ -2,6 +2,8 @@
 
 [The new screens](07-delivery/OPERATIONS-086.md) tells where each thing is after the redesign, with migrations 085 and 086. See [ADR-026](00-governance/ADR-026-REDESIGN.md). [ADR-027](00-governance/ADR-027-LEGAL-PAGES.md) explains the legal pages and the checkbox at signup.
 
+[Page standards](03-experience/PAGE-STANDARDS.md) are the rule for every workspace page, with the version 2 boards. See [ADR-040](00-governance/ADR-040-PAGE-STANDARDS.md) and [ADR-039](00-governance/ADR-039-PEOPLE-AND-INVITES.md) for people and invites.
+
 [Operations through migration 084](07-delivery/OPERATIONS-084.md) covers requester and customer ratings, draft activity, first responses and follow-ups. See [ADR-024](00-governance/ADR-024-REQUEST-EXPERIENCE.md).
 
 [Operations through migration 081](07-delivery/OPERATIONS-081.md) covers service incidents, maintenance, guides and suggested intake. See [ADR-023](00-governance/ADR-023-SERVICE-UPDATES.md).

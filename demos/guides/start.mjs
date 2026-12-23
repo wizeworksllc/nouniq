@@ -1,4 +1,4 @@
-import {button,label,heading,css,say,pause,show,click,see,type,pick,scroll} from '../steps.mjs';
+import {button,label,heading,css,say,pause,show,click,see,type} from '../steps.mjs';
 
 // This video cannot read an email yet. Run the stack without account mail for it, or it stops at the sign-up code (ADR-037).
 // Jordan makes an account and a workspace, and finds where to invite the team.
@@ -21,14 +21,14 @@ export default (demo,more)=>({path:'/signup',scenes:[
     click(button('Open my workspace')),
     see(heading('Nothing needs you.'))]},
   {name:'Invite your team',steps:[
-    say('Open Settings, then Who can do what, and invite your team.'),
-    click(css('main button:has-text("Who can do what")')),
-    see(heading('Who can do what')),
-    scroll(css('role=region[name="Invite somebody"]')),
-    show(css('role=region[name="Invite somebody"]'),2000),
+    say('Open People and invite your team.'),
+    click(button('People')),
+    see(heading('People')),
+    click(button('Invite people')),
+    see(css('role=dialog[name="Invite people"]')),
     say('Use two people for a test: one who asks and one who decides.',{wait:true}),
-    pick(css('role=combobox[name="The person can"]'),'decide'),
+    click(css('role=radio[name=/^Manager/]')),
     say('You can’t say yes to your own request. That is why a test needs a second person.',{wait:true}),
-    show(button('Make a code'),1800),
+    show(button('Send invite'),1800),
     pause(600)]}
 ]});

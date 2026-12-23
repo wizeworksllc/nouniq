@@ -9,7 +9,7 @@ import {changed} from './give.tsx';
 import {exact,firstName,isLate,Pic,sinceDay,when} from './parts.tsx';
 import {To} from './task-sheet.tsx';
 
-// Say yes or no. The card on "What is stuck" and the page of one request use the same parts.
+// Say yes or no. The card on "Blocked requests" and the page of one request use the same parts.
 export type Choice=Run&{requester?:string|null;requester_id?:string|null};
 const said=(a:Answer)=>{const text=a.display??a.value,[code,...rest]=text.split(' \u00b7 ');return a.display&&rest.length?rest.join(' \u00b7 '):code&&text;};
 // The longest sentence that the person wrote is the quote. Short answers are facts.

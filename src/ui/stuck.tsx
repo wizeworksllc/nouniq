@@ -1,4 +1,4 @@
-import {Button,Table} from '@wizeworks/silicaui-react';
+import {Button} from '@wizeworks/silicaui-react';
 import {ArrowLeftRight} from 'lucide-react';
 import {useState} from 'react';
 import type {OpenRow,StuckRow} from '../stuck.ts';
@@ -10,6 +10,7 @@ import {DecisionCard,type Choice} from './decide.tsx';
 import type {Frame} from './frame.tsx';
 import {changed,gaveWords,give,GiveMenu,LoadBar,loadWords,suggest,useLoad} from './give.tsx';
 import {exact,Face,firstName,Heading,listOf,numberWords,Pic,RowItem,Rows,Section,Sheet,span,tableLook} from './parts.tsx';
+import {cut,Filter,ListTitle,TableBox,useAddress} from './table.tsx';
 import {To} from './task-sheet.tsx';
 import {Withdrawals} from './withdrawals.tsx';
 
@@ -53,14 +54,16 @@ export function useMove(base:string,load:ReturnType<typeof useLoad>){
     changed();return firstName(to.name)+' has “'+m.title+'” now.';}):undefined};
 }
 
+const withWhom=(r:StuckRow)=>r.assignee_name??r.team_name??'Nobody';
 export function Stuck({base,w,go}:{base:string;w:Frame['w'];go:Frame['go']}){
-  const [page,setPage]=useState(0),[all,setAll]=useState(false),[notice,notify]=useState(''),a=useAction();
+  const [page,setPage]=useState(0),[f,set]=useAddress({find:'',why:'',owner:'',at:'0'}),[notice,notify]=useState(''),a=useAction();
   const list=useResource<List>(base+'stuck',10000),mine=useResource<Page>(base+'operations-page?'+new URLSearchParams({...none,approvalPage:String(page)}),10000,base),drafts=useResource<{rows:AgentDraft[];total:number}>(base+'agent-drafts',10000),load=useLoad(base),move=useMove(base,load);
   const reload=async()=>{await Promise.all([list.reload(),drafts.reload(),mine.reload(),load.reload()]);},d=list.data,rows=d?.rows??[],yours=rows.filter(r=>r.reason==='decide').length,others=rows.filter(r=>r.reason!=='decide');
   const choices=mine.data?.queues.approvals,at=pageFrom(choices?.page,page,mine.updating),names=new Map(rows.map(r=>[r.run,r])),look=(run:string)=>go({role:'manager',view:'',query:run});
   const waiting=drafts.data?.total??0;
-  const title=!d||!drafts.data?'What is stuck':waiting?numberWords(waiting)+(waiting===1?' agent waits':' agents wait')+' for you.'+(d.total?' '+numberWords(d.total)+(d.total===1?' request is':' requests are')+' stuck.':''):!d.total?'Nothing is stuck.':yours===d.total?numberWords(yours)+(yours===1?' request needs':' requests need')+' your yes.':
-    numberWords(d.total)+(d.total===1?' request is':' requests are')+' stuck.'+(yours?' '+numberWords(yours)+(yours===1?' needs':' need')+' your yes.':'');
+  const how=!d||!drafts.data?'':waiting?numberWords(waiting)+(waiting===1?' agent waits':' agents wait')+' for you.'+(d.total?' '+numberWords(d.total)+(d.total===1?' request is':' requests are')+' blocked.':''):!d.total?'Nothing is blocked.':yours===d.total?numberWords(yours)+(yours===1?' request needs':' requests need')+' your yes.':
+    numberWords(d.total)+(d.total===1?' request is':' requests are')+' blocked.'+(yours?' '+numberWords(yours)+(yours===1?' needs':' need')+' your yes.':'');
+  const words=f.find.trim().toLowerCase(),fit=others.filter(r=>(!f.why||whyStuck(r)===f.why)&&(!f.owner||withWhom(r)===f.owner)&&(!words||[r.title,r.requester,r.definition,withWhom(r),whyStuck(r)].join(' ').toLowerCase().includes(words))),part=cut(fit,Math.max(0,parseInt(f.at)||0),12);
   const moving=d?Math.max(0,d.open-d.total):0,now=new Date().toLocaleString(undefined,{weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
   const action=(r:StuckRow)=>{
     if(r.kind==='humanTask'&&r.reason!=='question'&&r.reason!=='blocked'){
@@ -70,17 +73,19 @@ export function Stuck({base,w,go}:{base:string;w:Frame['w'];go:Frame['go']}){
     if(r.reason==='no_approver'&&w.roles.includes('designer'))return <Button variant="outline" onClick={()=>go({role:'designer',view:'People'})}>Pick a manager</Button>;
     return <Button variant="outline" aria-label={'Look at '+r.title} onClick={()=>look(r.run)}>Look at it</Button>;
   };
-  return <div className="flex flex-col gap-[calc(var(--spacing-stack)*1.35)]"><Heading title={title} lead={d&&(moving?moving+(d.total?' other':'')+(moving===1?' open request is moving. ':' open requests are moving. '):'')+now+'.'}/>
+  return <div className="flex flex-col gap-[calc(var(--spacing-stack)*1.35)]"><ListTitle title="Blocked requests" count={d&&d.total+waiting} note={d&&<>{how} {(moving?moving+(d.total?' other':'')+(moving===1?' open request is moving. ':' open requests are moving. '):'')+now+'.'}</>}/>
     <Feedback error={list.error||mine.error||drafts.error} message={notice}/>{a.notice}
     {!!drafts.data?.rows.length&&<section aria-label="From your agents" className="m-0 flex flex-col gap-4"><div className="grid items-start gap-4 xl:grid-cols-2">{drafts.data.rows.map(x=><DraftCard key={x.id} base={base} draft={x} reload={reload} notify={notify} open={()=>look(x.run)}/>)}</div>
       {waiting>drafts.data.rows.length&&<p className="m-0 text-muted">And {waiting-drafts.data.rows.length} more after these.</p>}</section>}
     {!!choices?.rows.length&&<section aria-label="You decide" className="m-0 flex flex-col gap-4"><div className="grid items-start gap-4 xl:grid-cols-2">{choices.rows.map(r=><DecisionCard key={r.run} base={base} run={{...r,requester:names.get(r.run)?.requester,requester_id:names.get(r.run)?.requester_id}} reload={reload} notify={notify} open={()=>look(r.run)}/>)}</div>
       {choices.total>10&&<nav aria-label="More decisions" className="flex items-center gap-2"><Button variant="outline" disabled={!at} onClick={()=>setPage(at-1)}>Back</Button><Button variant="outline" disabled={(at+1)*10>=choices.total} onClick={()=>setPage(at+1)}>More</Button></nav>}</section>}
     {!!d?.stops&&<Withdrawals base={base} reload={reload} tell={notify}/>}
-    {others.length>0&&<Sheet title="Stuck with someone else" id="stuck-others"><Table stack="2xl" className={tableLook}><thead><tr><th scope="col">What</th><th scope="col">Why it stopped</th><th scope="col">For</th><th scope="col">Who has it</th><th scope="col" className="text-right!">Do something</th></tr></thead>
-      <tbody>{(all?others:others.slice(0,8)).map(r=><tr key={r.run}><th scope="row"><span className="flex items-center gap-3.5 text-left"><Pic text={r.title} kind={r.request_type} size="fit"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>look(r.run)}>{r.title}</To>{r.requester&&<span className="block text-sm font-normal text-muted">{r.requester}</span>}</span></span></th>
-        <td data-label="Why it stopped" className="wrap-anywhere">{whyStuck(r)}</td><td data-label="For" className="font-semibold whitespace-nowrap">{howLong(r.since)}</td><td data-label="Who has it"><Owner r={r}/></td><td className="@2xl:text-right">{action(r)}</td></tr>)}</tbody></Table>
-      {others.length>8&&!all&&<Button variant="ghost" color="primary" className="-ml-3 self-start" onClick={()=>setAll(true)}>Show {others.length-8} more</Button>}</Sheet>}
+    {others.length>0&&<section aria-labelledby="stuck-others" className="m-0 flex flex-col gap-3"><Section id="stuck-others" title="Blocked with someone else"/>
+      <TableBox label="Blocked requests" find="Search requests" term={f.find} search={find=>set({find,at:'0'})} filtered={!!(f.why||f.owner)} clear={()=>set({find:'',why:'',owner:'',at:'0'})} page={part.page} size={12} matched={fit.length} turn={n=>set({at:String(n)})} empty={null}
+        filters={<><Filter name="Reason" value={f.why} change={why=>set({why,at:'0'})} options={[...new Set(others.map(whyStuck))].sort().map(w=>[w,w.replace(/\.$/,'')] as const)}/><Filter name="With" value={f.owner} change={owner=>set({owner,at:'0'})} options={[...new Set(others.map(withWhom))].sort().map(w=>[w,w] as const)}/></>}
+        head={<><th scope="col">Request</th><th scope="col">Reason</th><th scope="col">Waiting</th><th scope="col">With</th><th scope="col"><span className="sr-only">Actions</span></th></>}>
+        {part.rows.map(r=><tr key={r.run}><th scope="row"><span className="flex items-center gap-2.5"><Pic text={r.title} kind={r.request_type} size="xs"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>look(r.run)}>{r.title}</To>{r.requester&&<span className="block text-sm font-normal text-muted">{r.requester}</span>}</span></span></th>
+          <td data-label="Reason" className="wrap-anywhere">{whyStuck(r)}</td><td data-label="Waiting" className="font-semibold whitespace-nowrap">{howLong(r.since)}</td><td data-label="With"><Owner r={r}/></td><td className="@2xl:text-right">{action(r)}</td></tr>)}</TableBox></section>}
     {!!load.data?.people.length&&<section aria-labelledby="who-has-room" className="m-0 grid items-start gap-x-16 gap-y-4 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]"><div className="flex flex-col items-start gap-2.5"><Section id="who-has-room" title={loadTitle(load.data)}/>
         <p className="m-0 text-muted">{load.data.people.some(p=>p.day&&p.booked!==null)?'Hours of work for today, against the hours each person has.':'Open jobs of each person.'}</p>
         {move.go?<Button variant="outline" disabled={move.busy} onClick={move.go}><ArrowLeftRight size={18}/>Move work to {move.to}</Button>:<Button variant="outline" onClick={()=>go({role:'manager',view:'Team'})}>See your team</Button>}{move.notice}</div>

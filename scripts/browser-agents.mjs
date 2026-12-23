@@ -40,10 +40,11 @@ try{
   const {tenant}=await api(boss,'/api/workspaces',{title:'Kestrel',first:['repair'],key:randomUUID()}),base='/api/tenants/'+tenant+'/',at=(role,view='')=>origin+'/workspace?'+new URLSearchParams({workspace:tenant,role,view});
 
   // The administrator makes a code for an agent. The account of the agent has no pages for work.
-  await boss.goto(at('designer','Access'));
-  await boss.getByLabel('The person can').selectOption('agent');
+  await boss.goto(at('designer','People'));
+  await button(boss,'Invite people').click();await button(boss,'Get a code').click();const panel=boss.getByRole('dialog',{name:'Get a code'});
+  await panel.getByRole('combobox',{name:'Role'}).selectOption('agent');
   await boss.getByText('Make a new account for the agent first').waitFor();
-  await button(boss,'Make a code').click();
+  await button(panel,'Get a code').click();
   const code=await boss.getByLabel('The code',{exact:true}).inputValue();
   await look(boss,'1-invite');
   const agent=await tab();
@@ -98,7 +99,7 @@ try{
   const card=boss.getByRole('article',{name:/printer is slow, from Pip/}),draft=(kind,text)=>call('draft_message',{ticket:id,step,kind,text});
   const show=async()=>{await boss.goto(at('manager','Stuck'));await card.waitFor();};
   await draft('question','Which printer is it?');await show();
-  await heading(boss,/agent waits for you/).waitFor();
+  await boss.getByText(/agent waits for you/).waitFor();
   await look(boss,'5-question');
   await boss.setViewportSize(phone);await look(boss,'6-question-phone');await boss.setViewportSize(wide);
   await button(card,'I know it').click();
@@ -140,6 +141,7 @@ try{
   await boss.getByText('This connection does not work anymore.').waitFor();
   assert.equal((await fetch(address,{method:'POST',headers:{Authorization:'Bearer '+app.saved.access_token}})).status,401);
   await boss.goto(at('designer','History'));
-  await boss.getByText(/stopped a connection of Pip/).waitFor();
+  await boss.getByRole('searchbox',{name:'Search the log'}).fill('Pip');await boss.locator('tbody tr').first().getByRole('button').first().click();
+  await boss.getByRole('dialog',{name:'Log entry'}).getByText(/stopped a connection of Pip/).waitFor();
   console.log('An agent joined, connected, worked one ticket under a manager, and lost its connection.');
 }finally{await browser.close();}

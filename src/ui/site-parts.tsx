@@ -59,7 +59,7 @@ export const productPages:Linked[]=[
   {href:'/product/workflows',name:'Workflows',detail:'Rules that read like sentences. You can try them before they run.',noun:'process'},
   {href:'/product/records',name:'Things and places',detail:'Who has which laptop, and everything that happened to it.',noun:'place'},
   {href:'/product/support-pages',name:'Support pages',detail:'Your customers ask and follow along without an account.',noun:'person'},
-  {href:'/product/reports',name:'Where time goes',detail:'See what is stuck today and what is slow every month.',noun:'thing'},
+  {href:'/product/reports',name:'Reports',detail:'See what is stuck today and what is slow every month.',noun:'thing'},
   {href:'/product/connections',name:'Connections',detail:'Email, Microsoft groups, webhooks and a signed API.',noun:'process'}
 ];
 export const teamPages:Linked[]=[

@@ -1,9 +1,9 @@
 import {button,css,say,pause,show,click,see,scroll} from '../steps.mjs';
 
-// Elena looks at what is stuck, gives a job that nobody has to Priya, and opens Where time goes.
+// Elena looks at what is stuck, gives a job that nobody has to Priya, and opens Reports.
 export default ()=>({who:'Elena',role:'manager',view:'Stuck',scenes:[
   {name:'See what is stuck',steps:[
-    say('Open What is stuck. This page is short on good days.'),
+    say('Open Blocked requests. This page is short on good days.'),
     show(css('main h1'),2600),
     say('Each card says why a request doesn’t move. These two wait for your yes.',{wait:true}),
     show(css('[role=article][aria-label="Get into an app for Maya Okafor"] p:has-text("You get this because")'),2600),
@@ -18,8 +18,8 @@ export default ()=>({who:'Elena',role:'manager',view:'Stuck',scenes:[
     say('Priya has it now, and the request leaves the list.',{wait:true}),
     show(css('[role=status]:has-text("Priya has it now.")'),2200)]},
   {name:'Find the slow steps',steps:[
-    say('Open Where time goes to see the slow steps.'),
-    click(button('Where time goes')),
+    say('Open Reports to see the slow steps.'),
+    click(button('Reports')),
     see(css('[role=region]:has(h2:has-text("waits for"))')),
     pause(600),
     say('The longest bar is on top. The box says what the requests waited for.',{wait:true}),

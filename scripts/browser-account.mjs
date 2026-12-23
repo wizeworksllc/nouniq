@@ -4,7 +4,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {launchBrowser} from './browser-launch.mjs';
 
-const origin='http://localhost:4321',capture='http://localhost:4326';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321',capture='http://localhost:'+(process.env.NOUNIQ_MAIL_PORT??'4326');
 const browser=await launchBrowser();
 const secret=()=>randomBytes(24).toString('base64url');
 const initial=secret(),changed=secret(),restored=secret(),email='recovery-'+randomUUID()+'@example.test';

@@ -1,5 +1,6 @@
 import {workOrders,workStates} from './work-filter.ts';
-import {thingFilters} from './lookups.ts';
+import {accountStates,personRoles,thingFilters} from './lookups.ts';
+import {readPeopleFile,readPersonFields} from './people-file.ts';
 import {isAuditKind} from './admin-page.ts';
 import {isFirst} from './first-workflows.ts';
 import {currentSetup} from './address-config.ts';
@@ -81,7 +82,7 @@ export async function workspaceRequest(
   const post = req.method === 'POST';
   const route=tenantRoute.exec(path)?.[2];
   const packageRoute=['workflows/import','workflows/package-preview','workflows/package-update'].includes(route??'');
-  const limit=route==='support-portal'?2*1024*1024:packageRoute?2*1024*1024:['records/import-preview','records/import'].includes(route??'')?1050624:route==='start' || route==='general-draft' || route==='general-request' || route==='intake/save' ? 14*1024*1024 : route==='files/add' ? 14*1024*1024 : 131072;
+  const limit=route==='support-portal'?2*1024*1024:packageRoute?2*1024*1024:['records/import-preview','records/import','people/import'].includes(route??'')?1050624:route==='start' || route==='general-draft' || route==='general-request' || route==='intake/save' ? 14*1024*1024 : route==='files/add' ? 14*1024*1024 : 131072;
   const data = post ? await body(req,limit) : {};
   if (path === '/api/workspaces') {
     if (post) {
@@ -94,7 +95,10 @@ export async function workspaceRequest(
     if (req.method === 'GET') return k.workspaces(user.id);
   }
   if (path === '/api/workspaces/join' && post) {
-    const answer = await k.join(user.id, user.name, word(data, 'code'), user.email, user.emailVerified);
+    const code = word(data, 'code');
+    // Only the inbox got the code of an emailed invite, so that code proves the address too (ADR-039).
+    const proven = user.emailVerified || !!user.email && (await k.lookInvite(code))?.address === user.email.toLowerCase();
+    const answer = await k.join(user.id, user.name, code, user.email, proven);
     return answer.tenant ? answer : { ...answer, email: user.email };
   }
   const match = tenantRoute.exec(path);
@@ -161,9 +165,9 @@ export async function workspaceRequest(
   }
   if(action==='admin-names'&&req.method==='GET')return k.adminNames(who);
   if(action==='access-page'&&req.method==='GET'){
-    const params=new URL(req.url!,'http://localhost').searchParams,term=(params.get('term')??'').trim(),page=Number(params.get('page')??0);
-    if(term.length>100||!Number.isSafeInteger(page)||page<0||page>1000000)throw new InputError('Check the search and the page.');
-    return k.accessPage(who,term,page);
+    const params=new URL(req.url!,'http://localhost').searchParams,term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),role=params.get('role')??'';
+    if(term.length>100||!Number.isSafeInteger(page)||page<0||page>1000000||role&&role!=='removed'&&!personRoles.some(r=>r===role))throw new InputError('Check the search and the page.');
+    return k.accessPage(who,term,page,role);
   }
   if(action==='service-owner'&&post){
     const id=word(data,'id');
@@ -307,8 +311,16 @@ export async function workspaceRequest(
       if(kind==='people'||kind==='places'||kind==='things'){
         const term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),filter=thingFilters.find(f=>f===(params.get('filter')??'all'));
         if(term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||!filter)throw new InputError('Check the search and the page.');
-        return k.lookup(who,role,kind,{term,page,filter});
+        const account=params.get('account')||undefined,job=params.get('as')||undefined,team=params.get('team')||undefined;
+        const state=accountStates.find(s=>s===account),as=personRoles.find(r=>r===job);
+        if(account&&!state||job&&!as||team&&!runId.test(team))throw new InputError('Check the filters.');
+        return k.lookup(who,role,kind,{term,page,filter},{account:state,role:as,team});
       }
+    }
+    if(action==='person-requests'){
+      const params=new URL(req.url!,'http://localhost').searchParams,id=params.get('id')??'',term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),state=params.get('state')??'';
+      if(!id||id.length>256||term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||state!==''&&state!=='open'&&state!=='closed')throw new InputError('Check the search and the page.');
+      return k.personRequests(who,id,{term,page,filter:'all'},state);
     }
     if(action==='guides')return k.guides(who);
     if(action==='retention')return k.retention(who);
@@ -526,14 +538,37 @@ export async function workspaceRequest(
       if(role!=='initiator' && role!=='provider' && role!=='designer' && role!=='manager') throw new InputError('Choose a workspace role');
       return k.searchWork(who,role,word(data,'term',160));
     }
+    case 'people/save': {
+      const id=word(data,'id'),team=data.team??null,manager=data.manager;
+      if(id.startsWith('person:')&&!runId.test(id.slice(7)))throw new InputError('Choose a person.');
+      if(team!==null&&(typeof team!=='string'||!runId.test(team)))throw new InputError('Choose a team.');
+      if(manager!==undefined&&manager!==null&&(typeof manager!=='string'||!manager||manager.length>256))throw new InputError('Choose a manager.');
+      let fields;
+      try{fields=readPersonFields(data);}catch(e){throw new InputError((e as Error).message);}
+      const {name,job,email,phone}=fields;
+      return k.savePerson(who,{id,revision:integer(data,'revision',0),name,job,email,phone,team},manager as string|null|undefined);
+    }
+    case 'people/delete':return k.deletePerson(who,word(data,'id'));
+    case 'people/import': {
+      if(typeof data.file!=='string'||data.file.length>500000)throw new InputError('Pick a file up to 500 KB.');
+      let rows;
+      try{rows=readPeopleFile(data.file);}catch(e){throw new InputError((e as Error).message);}
+      return k.importPeople(who,rows);
+    }
+    case 'audit/table': {
+      const {search,kind,person,days,event}=data,page=integer(data,'page',0);
+      if(typeof search!=='string'||search.length>180||search.includes('\0')||page>1000000||kind!==undefined&&!isAuditKind(kind)||person!==undefined&&(typeof person!=='string'||person.length>256)||
+        event!==undefined&&(typeof event!=='string'||!/^[a-z_.]{1,80}$/.test(event))||days!==undefined&&![1,7,30,90].includes(days as number))throw new InputError('Check the audit filters.');
+      return k.auditTable(who,search.trim(),page,{kind,person,days:days as number|undefined,event});
+    }
     case 'audit/search': {
       const {search,before,exportPage}=data;
       if(typeof search!=='string' || search.length>180 || search.includes('\0') || typeof exportPage!=='boolean' ||
         before!==null && (typeof before!=='string'|| !/^[1-9][0-9]{0,17}$/.test(before))) throw new InputError('Check the audit search fields');
-      const {kind,person,days}=data;
-      if(kind!==undefined&&!isAuditKind(kind)||person!==undefined&&(typeof person!=='string'||person.length>256)||days!==undefined&&![1,7,30,90].includes(days as number))
+      const {kind,person,days,event}=data;
+      if(kind!==undefined&&!isAuditKind(kind)||person!==undefined&&(typeof person!=='string'||person.length>256)||days!==undefined&&![1,7,30,90].includes(days as number)||event!==undefined&&(typeof event!=='string'||event.length>80))
         throw new InputError('Check the audit filters.');
-      return k.auditPage(who,search.trim(),before,exportPage,{kind,person,days:days as number|undefined});
+      return k.auditPage(who,search.trim(),before,exportPage,{kind,person,days:days as number|undefined,event});
     }
     case 'look-alike/dismiss': {
       const runs=data.runs;
@@ -813,6 +848,26 @@ export async function workspaceRequest(
       const id=word(data,'id');
       if (!runId.test(id)) throw new InputError('Invalid delivery ID');
       return {queued:await k.retryDelivery(who,id,integer(data,'attempts',1),word(data,'reason',256))};
+    }
+    case 'invites/send': case 'invites/again': {
+      if(!proof?.on)throw new InputError('NounIQ cannot send email here. Make a code.');
+      const again=action==='invites/again',id=again?word(data,'id'):'',address=again?null:inviteAddress(data.address),{role}=data;
+      if(again?!runId.test(id):role!=='initiator'&&role!=='provider'&&role!=='manager')throw new InputError(again?'Choose an invitation':'Choose a workspace role');
+      if(!again&&!address)throw new InputError('Type the email of the person.');
+      const note=typeof data.message==='string'?data.message.trim():'';
+      if(note.length>300||note.includes('\0'))throw new InputError('The message can have 300 letters.');
+      // The mail comes from NounIQ, so nobody can use it to send a link of their own.
+      if(/:\/\/|www\.|\b[a-z0-9-]+\.[a-z]{2,}\b/i.test(note))throw new InputError('The message cannot have a web address or an email.');
+      if(proof.tooManyInvites(who.actor))throw new InputError('That was a lot of invites. Try again in 10 minutes.');
+      const made=await k.mailInvite(who,again?{id}:{address:address!,role:role as 'initiator'});
+      try{await proof.invite((await k.lookInvite(made.code))!,made.code,note);}
+      catch(error){
+        // A first invite that did not go out leaves nothing behind. One that waits stays, so it can go out again.
+        if(made.fresh)await k.revokeInvitation(who,made.id);
+        if(error instanceof InputError)throw error;
+        throw new InputError('We could not send the invite. Try it again.');
+      }
+      return {id:made.id};
     }
     case 'invites/revoke': {
       const id=word(data,'id');

@@ -208,7 +208,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
       if(req.method==='GET'){
         const params=new URL(req.url!,origin).searchParams;
         const page=path.replace(/(.)\/$/,'$1');
-        const account=path==='/login'||path==='/signup'||path==='/'&&(params.has('account')||params.has('recovery'));
+        const account=path==='/login'||path==='/signup'||path==='/join'||path==='/'&&(params.has('account')||params.has('recovery'));
         const asset=account?home:path==='/account.js'?script:path==='/public.js'?siteBundle:path==='/public.css'?siteStyle:
           Object.hasOwn(sitePages,page)?sitePage(page,origin):/^\/support\/(?:[a-z0-9-]+\/?)?$/.test(path)?site:null;
         if(asset){
@@ -237,7 +237,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         const answer=await change.serve(req,path);
         return reply(answer.status,answer.value);
       }
-      if(proof&&(path==='/api/account/sign-up/code'||path.startsWith('/api/account/proof/'))){
+      if(proof&&(path==='/api/account/sign-up/code'||path==='/api/account/invite'||path.startsWith('/api/account/proof/'))){
         if(req.method!=='GET'&&req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
         const answer=await proof.serve(req,path,async()=>(await auth.api.getSession({headers:fromNodeHeaders(req.headers)}))?.user);
         return reply(answer.status,answer.value);

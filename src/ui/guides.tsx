@@ -1,9 +1,10 @@
-import {Button,Collapse,CollapseContent,CollapseTitle,Input,NativeSelect,Table,Textarea,ToggleGroup,ToggleGroupItem} from '@wizeworks/silicaui-react';
+import {Button,Collapse,CollapseContent,CollapseTitle,Input,NativeSelect,Textarea,ToggleGroup,ToggleGroupItem} from '@wizeworks/silicaui-react';
 import {ArrowLeft,BookOpen,CalendarClock,ChevronRight,Megaphone,Plus} from 'lucide-react';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {AdvisoryEdit,Board,Guide} from '../advisories.ts';
 import {api,Feedback,useAction,useResource} from './common.tsx';
-import {Face,Heading,Pic,RowItem,Rows,Sheet,Strip,tableLook,Tag,when} from './parts.tsx';
+import {Face,Heading,Pic,RowItem,Rows,Sheet,Strip,Tag,when} from './parts.tsx';
+import {cut,Filter,TableBox,useAddress} from './table.tsx';
 import {To} from './task-sheet.tsx';
 import {writeRoute} from './workspace-route.ts';
 
@@ -29,7 +30,7 @@ function News({p}:{p:Pick<AdvisoryEdit,'kind'|'title'|'body'|'starts_at'|'ends_a
 export function Guides({base,initial,canWrite}:{base:string;initial:string;canWrite:boolean}){
   const board=useResource<Board>(canWrite?base+'service-board':null,30000),library=useResource<Guide[]>(canWrite?null:base+'guides',30000);
   const rows:Post[]|undefined=canWrite?board.data?.rows.map(r=>({...r,author:r.history[0]?.name??''})):library.data,error=board.error||library.error;
-  const [id,setId]=useState(initial),[edit,setEdit]=useState<AdvisoryEdit>(()=>blank('incident')),[shown,setShown]=useState(edit),form=useRef<HTMLDivElement>(null),[turn,setTurn]=useState(0),a=useAction();
+  const [id,setId]=useState(initial),[edit,setEdit]=useState<AdvisoryEdit>(()=>blank('incident')),[shown,setShown]=useState(edit),form=useRef<HTMLDivElement>(null),[turn,setTurn]=useState(0),[f,set]=useAddress({find:'',about:'',at:'0'}),a=useAction();
   const open=(next:string)=>{const url=new URL(location.href);if(next)url.searchParams.set('q',next);else url.searchParams.delete('q');writeRoute(url);setId(next);};
   // The cursor goes to the title together with the new form. A later jump could take the words of a fast writer to the wrong box.
   useLayoutEffect(()=>{if(!turn)return;form.current?.scrollIntoView({block:'nearest'});form.current?.querySelector<HTMLElement>('input')?.focus();},[turn]);
@@ -46,8 +47,9 @@ export function Guides({base,initial,canWrite}:{base:string;initial:string;canWr
       <Sheet label="What it says"><p className="m-0 max-w-prose text-lg wrap-anywhere whitespace-pre-wrap">{one.body}</p>{period(one)&&<p className="m-0 text-muted">{period(one)}</p>}</Sheet>
       <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-2">Did it help? <Helped p={one}/>{one.followers>0&&<span className="text-muted">{one.followers} {one.followers===1?'person follows':'people follow'} this.</span>}</p>
       {one.history&&<Collapse><CollapseTitle>Older versions, {one.history.length}</CollapseTitle><CollapseContent><ol className="m-0 flex list-none flex-col gap-4 p-0">{one.history.map(h=><li key={h.revision}><strong>{h.title}</strong><span className="block text-sm text-muted">{h.name}, {when(h.created_at,true)}{h.state==='published'?'':'. '+phases[h.state]}</span><p className="m-0 wrap-anywhere whitespace-pre-wrap">{h.body}</p></li>)}</ol></CollapseContent></Collapse>}</>}</div>;
-  const news=rows?.filter(p=>p.kind!=='guide')??[],guides=rows?.filter(p=>p.kind==='guide')??[];
-  return <div className="flex flex-col gap-stack"><Heading title={canWrite?'Write it once. Fewer people need to ask.':'Guides and news'} lead={canWrite?'Guides and news show up while people type their request.':'People see these while they type their request. A manager writes them.'}>{canWrite&&<Button color="primary" disabled={!board.data?.services.length} onClick={()=>write(blank('guide'))}><Plus size={18}/>Write a guide</Button>}</Heading>
+  const news=rows?.filter(p=>p.kind!=='guide')??[],guides=rows?.filter(p=>p.kind==='guide')??[],find=f.find.trim().toLowerCase();
+  const fit=guides.filter(p=>(!f.about||p.definition===f.about)&&(!find||[p.title,p.body,p.author,p.definition].join(' ').toLowerCase().includes(find))),part=cut(fit,Math.max(0,parseInt(f.at)||0),12);
+  return <div className="flex flex-col gap-stack"><Heading title="Guides" lead={canWrite?'Guides and news show up while people type their request.':'People see these while they type their request. A manager writes them.'}>{canWrite&&<Button color="primary" disabled={!board.data?.services.length} onClick={()=>write(blank('guide'))}><Plus size={18}/>Write a guide</Button>}</Heading>
     <Feedback error={error}/>{a.notice}
     {canWrite&&board.data&&(board.data.services.length?<div ref={form} className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"><Sheet title={edit.revision?'Change it':'Tell people something'} id="tell-people" lead={edit.revision?undefined:'Use this when something is broken, or when you plan work.'}>
         <Editor key={edit.id+edit.revision} post={edit} services={board.data.services} busy={a.busy} change={setShown} save={save} cancel={edit.revision?()=>write(blank('incident')):undefined}/></Sheet>
@@ -55,10 +57,11 @@ export function Guides({base,initial,canWrite}:{base:string;initial:string;canWr
       <Sheet><p className="m-0 text-muted">There is nothing to ask for yet. Publish a workflow first. Then you can write about it.</p></Sheet>)}
     {news.length>0&&<Sheet title="News" id="news"><Rows>{news.map(p=><RowItem key={p.id} shape={<Pic text={p.title}/>} title={p.title} detail={p.definition+(period(p)?'. '+period(p):'')} open={()=>open(p.id)}>
       <Tag tone={p.phase==='active'?'warning':p.phase==='resolved'?'primary':'neutral'}>{phases[p.phase]??p.phase}</Tag><span className="text-sm">{p.author}, {when(p.created_at)}</span><ChevronRight size={18} aria-hidden="true" className="max-md:hidden"/></RowItem>)}</Rows></Sheet>}
-    {rows&&<Sheet title="Guides" id="guides">{guides.length?<Table stack="2xl" className={tableLook}><thead><tr><th scope="col">Guide</th><th scope="col">Who wrote it</th><th scope="col">Did it help?</th></tr></thead><tbody>{guides.map(p=><tr key={p.id}>
-        <th scope="row"><span className="flex items-center gap-3.5 text-left"><Pic text={p.title} size="fit"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>open(p.id)}>{p.title}</To>{p.state==='withdrawn'&&<span className="block text-sm font-normal text-muted">Taken away</span>}</span></span></th>
-        <td data-label="Who wrote it"><span className="inline-flex items-center gap-2.5"><Face name={p.author} size="xs"/>{p.author}</span></td><td data-label="Did it help?"><Helped p={p} fix={canWrite}/></td></tr>)}</tbody></Table>:
-      <p className="m-0 text-muted">{canWrite?'You have no guides yet. Start with the question you hear most.':'There are no guides yet. Tell a manager which question you hear most.'}</p>}</Sheet>}</div>;
+    {rows&&<TableBox label="Guides" find="Search guides" term={f.find} search={find=>set({find,at:'0'})} filtered={!!f.about} clear={()=>set({find:'',about:'',at:'0'})} page={part.page} size={12} matched={fit.length} turn={n=>set({at:String(n)})}
+      filters={<Filter name="Workflow" value={f.about} change={about=>set({about,at:'0'})} options={[...new Set(guides.map(p=>p.definition))].sort().map(d=>[d,d] as const)}/>}
+      empty={<p className="m-0 text-muted">{canWrite?'You have no guides yet. Start with the question you hear most.':'There are no guides yet. Tell a manager which question you hear most.'}</p>} head={<><th scope="col">Guide</th><th scope="col">Workflow</th><th scope="col">Author</th><th scope="col">Did it help?</th></>}>
+      {part.rows.map(p=><tr key={p.id}><th scope="row"><span className="flex items-center gap-2.5"><Pic text={p.title} size="xs"/><span className="min-w-0 wrap-anywhere"><To onClick={()=>open(p.id)}>{p.title}</To>{p.state==='withdrawn'&&<span className="block text-sm font-normal text-muted">Taken away</span>}</span></span></th>
+        <td data-label="Workflow">{p.definition}</td><td data-label="Author"><span className="inline-flex items-center gap-2.5"><Face name={p.author} size="xs"/>{p.author}</span></td><td data-label="Did it help?"><Helped p={p} fix={canWrite}/></td></tr>)}</TableBox>}</div>;
 }
 // The screen shows the time of the person. The server keeps one world time.
 const pad=(n:number)=>String(n).padStart(2,'0');

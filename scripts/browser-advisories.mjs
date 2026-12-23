@@ -5,7 +5,7 @@ import {submitSignup} from './browser-signup.mjs';
 import {row,unfold} from './browser-parts.mjs';
 import assert from 'node:assert/strict';
 const dir=process.env.NOUNIQ_PUBLIC_EVIDENCE?process.env.NOUNIQ_PUBLIC_EVIDENCE+'/':'';
-const origin='http://localhost:4321';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321';
 const browser=await launchBrowser();
 const btn=(p,name)=>p.getByRole('button',{name,exact:true});
 let current;
@@ -219,7 +219,7 @@ try{
    const waiting=(await api(r,base+'start',{definition,version:1,key:randomUUID()})).run;
    current=a;await a.bringToFront();
    await a.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'manager',view:'Ratings'}));
-   await a.getByRole('heading',{name:/says? it is easy|say easy|it is hard/}).first().waitFor();
+   await a.getByText(/says? it is easy|say easy|it is hard/).first().waitFor();
    const report=await unfold(a.getByRole('main'),'First answers, results and drafts');
    await report.getByText('67%',{exact:true}).waitFor();
    await report.getByLabel('Who asked').selectOption('Portal');

@@ -66,3 +66,7 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-028 Decided 2026-12-21.** A new account needs a code from its inbox. An administrator can let in only the email addresses of a list, and can make a code for one other person. The list is off at first and takes no access away. See [ADR-037](ADR-037-EMAIL-LIST.md).
 
 **D-029 Decided 2026-12-21.** An AI agent can work on tickets with its own role and account. It connects through MCP. A manager reads every word before a customer does, and checks each finished ticket. Nothing wakes an agent yet. See [ADR-038](ADR-038-AGENTS.md).
+
+**D-030 Decided 2026-12-22.** People has everybody at the company, also a person who never signs in. NounIQ sends an invite by email, and the person joins with the link. See [ADR-039](ADR-039-PEOPLE-AND-INVITES.md).
+
+**D-031 Decided 2026-12-22.** Every workspace page follows the page standards and the version 2 boards: one rule for what opens where, tables with search, filters and pages, dense work pages, and usual names. See [ADR-040](ADR-040-PAGE-STANDARDS.md).

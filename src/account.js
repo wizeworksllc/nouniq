@@ -150,7 +150,44 @@ changeForm.onsubmit=e=>submitAccountForm(e,async()=>{
   await request('change-password',{currentPassword:changeForm.elements.currentPassword.value,newPassword:changeForm.elements.newPassword.value,revokeOtherSessions:true});
   changeForm.reset();say('Your new password is ready. We signed you out on your other devices.');
 });
+// The link in an invite email (ADR-039): /join#code. The code proves the address, so there are no 8 numbers to type.
+let invited=null;
+const joinForm=document.querySelector('#join form'),inviteCode=()=>location.hash.slice(1);
+async function showInvite(){
+  try{invited=await post('/api/account/invite',{code:inviteCode()});}
+  catch(error){if(error.status!==404)throw error;return screen('join-gone');}
+  const session=await request('get-session'),{title,email,known}=invited,here=session?.user.email===email;
+  if(session&&!here)return screen('join-other',{now:session.user.email,email});
+  const fresh=!known&&!here;
+  document.querySelector('#join-name').hidden=document.querySelector('#join-agree').hidden=document.querySelector('#join-tip').hidden=!fresh;
+  document.querySelector('#join-password').hidden=here;
+  document.querySelector('#join-forgot').hidden=!known||here||!(await can).passwordRecovery;
+  const {name,password,terms}=joinForm.elements;
+  name.required=terms.required=fresh;password.required=!here;password.minLength=fresh?12:1;password.autocomplete=fresh?'new-password':'current-password';
+  invited.here=here;
+  screen('join',{title,from:invited.from??'An administrator',email,how:here?'One more step, and you are in.':known?'Sign in, and you are in.':'Make your account, and you are in.'});
+  (here?document.querySelector('#join h1'):fresh?name:password).focus();
+}
+joinForm.onsubmit=e=>submitAccountForm(e,async()=>{
+  const {email,known,here}=invited,{name,password,terms}=joinForm.elements;
+  if(!here){
+    try{
+      await request(known?'sign-in/email':'sign-up/email',{email,password:password.value,...(known?{}:{name:name.value,terms:terms.checked,ticket:'invite',code:inviteCode()})});
+    }catch(error){if(error.field==='code')return screen('join-gone');throw error;}
+    // Signed in now. If the next step fails, the same button tries only that step again.
+    invited.here=true;
+  }
+  let answer;
+  try{answer=await post('/api/workspaces/join',{code:inviteCode()});}
+  catch(error){if(error.status!==404)throw error;return screen('join-gone');}
+  if(!answer.tenant)throw Error('This account works as an AI agent there. A person needs a different account.');
+  location.replace('/workspace?workspace='+answer.tenant);
+});
+document.querySelector('#join-other form').onsubmit=e=>submitAccountForm(e,async()=>{await request('sign-out',{});await showInvite();});
+document.querySelector('#join-forgot').onclick=()=>{recoveryForm.elements.email.value=invited.email;showRecovery(false);};
+if(location.pathname==='/join')window.addEventListener('hashchange',()=>location.reload());
 async function start(){
+  if(location.pathname==='/join')return showInvite();
   if(location.hash.startsWith('#undo=')){
     // The link takes an account back, so it does not stay in the address bar.
     undoToken=location.hash.slice(6);history.replaceState(null,'',location.pathname);

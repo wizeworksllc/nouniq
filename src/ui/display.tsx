@@ -1,5 +1,6 @@
-import { Card, CardBody, Table, ToggleGroup, ToggleGroupItem } from '@wizeworks/silicaui-react';
+import { Card, CardBody, SearchInput, Table, ToggleGroup, ToggleGroupItem } from '@wizeworks/silicaui-react';
 import {tableLook} from './parts.tsx';
+import {cut,Pages} from './table.tsx';
 import { LayoutGrid, Table2 } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
@@ -34,7 +35,16 @@ export function DisplaySwitch(){
 }
 
 type ReportRow={key:string;cells:ReactNode[]};
-export function ReportData({columns,rows,caption}:{columns:string[];rows:ReportRow[];caption?:ReactNode}) {
+const wordsOf=(cell:ReactNode)=>typeof cell==='string'||typeof cell==='number'?String(cell):'';
+// A long table of numbers gets a search and pages. A short one stays a plain table of facts.
+export function ReportData({columns,rows:all,caption}:{columns:string[];rows:ReportRow[];caption?:ReactNode}) {
+  const [term,setTerm]=useState(''),[at,turn]=useState(0),find=term.trim().toLowerCase(),long=all.length>12;
+  const fit=long&&find?all.filter(r=>r.cells.map(wordsOf).join(' ').toLowerCase().includes(find)):all,part=long?cut(fit,at,12):{page:0,rows:all};
+  const body=<ReportRows columns={columns} rows={part.rows} caption={caption}/>;
+  return long?<div className="flex flex-col gap-3"><SearchInput className="w-full sm:w-80" maxLength={100} aria-label={'Search by '+columns[0].toLowerCase()} placeholder={'Search by '+columns[0].toLowerCase()} value={term} onValueChange={v=>{setTerm(v);turn(0);}}/>
+    {fit.length?body:<p role="status" className="m-0 text-muted">Nothing matches.</p>}<Pages label={columns[0]} page={part.page} size={12} matched={fit.length} turn={turn}/></div>:body;
+}
+function ReportRows({columns,rows,caption}:{columns:string[];rows:ReportRow[];caption?:ReactNode}) {
   const cards=useCards();
   if(cards)return <>
     {caption&&<p className="report-caption">{caption}</p>}

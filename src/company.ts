@@ -13,7 +13,7 @@ export const sitePages:Record<string,[title:string,about:string]>={
   '/product/workflows':['Workflows','Workflows that read like sentences. Try one for a laptop and see who gets it.'],
   '/product/records':['Things and places','Who has the camera, when it comes back, and what happened to it before.'],
   '/product/support-pages':['Support pages','A support page for your customers, with guides, topics and sign-in by email code.'],
-  '/product/reports':['Where time goes','See what is stuck, what waits for a yes, and if next month fits.'],
+  '/product/reports':['Reports','See what is stuck, what waits for a yes, and if next month fits.'],
   '/product/connections':['Connections','A signed API, webhooks, email and Microsoft Entra groups.'],
   '/solutions':['Your team','NounIQ for IT, people teams, facilities and customer support.'],
   '/solutions/it':['NounIQ for IT','Laptops, app access and problems: what people ask, an example workflow, and how to start.'],

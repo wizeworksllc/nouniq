@@ -18,7 +18,9 @@ import {postForAgent,requestUpdates,type UpdatePost} from './request-updates.ts'
 import {savedViews,type ViewRole,type ViewEdit} from './saved-views.ts';
 import {accessOutcomes,type AccessFailure} from './access-outcome.ts';
 import {scheduleCoverage,readCoverage,endCoverage,reconcileCoverage,type CoverageInput} from './approval-coverage.ts';
-import {findPeople,findPlaces,findThings,readPerson,readPlace,readThing,type LookupQuery,type LookupRole} from './lookups.ts';
+import {findPeople,findPlaces,findThings,personRequests,readPerson,readPlace,readThing,type LookupQuery,type LookupRole,type PeopleFilter} from './lookups.ts';
+import {deletePerson,importPeople,savePerson,type PersonInput} from './people.ts';
+import type {PersonEntry} from './people-file.ts';
 import {spareTime,type Spare} from './spare-time.ts';
 import {draftPath,readPaths} from './request-path.ts';
 import {navCounts,type NavRole} from './nav-counts.ts';
@@ -28,7 +30,7 @@ import {dismissAlike,findAlike} from './look-alike.ts';
 import {timeReport} from './time-report.ts';
 import {teamLoad} from './team-load.ts';
 import {emailRules,saveEmailRules} from './email-rules.ts';
-import {accessPage,adminNames,auditRows,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
+import {accessPage,adminNames,auditRows,auditTable,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
 import {replyTree,requestPage,requesterRows,similarRequests,type RequestPageQuery} from './request-page.ts';
 import {requestStages,sourceStages} from './request-progress.ts';
 import {taskEquipment,type EquipmentAction} from './equipment.ts';
@@ -146,6 +148,7 @@ const processingCriteria=`r.state='waiting' AND (
           EXISTS (SELECT FROM kernel.tasks t WHERE (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node) AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL)
           OR EXISTS (SELECT FROM kernel.deliveries d WHERE (d.tenant,d.run,d.node)=(r.tenant,r.run,r.node)))`;
 
+export type Invited={title:string;from:string|null;role:'initiator'|'provider'|'manager';address:string;until:string};
 export class Kernel {
   private readonly pool: Pool;
   constructor(pool: Pool) { this.pool = pool; }
@@ -196,9 +199,32 @@ export class Kernel {
     });
   }
 
+  // An invite that goes out by email (ADR-039). The caller sends the code to the address, and shows it to nobody.
+  // With an id, or when an invite for the address waits already, the same row gets a new code and the old link stops.
+  async mailInvite(who:Identity,to:{address:string;role:'initiator'|'provider'|'manager'}|{id:string}){
+    return this.command(who,'designer',async cmd=>{
+      const waits='sent_at IS NOT NULL AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at>now()';
+      const old=(await cmd.db.query<{id:string;role:string;address:string}>('id' in to?
+        'SELECT id,role,address FROM kernel.invites WHERE tenant=$1 AND id=$2 AND '+waits+' FOR UPDATE':
+        'SELECT id,role,address FROM kernel.invites WHERE tenant=$1 AND address=$2 AND '+waits+' ORDER BY id LIMIT 1 FOR UPDATE',[who.tenant,'id' in to?to.id:to.address])).rows[0];
+      if('id' in to&&!old)throw new InvalidPublication('This invite does not wait anymore. Make a new one.');
+      const {address,role}='id' in to?old:to,code=randomBytes(24).toString('base64url'),digest=createHash('sha256').update(code).digest('hex');
+      const id:string=(await cmd.db.query(old?
+        "UPDATE kernel.invites SET digest=$1,role=$3,issued_by=$4,sent_at=now(),expires_at=now()+interval '7 days' WHERE tenant=$2 AND id=$5 RETURNING id":
+        "INSERT INTO kernel.invites(digest,tenant,role,issued_by,address,sent_at,expires_at) VALUES($1,$2,$3,$4,$5,now(),now()+interval '7 days') RETURNING id",
+        [digest,who.tenant,role,who.actor,old?old.id:address])).rows[0].id;
+      await record(cmd,{definition:'Workspace membership',revision:1},old?'invitation.sent_again':'invitation.created',JSON.stringify({id,role,domain:address.split('@')[1],sent:true}));
+      return {id,code,fresh:!old};
+    });
+  }
+  // What the person behind an emailed link sees. The code is the proof that they have the inbox.
+  async lookInvite(code:string):Promise<Invited|null>{
+    return (await this.pool.query('SELECT kernel.look_invite($1) AS invited',[createHash('sha256').update(code).digest('hex')])).rows[0].invited;
+  }
+
   async invitations(who:Identity,page:number){
     return this.command(who,'designer',async ({db})=>{
-      const {rows}=await db.query(`SELECT i.id,i.role,i.expires_at,i.address,issuer.name AS issuer,recipient.name AS recipient,
+      const {rows}=await db.query(`SELECT i.id,i.role,i.expires_at,i.address,i.sent_at,issuer.name AS issuer,recipient.name AS recipient,
         CASE WHEN i.revoked_at IS NOT NULL THEN 'Revoked' WHEN i.redeemed_at IS NOT NULL THEN 'Accepted'
           WHEN i.expires_at<=now() THEN 'Expired' ELSE 'Pending' END AS status
         FROM kernel.invites i LEFT JOIN kernel.people issuer ON (i.tenant,i.issued_by)=(issuer.tenant,issuer.actor)
@@ -210,12 +236,12 @@ export class Kernel {
 
   async revokeInvitation(who:Identity,id:string){
     return this.command(who,'designer',async cmd=>{
-      const row=(await cmd.db.query('SELECT role,revoked_at,redeemed_at,expires_at<=now() AS expired FROM kernel.invites WHERE tenant=$1 AND id=$2 FOR UPDATE',[who.tenant,id])).rows[0];
+      const row=(await cmd.db.query('SELECT role,sent_at,revoked_at,redeemed_at,expires_at<=now() AS expired FROM kernel.invites WHERE tenant=$1 AND id=$2 FOR UPDATE',[who.tenant,id])).rows[0];
       if(!row)throw Error('Invitation unavailable');
       if(row.revoked_at)return {changed:false};
       if(row.redeemed_at||row.expired)throw new InvalidPublication('Only pending invitations can be revoked.');
       await cmd.db.query("UPDATE kernel.invites SET revoked_at=now(),address='@'||split_part(address,'@',2) WHERE tenant=$1 AND id=$2",[who.tenant,id]);
-      await record(cmd,{definition:'Workspace membership',revision:1},'invitation.revoked',JSON.stringify({id,role:row.role}));
+      await record(cmd,{definition:'Workspace membership',revision:1},'invitation.revoked',JSON.stringify({id,role:row.role,...(row.sent_at?{sent:true}:{})}));
       return {changed:true};
     });
   }
@@ -484,8 +510,10 @@ export class Kernel {
   }
 
   async setManager(who:Identity,actor:string,manager:string|null) {
-    return this.command(who,'designer',async cmd=>{
-      const {db}=cmd;
+    return this.command(who,'designer',cmd=>this.changeManager(cmd,actor,manager));
+  }
+  private async changeManager(cmd:Command,actor:string,manager:string|null){
+      const {db,who}=cmd;
       // Serialize reporting-line edits with each other and with dynamic approval dispatch.
       await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,71))',[who.tenant]);
       if(!(await db.query('SELECT 1 FROM kernel.people WHERE tenant=$1 AND actor=$2',[who.tenant,actor])).rowCount)
@@ -509,7 +537,6 @@ export class Kernel {
       if(routed.rowCount)await reconcileCoverage(cmd);
       await record(cmd,{definition:'Organization',revision:1},'reporting_line.updated',JSON.stringify({actor,manager}));
       return true;
-    });
   }
 
   async teamPage(who:Identity,term:string,urgent:boolean,page:number,target:string|null,team=''){
@@ -537,9 +564,9 @@ export class Kernel {
   }
 
   // People, places and things. Who holds a thing is private enough to leave a trace, as it does for administrators.
-  lookup(who:Identity,role:LookupRole,kind:'people'|'places'|'things',q:LookupQuery){
+  lookup(who:Identity,role:LookupRole,kind:'people'|'places'|'things',q:LookupQuery,f?:PeopleFilter){
     return this.command(who,role,async cmd=>{
-      if(kind==='people')return findPeople(cmd,q);
+      if(kind==='people')return findPeople(cmd,role,q,f);
       if(kind==='places')return findPlaces(cmd,role,q);
       const found=await findThings(cmd,role,q);
       await recordPrivateRead(cmd,{definition:'Equipment custody',revision:1,node:'list/'+q.filter},'audit.custody_viewed',found.rows.filter(r=>r.holder_id),found.page);
@@ -554,6 +581,17 @@ export class Kernel {
       return card;
     });
   }
+  // Everybody at the company, also a person who never signs in.
+  personRequests(who:Identity,actor:string,q:LookupQuery,state:''|'open'|'closed'){return this.command(who,'designer',cmd=>personRequests(cmd,actor,q,state));}
+  savePerson(who:Identity,p:PersonInput,manager?:string|null){
+    return this.command(who,'designer',async cmd=>{
+      const saved=await savePerson(cmd,p);
+      if(manager!==undefined&&manager!==((await cmd.db.query('SELECT manager FROM kernel.reporting_lines WHERE tenant=$1 AND actor=$2',[who.tenant,p.id])).rows[0]?.manager??null))await this.changeManager(cmd,p.id,manager);
+      return saved;
+    });
+  }
+  deletePerson(who:Identity,id:string){return this.command(who,'designer',cmd=>deletePerson(cmd,id));}
+  importPeople(who:Identity,rows:PersonEntry[]){return this.command(who,'designer',cmd=>importPeople(cmd,rows,()=>'person:'+randomUUID()));}
   guides(who:Identity){
     return this.command(who,'provider',async cmd=>library(cmd,(await eligibleServices(cmd.db,who)).rows.map(s=>s.definition)));
   }
@@ -2842,9 +2880,9 @@ export class Kernel {
   adminNames(who:Identity){
     return this.command(who,'designer',adminNames);
   }
-  accessPage(who:Identity,term:string,page:number){
+  accessPage(who:Identity,term:string,page:number,role=''){
     return this.command(who,'designer',async cmd=>{
-      const found=await accessPage(cmd,term,page);
+      const found=await accessPage(cmd,term,page,role);
       // The time of the last action changes when somebody looks, so it is not a part of the fingerprint.
       await recordPrivateRead(cmd,{definition:'Workspace access',revision:1,node:'table'},'audit.member_access_viewed',found.rows.map(({last,...row})=>row),found.page);
       return found;
@@ -3370,7 +3408,7 @@ export class Kernel {
           UNION ALL SELECT 'Team task',concat_ws(' / ',q.definition,q.team,left(q.run::text,8)),q.run::text,concat_ws(' ',q.definition,q.team,q.run)
           FROM (${unclaimedWork}) q
           UNION ALL SELECT 'Person',p.name,p.actor,p.name FROM kernel.people p WHERE p.tenant=$1
-            AND EXISTS(SELECT FROM kernel.memberships ms WHERE (ms.tenant,ms.actor)=(p.tenant,p.actor) AND ms.role<>'worker')
+            AND (p.actor LIKE 'person:%' OR EXISTS(SELECT FROM kernel.memberships ms WHERE (ms.tenant,ms.actor)=(p.tenant,p.actor) AND ms.role<>'worker'))
           UNION ALL SELECT CASE d.kind WHEN 'asset' THEN 'Equipment' ELSE 'Location' END,d.title,d.id::text,d.reference||' '||d.title
             FROM kernel.directory_records d WHERE d.tenant=$1 AND d.kind IN ('asset','place') AND NOT d.archived AND (d.custodian IS NULL OR d.custodian=$2)`,
         manager:`SELECT 'Assignment' AS kind,coalesce(r.subject,r.definition) AS title,r.run::text AS target,concat_ws(' ',r.run,r.subject,r.definition) AS keywords
@@ -3398,6 +3436,13 @@ export class Kernel {
     });
   }
 
+  auditTable(who:Identity,search:string,page:number,filter:AuditFilter){
+    return this.command(who,'designer',async cmd=>{
+      const found=await auditTable(cmd,search,page,filter);
+      await record(cmd,{definition:'Audit history',revision:1},'audit.page_viewed',JSON.stringify({count:found.rows.length,first:found.rows[0]?.seq,last:found.rows.at(-1)?.seq}));
+      return found;
+    });
+  }
   async auditPage(who:Identity,search:string,before:string|null,exportPage=false,filter:AuditFilter={}){
     return this.command(who,'designer',async cmd=>{
       const found=await auditRows(cmd,search,before,filter),rows=found.slice(0,50);

@@ -13,7 +13,8 @@ import {
 import {Requests} from './ask.tsx';
 import {Lead} from './lead.tsx';
 import {Guides} from './guides.tsx';
-import {People,Places,Things} from './lookup.tsx';
+import {Places,Things} from './lookup.tsx';
+import {People} from './people.tsx';
 import {MyWork} from './my-work.tsx';
 import {TeamQueue} from './team-queue.tsx';
 import {currentEntry,Dock,Finder,lastJob,rememberJob,SideNav,TopBar,useCounts,type Destination,type Frame} from './frame.tsx';
@@ -101,7 +102,7 @@ function Shell({ user }: { user: { id: string; name: string } }) {
     if (!w || !w.roles.includes(r) || !canLeave()) return;
     const url=new URLSearchParams({workspace:w.tenant,role:r});
     if(v) url.set('view',v);
-    if(q && r==='initiator' && !v) url.set('request',q);else if(q) url.set('q',q);
+    if(q && r==='initiator' && !v) url.set('request',q);else if(q) url.set(v==='History'?'who':'q',q); // Old links with History and q open one request.
     if(location.search!=='?'+url)writeRoute('/workspace?'+url);
     setChoice(r);setView(v);setQuery(q);setRevision(n=>n+1);setSetup(false);
   }

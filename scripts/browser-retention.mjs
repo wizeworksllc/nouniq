@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {launchBrowser} from './browser-launch.mjs';
 import {submitSignup} from './browser-signup.mjs';
-const origin='http://localhost:4321';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321';
 const browser=await launchBrowser();
 let active;
 try {
@@ -29,14 +29,14 @@ try {
   for(const id of [aged,recent])await api(base+'general-draft',{id,category:'general',answers:{subject:'Test draft',details:'Synthetic example'},files:[]});
   assert.equal((await api(base+'requests')).drafts.length,2);
   const sql="UPDATE kernel.intake_drafts SET updated_at=now()-interval '45 days' WHERE tenant='"+tenant+"' AND id='"+aged+"'";
-  const result=execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',sql],{encoding:'utf8',windowsHide:true});
+  const result=execFileSync('docker',['compose','-p',process.env.NOUNIQ_STACK??'nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',sql],{encoding:'utf8',windowsHide:true});
   assert.match(result,/UPDATE 1/);
-  const manage=action=>JSON.parse(execFileSync('docker',['compose','-p','nouniq-integration-check','run','--no-deps','--rm','dev','node','scripts/managed-backups.ts',action,tenant],
+  const manage=action=>JSON.parse(execFileSync('docker',['compose','-p',process.env.NOUNIQ_STACK??'nouniq-integration-check','run','--no-deps','--rm','dev','node','scripts/managed-backups.ts',action,tenant],
     {encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']}));
   const older=manage('capture').id;
   assert.match(older,/^[a-f0-9-]{36}$/);
   const adjust="UPDATE backup_store.archives SET created_at=now()-interval '45 days' WHERE tenant='"+tenant+"' AND id='"+older+"'";
-  assert.match(execFileSync('docker',['compose','-p','nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',adjust],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
+  assert.match(execFileSync('docker',['compose','-p',process.env.NOUNIQ_STACK??'nouniq-integration-check','exec','-T','-u','999','db','psql','-v','ON_ERROR_STOP=1','-U','postgres','nouniq','-c',adjust],{encoding:'utf8',windowsHide:true}),/UPDATE 1/);
   manage('capture');
   await page.goto(origin+'/workspace?'+new URLSearchParams({workspace:tenant,role:'designer',view:'Administration',q:'Safety'}));
   // Each rule is a sentence with choices in it.

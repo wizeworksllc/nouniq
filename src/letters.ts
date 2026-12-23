@@ -1,4 +1,5 @@
 import type {Badge,Help,Letter} from './email.ts';
+import type {Invited} from './kernel.ts';
 import {addressSubjects,mailSubjects,type MailClaim} from './mail-events.ts';
 
 // The words of each NounIQ email. src/email.ts draws them.
@@ -159,6 +160,20 @@ export function signUpLetter(code:string,origin:string):Letter{
     card:{label:'Your code',code,facts:[{label:'Works for',value:'10 minutes'},{label:'Use it',value:'One time'}]},
     aside:{title:'Not you?',text:'You can ignore this email. Nobody gets an account with your address without the code. Do not give it to anybody.'},
     help:[safe(origin),...nounHelp(origin)],footer:[{text:'You get this email because someone typed this address in NounIQ.'}]
+  };
+}
+// An invite to a workspace (ADR-039). The name of the company is the reason that a person opens it, so it is in the subject.
+const invitedTo={initiator:['Ask for things','In NounIQ you ask for things at work and see what happens with them.'],
+  provider:['Do the work','In NounIQ you see the jobs that wait for you.'],manager:['Decide','In NounIQ you say yes or no, and you see what is stuck.']} as const;
+export function inviteLetter(invited:Invited,link:string,origin:string,note=''):Letter{
+  const title=invited.title.replace(/\s+/g,' '),from=invited.from??'An administrator',[can,why]=invitedTo[invited.role];
+  return {
+    subject:title+' invites you to NounIQ',preview:'Open the email to join the team. The link works for 7 days.',team:title,badge:'mail-mist',
+    headline:title+' invites you to NounIQ',lead:from+' wants you on the team. '+why,
+    card:{label:'Your workspace',title,facts:[{label:'You can',value:can},{label:'Works until',value:new Date(invited.until).toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'})}],...(note?{note:{label:from+' wrote',text:note}}:{})},
+    button:{label:'Join the team',href:link},
+    aside:{title:'Not for you?',text:'You can ignore this email. Nothing happens without you.'},
+    help:nounHelp(origin),footer:[{text:'You get this email because '+from+' typed this address in NounIQ.'}]
   };
 }
 // To an account from before, the first time that a workspace checks the address.

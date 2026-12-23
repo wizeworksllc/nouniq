@@ -6,7 +6,7 @@ export default ()=>({who:'Elena',role:'manager',view:'Reports',scenes:[
   {name:'Pick the days',steps:[
     say('Look at this page once a month, with the people who do the work.'),
     show(css('main h1'),2400),
-    say('Open Where time goes and pick how many days to look at.',{wait:true}),
+    say('Open Reports and pick how many days to look at.',{wait:true}),
     pick({role:'combobox',name:'Show'},'Last 90 days'),
     pause(800)]},
   {name:'Pick the service',steps:[

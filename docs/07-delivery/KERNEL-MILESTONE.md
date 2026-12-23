@@ -683,3 +683,11 @@ The first ticket needed a picture of the finished page, and the agent could send
 **Verification.** The type check and all 257 tests passed in the test image, and the browser walk for agents passed. The new test in [agent-oauth.test.ts](../../test/agent-oauth.test.ts) uses the official MCP client. It tries a wrong name, wrong bytes, a wrong, old and used address, a PDF with a script, one byte over 10 MB, another ticket, another workspace, an old step, a new owner and more than ten files. Before the manager says yes, the person who asked, another worker and the agent itself cannot open the file.
 
 **Limits and next work.** An agent app that cannot send a file from its computer cannot use this. A report at the end of a ticket has no files.
+
+## 2026-12-22 · People, invites by email and one page standard
+
+An administrator can invite people by email from **People**. The page shows everybody at the company, also people without an account, with search, filters and pages. It can add, change, import and delete people without an account. **Audit log** is a table with filters for the date, person, action and area. The other tables have the search, filters and pages that they missed, and seven names are clearer now. Migrations `097-email-invites.sql` and `098-people.sql` only add. See [ADR-039](../00-governance/ADR-039-PEOPLE-AND-INVITES.md) and [ADR-040](../00-governance/ADR-040-PAGE-STANDARDS.md).
+
+**Verification.** The type check and all 263 tests passed in the test image. [people.test.ts](../../test/people.test.ts) covers a link for another address, an old, used and canceled link, a mail server that is down, two people who become one only with a proof, wrong roles, another workspace, and the limits of the database itself. [browser-people.mjs](../../scripts/browser-people.mjs) walks through all of it on a wide screen and a phone, with the accessibility check. The other browser checks ran on two separate stacks.
+
+**Limits and next work.** Nobody can ask for something for another person yet. A person without an account gets no news by email. The guide videos for invites, the first workspace and the history show the old pages.

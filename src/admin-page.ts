@@ -42,7 +42,7 @@ export async function settingsPage(cmd:Command):Promise<Settings>{
     (SELECT count(*)::int FROM kernel.schedules WHERE tenant=$1 AND state='blocked') AS schedules_blocked,
     (SELECT count(*)::int FROM kernel.attachments WHERE tenant=$1 AND quarantined) AS files,
     (SELECT directory_paused FROM kernel.workspaces WHERE tenant=$1) AS paused,
-    (SELECT count(*)::int FROM kernel.people p WHERE p.tenant=$1 AND EXISTS(SELECT FROM kernel.memberships m WHERE (m.tenant,m.actor)=(p.tenant,p.actor) AND m.role<>'worker')) AS people,
+    (SELECT count(*)::int FROM kernel.people p WHERE p.tenant=$1 AND NOT EXISTS(SELECT FROM kernel.memberships m WHERE (m.tenant,m.actor)=(p.tenant,p.actor) AND m.role='worker')) AS people,
     (SELECT count(*)::int FROM kernel.memberships WHERE tenant=$1 AND role='provider') AS workers,
     (SELECT count(*)::int FROM kernel.memberships WHERE tenant=$1 AND role='manager') AS managers,
     (SELECT count(*)::int FROM kernel.memberships WHERE tenant=$1 AND role='designer') AS administrators,
@@ -71,18 +71,18 @@ export async function settingsPage(cmd:Command):Promise<Settings>{
 export type AccessRow={actor:string;name:string;teams:string[];roles:string[];suspended:boolean;revision:number;protected:boolean;me:boolean;last:string|null};
 export type AccessPage={rows:AccessRow[];total:number;matched:number;page:number;size:number};
 const size=25;
-export async function accessPage({db,who}:Command,term:string,page:number):Promise<AccessPage>{
+export async function accessPage({db,who}:Command,term:string,page:number,role=''):Promise<AccessPage>{
   const from=`FROM kernel.people p LEFT JOIN kernel.member_access a USING(tenant,actor)
     LEFT JOIN LATERAL (SELECT coalesce(array_agg(m.role ORDER BY m.role),'{}') AS roles FROM kernel.memberships m WHERE (m.tenant,m.actor)=(p.tenant,p.actor)) m ON true
     LEFT JOIN LATERAL (SELECT coalesce(array_agg(g.name ORDER BY g.name),'{}') AS teams FROM kernel.team_members tm JOIN kernel.teams g ON (g.tenant,g.id)=(tm.tenant,tm.team)
       WHERE (tm.tenant,tm.actor)=(p.tenant,p.actor)) g ON true
-    WHERE p.tenant=$1 AND NOT 'worker'=ANY(m.roles) AND (cardinality(m.roles)>0 OR a.suspended)`;
-  const total=(await db.query(`SELECT count(*)::int AS total,count(*) FILTER(WHERE $2='' OR strpos(lower(p.name||' '||array_to_string(g.teams,' ')),lower($2))>0)::int AS matched `+from,[who.tenant,term])).rows[0];
+    WHERE p.tenant=$1 AND NOT 'worker'=ANY(m.roles) AND (cardinality(m.roles)>0 OR a.suspended)`,only=`AND ($5='' OR $5=ANY(m.roles) OR $5='removed' AND coalesce(a.suspended,false))`;
+  const total=(await db.query(`SELECT count(*)::int AS total,count(*) FILTER(WHERE ($2='' OR strpos(lower(p.name||' '||array_to_string(g.teams,' ')),lower($2))>0) ${only.replaceAll('$5','$3')})::int AS matched `+from,[who.tenant,term,role])).rows[0];
   const at=Math.min(page,Math.max(0,Math.ceil(total.matched/size)-1));
   const rows=(await db.query(`SELECT p.actor,p.name,g.teams,m.roles,coalesce(a.suspended,false) AS suspended,coalesce(a.revision,0) AS revision,
       p.actor=$3 OR 'designer'=ANY(m.roles) AS protected,p.actor=$3 AS me,
       (SELECT to_json(e.occurred_at)#>>'{}' FROM kernel.events e WHERE (e.tenant,e.actor)=(p.tenant,p.actor) ORDER BY e.seq DESC LIMIT 1) AS last `+from+`
-      AND ($2='' OR strpos(lower(p.name||' '||array_to_string(g.teams,' ')),lower($2))>0) ORDER BY (p.actor=$3) DESC,p.name,p.actor LIMIT ${size} OFFSET $4`,[who.tenant,term,who.actor,at*size])).rows;
+      AND ($2='' OR strpos(lower(p.name||' '||array_to_string(g.teams,' ')),lower($2))>0) ${only} ORDER BY (p.actor=$3) DESC,p.name,p.actor LIMIT ${size} OFFSET $4`,[who.tenant,term,who.actor,at*size,role])).rows;
   return {rows,...total,page:at,size};
 }
 // Names for the fields where an administrator picks a person or a team.
@@ -95,11 +95,11 @@ export async function adminNames({db,who}:Command):Promise<Names>{
   return {people,teams,services};
 }
 
-// Who changed what. A person picks a kind, a person and a number of days. Reading this list is also in the list.
+// The audit log. A person picks a kind, a person and a number of days. Reading this list is also in the list.
 const starts=(...names:string[])=>`e.event ~ '^(${names.join('|')})\\.'`;
 export const auditKinds={
   changes:`e.authority<>'worker' AND NOT ${starts('audit')}`,
-  people:`(${starts('membership','invitation','team','reporting_line','approval_group','identity')} OR e.event='agent.connection_ended' OR e.event='provider.limits_changed')`,
+  people:`(${starts('person','membership','invitation','team','reporting_line','approval_group','identity')} OR e.event='agent.connection_ended' OR e.event='provider.limits_changed')`,
   workflows:starts('draft','version','service','workflow','template','schedule'),
   settings:`e.run IS NULL AND ${starts('retention','portal','webhook','backup','directory','noun','mail','email')}`,
   requests:`e.run IS NOT NULL AND NOT ${starts('audit')}`,
@@ -109,16 +109,28 @@ export const auditKinds={
 export type AuditKind=keyof typeof auditKinds;
 export const isAuditKind=(v:unknown):v is AuditKind=>typeof v==='string'&&Object.hasOwn(auditKinds,v);
 export type AuditRow={seq:string;occurred_at:string;event:string;actor:string;name:string|null;authority:string;definition:string;revision:number;number?:number|null;run:string|null;node:string|null;cause:string;about:string|null;team:string|null};
-export type AuditFilter={kind?:AuditKind;person?:string;days?:number};
-export async function auditRows({db,who}:Command,search:string,before:string|null,f:AuditFilter={}):Promise<AuditRow[]>{
+export type AuditFilter={kind?:AuditKind;person?:string;days?:number;event?:string};
+export type AuditPage={rows:AuditRow[];matched:number;page:number;events:string[]};
+export const auditSize=12;
+const auditFrom=`FROM kernel.events e LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(e.tenant,e.actor)`;
+// $1 workspace, $2 words, $3 before this number, $4 person, $5 days, $6 event
+const auditWhere=(f:AuditFilter)=>`e.tenant=$1 AND ($3::bigint IS NULL OR e.seq<$3) AND ($2='' OR
+      strpos(lower(concat_ws(' ',e.event,e.actor,p.name,e.definition,e.run::text,e.node,
+        (SELECT x.name FROM kernel.people x WHERE x.tenant=e.tenant AND x.actor=CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'actor' END))),lower($2))>0)
+      AND ${auditKinds[f.kind??'all']} AND ($4='' OR e.actor=$4) AND ($5::int IS NULL OR e.occurred_at>now()-$5::int*interval '1 day') AND ($6='' OR e.event=$6)`;
+export async function auditRows({db,who}:Command,search:string,before:string|null,f:AuditFilter={},limit=51,skip=0):Promise<AuditRow[]>{
   return (await db.query<AuditRow>(`SELECT e.seq,e.occurred_at,e.event,e.actor,p.name,e.authority,e.definition,e.revision,e.run,e.node,e.cause,
       (SELECT x.name FROM kernel.people x WHERE x.tenant=e.tenant AND x.actor=c.about) AS about,
       (SELECT g.name FROM kernel.teams g WHERE g.tenant=e.tenant AND g.id::text=c.team) AS team,
       (SELECT v.number FROM kernel.versions v WHERE e.event='version.published' AND (v.tenant,v.definition,v.version)=(e.tenant,e.definition,e.revision)) AS number
-    FROM kernel.events e LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(e.tenant,e.actor)
-    LEFT JOIN LATERAL (SELECT CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'actor' END AS about,CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'team' END AS team) c ON true
-    WHERE e.tenant=$1 AND ($3::bigint IS NULL OR e.seq<$3) AND ($2='' OR
-      strpos(lower(concat_ws(' ',e.event,e.actor,p.name,e.definition,e.run::text,e.node)),lower($2))>0)
-      AND ${auditKinds[f.kind??'all']} AND ($4='' OR e.actor=$4) AND ($5::int IS NULL OR e.occurred_at>now()-$5::int*interval '1 day')
-    ORDER BY e.seq DESC LIMIT 51`,[who.tenant,search,before,f.person??'',f.days??null])).rows;
+    ${auditFrom} LEFT JOIN LATERAL (SELECT CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'actor' END AS about,CASE WHEN e.cause IS JSON OBJECT THEN e.cause::jsonb->>'team' END AS team) c ON true
+    WHERE ${auditWhere(f)} ORDER BY e.seq DESC LIMIT $7 OFFSET $8`,[who.tenant,search,before,f.person??'',f.days??null,f.event??'',limit,skip])).rows;
+}
+// One page of the log, with the number of entries and the actions that the other filters leave.
+export async function auditTable(cmd:Command,search:string,page:number,f:AuditFilter):Promise<AuditPage>{
+  const args=(event:string)=>[cmd.who.tenant,search,null,f.person??'',f.days??null,event];
+  const {matched}=(await cmd.db.query(`SELECT count(*)::int AS matched ${auditFrom} WHERE ${auditWhere(f)}`,args(f.event??''))).rows[0];
+  const at=Math.min(page,Math.max(0,Math.ceil(matched/auditSize)-1));
+  const events=(await cmd.db.query(`SELECT DISTINCT e.event ${auditFrom} WHERE ${auditWhere(f)} ORDER BY e.event`,args(''))).rows.map(r=>r.event as string);
+  return {rows:await auditRows(cmd,search,null,f,auditSize,at*auditSize),matched,page:at,events};
 }

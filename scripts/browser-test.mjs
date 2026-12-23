@@ -232,14 +232,14 @@ async function verifyDirectoryWorkflow(admin,requester,provider,manager,workspac
   const savedSchedule=(await api(admin,base+'schedules')).data.find(s=>s.definition===title);
   assert.equal(savedSchedule.minutes,null);assert.equal(new Date(savedSchedule.next_at).getDate(),22);
   await admin.goto(visit('designer','History'));
-  await admin.getByRole('combobox',{name:'What',exact:true}).selectOption('all');
-  await admin.getByRole('textbox',{name:'Words'}).fill(run);
-  const happened=admin.getByRole('main').getByRole('listitem');
-  await happened.filter({hasText:'Sky'}).first().waitFor();await happened.filter({hasText:'Riley'}).first().waitFor();
-  const download=admin.waitForEvent('download');await button(admin,'Download').click();
+  await admin.getByRole('combobox',{name:'Area'}).selectOption('all');
+  await admin.getByRole('searchbox',{name:'Search the log'}).fill(run);
+  const happened=admin.getByRole('region',{name:'Audit log'}).locator('tbody tr');
+  await happened.filter({hasText:run.slice(0,8)}).first().waitFor();
+  const download=admin.waitForEvent('download');await button(admin,'Export log').click();
   const stream=await (await download).createReadStream();const chunks=[];for await(const part of stream)chunks.push(part);
   const entries=JSON.parse(Buffer.concat(chunks).toString());
-  assert.ok(entries.length>0 && entries.every(e=>e.run===run));assert.ok(entries.some(e=>e.event==='run.completed'));assert.ok(entries.some(e=>e.event==='provisioning.manual'));
+  assert.ok(entries.length>0 && entries.every(e=>e.run===run));for(const name of ['Sky','Riley'])assert.ok(entries.some(e=>e.name===name),name);assert.ok(entries.some(e=>e.event==='run.completed'));assert.ok(entries.some(e=>e.event==='provisioning.manual'));
   assert.equal((await api(requester,base+'audit/search',{search:'',before:null,exportPage:false})).status,403);
   await admin.goto(visit('designer','Changes',{q:title}));
   const pendingPackage=admin.waitForEvent('download');await button(admin,'Save a copy as a file').click();
@@ -384,8 +384,8 @@ async function verifyWorkspaceRecords(admin,requester,workspace,base){
 async function verifyAccess(admin,provider,workspace,base){
   await admin.goto(pageUrl(origin,workspace.tenant,'designer','Access'));
   await provider.goto(pageUrl(origin,workspace.tenant,'provider'));
-  const people=admin.getByRole('region',{name:'People',exact:true});
-  const decides=people.getByRole('checkbox',{name:'Sky, decides'}),why=admin.getByRole('textbox',{name:/Why\?$/});
+  const people=admin.getByRole('region',{name:'People with access',exact:true});
+  const decides=people.getByRole('checkbox',{name:'Sky, manager'}),why=admin.getByRole('textbox',{name:/Why\?$/});
   const change=async(on,reason,question)=>{
     await decides.setChecked(on);
     await admin.getByRole('textbox',{name:question+' Why?'}).fill(reason);await button(admin,'Save it').click();
@@ -487,9 +487,9 @@ async function verifyManagerPages(admin,requester,provider,manager,workspace,bas
   assert.equal((await api(manager,base+'operations-page?assignmentPage=-1')).status,400);
   await waitForRecord(manager,base+'nav-counts/manager',data=>data.open===23,'all open work');
   await manager.goto(pageUrl(origin,workspace.tenant,'manager'));
-  const pages=manager.getByRole('navigation',{name:'More requests'}),open=manager.getByRole('region',{name:'Open requests'}),lines=open.getByRole('checkbox');
-  await pages.getByText('1 to 20 of 23',{exact:true}).waitFor({timeout:45000});
-  await button(pages,'More').click();await pages.getByText('21 to 23 of 23',{exact:true}).waitFor();
+  const pages=manager.getByRole('navigation',{name:'Pages of requests'}),open=manager.getByRole('region',{name:'Open requests'}),lines=open.getByRole('checkbox');
+  await open.getByText('1–20 of 23',{exact:true}).waitFor({timeout:45000});
+  await pages.getByRole('button',{name:/next/i}).click();await open.getByText('21–23 of 23',{exact:true}).waitFor();
   assert.equal(await manager.locator(':focus').getAttribute('id'),'open-work');
   const look=manager.getByRole('searchbox',{name:'Find a request, person or thing'});await look.fill(ids[12]);
   await waitForCount(lines,1);await button(open,'Dispatch item 13').click();
@@ -505,7 +505,7 @@ async function verifyManagerPages(admin,requester,provider,manager,workspace,bas
   const sky=await owner.locator('option').filter({hasText:/^Sky, 1$/}).getAttribute('value');
   await owner.selectOption(sky);await waitForCount(lines,1);await button(open,'Dispatch item 13').waitFor();
   await look.fill('No matching item');await manager.getByText('No request matches.').waitFor();
-  await button(manager,'Show everything').click();await pages.getByText('1 to 20 of 23',{exact:true}).waitFor();
+  await button(manager,'Show everything').click();await open.getByText('1–20 of 23',{exact:true}).waitFor();
   await provider.goto(pageUrl(origin,workspace.tenant,'provider','',{q:ids[12]}));
   await provider.getByRole('region',{name:'This job'}).getByRole('heading',{name:'Dispatch item 13',exact:true}).waitFor();
   const reviewer=(await api(manager,'/api/auth/get-session')).data.user.id;
@@ -614,7 +614,7 @@ async function verifyCoverage(admin,requester,provider,manager,workspace,base){
   await manager.goto(visit('manager',{q:first}));
   await button(manager,'Yes, go ahead').waitFor();
   assert.equal((await api(provider,base+'approvals/coverage')).status,403);
-  await menu(manager,'Cover my decisions').click();
+  await menu(manager,'Out of office').click();
   const plan=manager.getByRole('region',{name:'Pick who decides for you'}),out=manager.getByRole('region',{name:'Who decides for you',exact:true});
   await plan.getByLabel('Who decides for you').selectOption({label:'Morgan'});
   const today=await manager.evaluate(()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);});
@@ -833,12 +833,12 @@ async function verifyWithdrawal(requester,manager,workspace){
 }
 
 async function verifyRelatedWork(admin,requester,manager,workspace,base){
-  await admin.goto(pageUrl(origin,workspace.tenant,'designer','Access'));
-  await button(admin,'Make a code').click();
+  await admin.goto(pageUrl(origin,workspace.tenant,'designer','People',{panel:'code'}));
+  await button(admin,'Get a code').click();
   const invite=admin.getByRole('textbox',{name:'The code'});
   await invite.waitFor();const unused=await invite.inputValue();
-  await button(admin,'Stop the code that Morgan made').click();
-  await admin.getByText('Nobody waits now.',{exact:true}).waitFor();
+  await button(admin,'Cancel the code from Morgan').click();
+  await admin.getByText('The code does not work anymore.',{exact:true}).waitFor();
   await invite.waitFor({state:'hidden'});
   assert.equal((await api(requester,'/api/workspaces/join',{code:unused})).status,404);
   const related='Prepare onboarding equipment',parent='Coordinate new hire';
@@ -907,8 +907,8 @@ async function verifyDisplay(admin,base){
   const region=name=>main.getByRole('region',{name,exact:true});
   for(const [role,view,ready,box,term,list] of [
     ['designer','Workflows',()=>button(main,'Open Laptop delivery'),null,'',null],
-    ['designer','People',()=>region('People').getByRole('listitem').first(),'Find a person','Morgan',()=>region('People').getByRole('listitem')],
-    ['designer','Things',()=>button(main,'Design laptop'),'Find a thing','DL-001',()=>region('Things').getByRole('rowheader')],
+    ['designer','People',()=>region('People').locator('tbody tr').first(),'Search people','Morgan',()=>region('People').locator('tbody tr')],
+    ['designer','Things',()=>button(main,'Design laptop'),'Search things','DL-001',()=>region('Things').getByRole('rowheader')],
     ['designer','Places',()=>region('Places').getByRole('listitem').first(),null,'',null],
     ['initiator','Overview',()=>main.getByRole('region').first(),'What do you need?','delivery',()=>main.getByRole('button',{name:/^Ask for /})],
     ['initiator','My requests',()=>main.getByRole('heading',{name:'Nothing is open.'}),null,'',null],
@@ -953,7 +953,7 @@ async function verifyDisplay(admin,base){
   // A person in the list leads to what that person can do.
   await admin.goto(pageUrl(origin,tenant,'designer','People'));
   await region('People').getByRole('button',{name:/^Riley/}).click();
-  await button(main,'What Riley can do').click();
+  await button(main,'More actions for Riley').click();await admin.getByRole('menuitem',{name:'Roles and access'}).click();
   await main.getByRole('checkbox',{name:/^Riley, /}).first().waitFor();
   // A request opens from the list, and the page says how far it is.
   await admin.goto(pageUrl(origin,tenant,'initiator','My requests'));
@@ -964,8 +964,8 @@ async function verifyDisplay(admin,base){
 
 async function verifyNavigation(admin,users){
   const menus={initiator:['Ask','Your requests','Your things','Help'],provider:['My work','Team queue','People','Places','Things','Guides'],
-    manager:['What is stuck','Your team','All open work','Guides','Things on loan','Where time goes','What people say','Cover my decisions'],
-    designer:['Workflows','Settings','Who changed what','People','Places','Things']};
+    manager:['Blocked requests','Your team','All open work','Guides','Things on loan','Reports','Feedback','Out of office'],
+    designer:['Workflows','Settings','Audit log','People','Places','Things']};
   const jobs={initiator:'Ask for things',provider:'Do the work',manager:'Lead the team',designer:'Set up NounIQ'};
   const tenant=(await api(admin,'/api/workspaces')).data[0].tenant;
   for(const [who,page,roles] of [['admin',admin,['designer','manager','provider','initiator']],['requester',users.initiator,['initiator']],['provider',users.provider,['provider']],['manager',users.manager,['manager']]]){
@@ -982,7 +982,7 @@ async function verifyNavigation(admin,users){
         const url=page.url();await page.reload();await title.waitFor();
         assert.equal(page.url(),url);await target.waitFor();assert.equal(await target.getAttribute('aria-current'),'page',label+' after a reload');
         if(process.argv.includes('--role-actions')){
-          if(label==='Where time goes'){
+          if(label==='Reports'){
             for(const [part,inside] of [['How long each step takes','How long each step takes'],['How each kind of request ended','How each kind of request ended']]){
               const line=page.locator('summary').filter({hasText:part}),box=page.locator('details').filter({has:line}).first();
               await line.press('Enter');await box.getByText(/^(Nothing to show for these days\.|From the moment|All requests since)/).first().waitFor();
@@ -1070,7 +1070,7 @@ async function verifyRequestEntry(admin,requester,provider,manager,workspace,bas
   await button(admin,'From a file').click();await many.locator('input[type=file]').setInputFiles(picked);
   await many.getByText('There is nothing new in it. 1 is here already.',{exact:true}).waitFor();
   assert.ok(await button(many,'Add them').isDisabled());
-  await admin.goto(visit('designer','Things'));await button(admin,'Add a thing').click();
+  await admin.goto(visit('designer','Things'));await button(admin,'Add thing').click();
   await admin.getByLabel('Number',{exact:true}).fill('LT-102');
   await admin.getByLabel('Name',{exact:true}).fill('Design laptop');
   await admin.getByRole('combobox',{name:'Who can see it'}).selectOption({label:'Only Riley'});
@@ -1356,9 +1356,9 @@ try {
   await look('Light');
   assert.equal(await surface(),light);
   // Each job has its own menu, and the menu stays the same on every page of that job.
-  for(const [job,first] of [['Do the work','My work'],['Lead the team','What is stuck'],['Set up NounIQ','Workflows']]){
+  for(const [job,first] of [['Do the work','My work'],['Lead the team','Blocked requests'],['Set up NounIQ','Workflows']]){
     await takeJob(admin,job);await menu(admin,first).waitFor();
-    const names=async()=>(await admin.getByRole('navigation').getByRole('button').allTextContents()).map(n=>n.replace(/\d+$/,''));
+    const names=async()=>(await admin.getByRole('navigation').getByRole('button').allTextContents()).map(n=>n.replace(/\d+$/,'')).filter(Boolean);
     const destinations=await names();
     assert.ok(destinations.includes(first));
     for(const destination of destinations.filter(d=>d!=='Ask for something')){
@@ -1369,10 +1369,10 @@ try {
     }
   }
   await menu(admin,'Settings').click();await admin.getByRole('heading',{level:1,name:/needs? you\.$/}).waitFor();
-  await find(admin,'where time',/^Where time goes/);
-  await admin.getByRole('heading',{level:1,name:'Where time goes'}).waitFor();
+  await find(admin,'reports',/^Reports/);
+  await admin.getByRole('heading',{level:1,name:'Reports'}).waitFor();
   await admin.goBack();await admin.getByRole('heading',{level:1,name:/needs? you\.$/}).waitFor();
-  await admin.goForward();await admin.getByRole('heading',{level:1,name:'Where time goes'}).waitFor();
+  await admin.goForward();await admin.getByRole('heading',{level:1,name:'Reports'}).waitFor();
   await admin.getByRole('main').getByRole('combobox',{name:'Show'}).first().selectOption('7');
   await admin.getByText('No request was finished in these 7 days.').waitFor();
   await takeJob(admin,'Set up NounIQ');await menu(admin,'Workflows').waitFor();
@@ -1381,13 +1381,13 @@ try {
     base = '/api/tenants/' + workspace.tenant + '/';
   const users = {};
   for (const [name, role, can] of [
-    ['Riley', 'initiator', 'ask for things'],
-    ['Sky', 'provider', 'do the work'],
-    ['Robin', 'manager', 'decide'],
+    ['Riley', 'initiator', 'Requester'],
+    ['Sky', 'provider', 'Support staff'],
+    ['Robin', 'manager', 'Manager'],
   ]) {
-    await admin.goto(pageUrl(origin,workspace.tenant,'designer','Access'));
-    await admin.getByRole('combobox',{name:'The person can'}).selectOption({label:can});
-    await button(admin,'Make a code').click();
+    await admin.goto(pageUrl(origin,workspace.tenant,'designer','People',{panel:'code'}));
+    await admin.getByRole('dialog',{name:'Get a code'}).getByRole('combobox',{name:'Role'}).selectOption({label:can});
+    await button(admin,'Get a code').click();
     const field = admin.getByRole('textbox',{name:'The code'});
     await field.waitFor();
     const code = await field.inputValue();
@@ -2241,8 +2241,8 @@ try {
   await overview.goto(visit('manager','Reports'));
   await overview.getByRole('main').getByRole('combobox',{name:'Show'}).first().waitFor();
   await overview.setViewportSize({width:375,height:760});
-  await accessibility(overview,'Where time goes on a phone');
-  await fits(overview,'Where time goes on a phone');
+  await accessibility(overview,'Reports on a phone');
+  await fits(overview,'Reports on a phone');
   await overview.setViewportSize({width:1536,height:900});
   await overview.goto(visit('initiator','Overview'));
   await overview.getByRole('textbox',{name:'What do you need?'}).fill('software');

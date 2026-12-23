@@ -10,9 +10,9 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {launchBrowser} from './browser-launch.mjs';
 
-const origin='http://localhost:4321',project='nouniq-integration-check';
+const origin=process.env.LOCAL_TEST_ORIGIN??'http://localhost:4321',project=process.env.NOUNIQ_STACK??'nouniq-integration-check';
 const folder=await mkdtemp(join(tmpdir(),'nouniq-source-')),configFile=join(folder,'source.json'),trustFile=join(folder,'trust.json');
-const env={...process.env,NOUNIQ_PORT:'4321',NOUNIQ_MAIL_PORT:'4326',NOUNIQ_RECOVERY_MAIL_FILE:resolve('dev/recovery-mail.example.test.json'),NOUNIQ_INBOUND_CONFIG_FILE:configFile,NOUNIQ_PACKAGE_TRUST_FILE:trustFile};
+const env={...process.env,NOUNIQ_PORT:process.env.NOUNIQ_PORT??'4321',NOUNIQ_MAIL_PORT:process.env.NOUNIQ_MAIL_PORT??'4326',NOUNIQ_RECOVERY_MAIL_FILE:resolve('dev/recovery-mail.example.test.json'),NOUNIQ_INBOUND_CONFIG_FILE:configFile,NOUNIQ_PACKAGE_TRUST_FILE:trustFile};
 const baseFiles=['-f','compose.yaml','-f','dev/compose.recovery-mail.yaml'];
 function configure(enabled){
   execFileSync('docker',['compose','-p',project,...baseFiles,...(enabled?['-f','dev/compose.inbound.yaml','-f','dev/compose.package-trust.yaml']:[]),'up','--no-deps','--no-build','-d','api'],{env,windowsHide:true,stdio:'pipe'});
