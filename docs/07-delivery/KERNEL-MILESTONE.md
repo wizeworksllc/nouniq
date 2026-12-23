@@ -690,13 +690,13 @@ An administrator can invite people by email from **People**. The page shows ever
 
 **Verification.** The type check and all 263 tests passed in the test image. [people.test.ts](../../test/people.test.ts) covers a link for another address, an old, used and canceled link, a mail server that is down, two people who become one only with a proof, wrong roles, another workspace, and the limits of the database itself. [browser-people.mjs](../../scripts/browser-people.mjs) walks through all of it on a wide screen and a phone, with the accessibility check. The other browser checks ran on two separate stacks.
 
-**Limits and next work.** Nobody can ask for something for another person yet. A person without an account gets no news by email. The guide videos for invites, the first workspace and the history show the old pages.
+**Limits and next work.** Requests for another person, news by email and new guide videos came later, see below.
 
 One sidebar now has the pages of all roles of a person, with **Settings** at the bottom, and **Directory** has **Processes** beside People, Places and Things. **Places** and **Processes** are tables, and the forms to add, change or import a place or a thing open in a side panel. **Team queue**, **Your team**, **On loan**, **All requests** and **Email** have search, filters and numbered pages. The server counts and searches places, loans, requests and emails, and a page after the end gives the last page. No migration and no change of access. See [ADR-041](../00-governance/ADR-041-SIDEBAR.md).
 
 **Verification.** The type check, all 264 tests and every browser check passed on two separate stacks. The new test covers search, filters, a page after the end and access for places and requests. The browser checks open every page of the owner menu on a wide screen and on a phone, in light and dark, with the accessibility check.
 
-**Limits and next work.** The guide videos still show the old menu. Their scripts have the new names, but nobody ran them yet.
+**Limits and next work.** The guide videos with the new menu came later, see below.
 
 ## 2026-12-22 · Requests for another person
 
@@ -705,3 +705,5 @@ Everybody with an account can ask for something for another person, from **Ask**
 **Verification.** The type check and all 269 tests passed in the test image. [for-others.test.ts](../../test/for-others.test.ts) covers the approval, the loan, a wrong, old and stopped link, another workspace, and what the search shows. [browser-for-others.mjs](../../scripts/browser-for-others.mjs) walks from the box to the email and the answer on a wide screen and a phone, with the accessibility check.
 
 **Limits.** Messages from a worker go only to people with an account. Anybody who has the email can answer for the person.
+
+**Guide videos.** 20 of the 24 guides have a new video with the new menu and the new names. The other four guides do not show the menu, so their videos stay. The new ones are public on the WizeWorks channel, without a message to subscribers. YouTube cannot replace a video, so the old ones stay there until a person hides them. "Create a workspace" says that a code comes by email, but it does not show it, because ItsaDemo cannot read an email yet.
