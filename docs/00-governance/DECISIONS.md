@@ -72,3 +72,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-031 Decided 2026-12-22.** Every workspace page follows the page standards and the version 2 boards: one rule for what opens where, tables with search, filters and pages, dense work pages, and usual names. See [ADR-040](ADR-040-PAGE-STANDARDS.md).
 
 **D-032 Decided 2026-12-22.** One sidebar shows all pages that a person can open, in the groups Work, Directory, Manage and Review, with Settings at the bottom. Directory has People, Places, Things and Processes. See [ADR-041](ADR-041-SIDEBAR.md).
+
+**D-033 Decided 2026-12-22.** Everybody can ask for something for another person. The manager of the person who needs it decides. A person without an account gets news by email, with a private link to that one request. See [ADR-042](ADR-042-REQUESTS-FOR-OTHERS.md).

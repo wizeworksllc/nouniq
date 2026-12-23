@@ -26,12 +26,12 @@ export const openWork=`SELECT s.*,CASE reason WHEN 'late' THEN due_at WHEN 'ques
       CASE WHEN t.kind='humanTask' THEN kernel.triage_step(t.tenant,t.run,t.node) END AS triage,r.wake_at,r.waiting_signal,
       EXISTS(SELECT FROM kernel.runs k WHERE (k.tenant,k.parent,k.parent_node)=(r.tenant,r.run,r.node)) AS children,
       (SELECT coalesce(up.subject,up.definition) FROM kernel.runs up WHERE (up.tenant,up.run)=(r.tenant,r.parent)) AS parent_title,
-      CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE asker.name END AS requester,CASE WHEN asker.actor IS NOT NULL THEN r.started_by END AS requester_id,
+      CASE WHEN r.started_by LIKE 'portal:%' THEN 'A customer' ELSE asker.name END AS requester,CASE WHEN asker.actor IS NOT NULL THEN coalesce(r.requested_for,r.started_by) END AS requester_id,
       c.id AS question_id,c.question,c.asked_at,c.reminded_at IS NOT NULL AS reminded
     FROM kernel.runs r
     LEFT JOIN kernel.tasks t ON (t.tenant,t.run,t.node)=(r.tenant,r.run,r.node) AND t.completed_by IS NULL AND t.cancelled_at IS NULL
     LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(t.tenant,t.assignee) LEFT JOIN kernel.teams g ON (g.tenant,g.id)=(t.tenant,t.team)
-    LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,r.started_by)
+    LEFT JOIN kernel.people asker ON (asker.tenant,asker.actor)=(r.tenant,coalesce(r.requested_for,r.started_by))
     LEFT JOIN kernel.deliveries d ON (d.tenant,d.run,d.node)=(r.tenant,r.run,r.node)
     LEFT JOIN kernel.clarifications c ON (c.tenant,c.run,c.node)=(r.tenant,r.run,r.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL
     WHERE r.tenant=$1 AND r.state IN ('ready','waiting')) w) s`;

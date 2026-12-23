@@ -22,11 +22,11 @@ const assignedDetails=`SELECT (SELECT jsonb_build_object('minutes',e.minutes,'re
         LEFT JOIN kernel.provisioning p ON f.kind='directory membership' AND (p.tenant,p.run,p.node)=(f.tenant,f.effect_run,f.node)
         WHERE (f.tenant,f.run)=(t.tenant,t.run)) AS reconciliation,instructions,r.definition,r.queued_at,r.answers || COALESCE((SELECT s.responses FROM kernel.support_tickets s
           WHERE (s.tenant,s.run)=(r.tenant,r.run)),'[]'::jsonb) AS answers,(SELECT s.description FROM kernel.support_tickets s WHERE (s.tenant,s.run)=(r.tenant,r.run)) AS description,t.paused_remaining IS NOT NULL AS deadline_paused,t.due_at,t.escalated_at,
-      r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,CASE WHEN r.started_by NOT LIKE 'portal:%' THEN r.started_by END AS requester_id,
+      r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,CASE WHEN r.started_by NOT LIKE 'portal:%' THEN coalesce(r.requested_for,r.started_by) END AS requester_id,(SELECT b.name FROM kernel.people b WHERE r.requested_for IS NOT NULL AND (b.tenant,b.actor)=(r.tenant,r.started_by)) AS asked_by,
       (SELECT g.name FROM kernel.teams g WHERE (g.tenant,g.id)=(t.tenant,t.team)) AS team_name,r.version,t.team,t.assignment_revision,${taskOpenedAt},
       COALESCE((SELECT jsonb_agg(jsonb_build_object('id',c.id,'question',c.question,'answer',c.answer,'confirmation',c.confirmation,'verdict',c.verdict,'reminded_at',c.reminded_at,'withdrawn_at',c.withdrawn_at,'asked_at',c.asked_at,'answered_at',c.answered_at) ORDER BY c.asked_at,c.id)
         FROM kernel.clarifications c WHERE (c.tenant,c.run,c.node)=(t.tenant,t.run,t.node)), '[]'::jsonb) AS clarifications FROM kernel.tasks t
-      JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people p ON p.tenant=r.tenant AND p.actor=r.started_by
+      JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people p ON p.tenant=r.tenant AND p.actor=coalesce(r.requested_for,r.started_by)
       WHERE t.tenant=$1 AND assignee=$2 AND kind='humanTask' AND completed_by IS NULL AND cancelled_at IS NULL`;
 export async function assignedRows(db:PoolClient,who:Identity){
   return (await db.query(assignedDetails+' ORDER BY r.queued_at,run',[who.tenant,who.actor])).rows;
@@ -42,7 +42,7 @@ export async function assignedPage(db:PoolClient,who:Identity,q:QueueQuery){
     SELECT q.*,CASE WHEN waiting THEN 2 WHEN overdue OR today THEN 0 ELSE 1 END AS place FROM (SELECT r.run,r.priority,r.definition,r.subject,CASE WHEN r.started_by LIKE 'portal:%' THEN 'Support portal' ELSE p.name END AS requester,t.instructions,t.due_at,${opened},
       t.due_at<=now() AS overdue,(t.due_at AT TIME ZONE $6)::date=(now() AT TIME ZONE $6)::date AS today,
       EXISTS(SELECT FROM kernel.clarifications c WHERE (c.tenant,c.run,c.node)=(t.tenant,t.run,t.node) AND c.answer IS NULL AND c.withdrawn_at IS NULL) AS waiting
-    FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,r.started_by)
+    FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run) LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(r.tenant,coalesce(r.requested_for,r.started_by))
     WHERE t.tenant=$1 AND t.assignee=$2 AND t.kind='humanTask' AND t.completed_by IS NULL AND t.cancelled_at IS NULL) q
   ), matches AS MATERIALIZED(
     SELECT run,row_number() OVER(ORDER BY ${order}) AS pos FROM queue

@@ -17,6 +17,8 @@ export const addressSubjects:Record<string,string>={
   'portal.address_live':'Your own address works','portal.address_stuck':'Your own address needs help'};
 export type MailClaim = { portal?:string|null;domain?:string|null;workspace?:string|null;site?:string|null; id:string; lease:string; recipient_email:string|null;question?:string|null;confirmation?:boolean|null; required_role:string; event:string;
   definition:string|null; run:string|null; tenant:string;
+  // Only for a person without an account (ADR-042): their name, who asked, and the key of the link.
+  person?:string|null; asked_by?:string|null; key?:string;
   // Only for the own-address emails (ADR-031), which have no request.
   hostname?:string|null; problem?:string|null };
 

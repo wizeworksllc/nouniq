@@ -40,7 +40,7 @@ export function TaskSheet({base,task:t,me,reload,finish,close,go}:Props){
     <header className="flex flex-col gap-2"><div className="flex items-center justify-between gap-3 lg:hidden"><Button variant="ghost" className="btn-square -ml-3" aria-label="Back to your work" onClick={close}><ArrowLeft size={22}/></Button>{due}</div>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2"><h2 className="m-0 min-w-0 flex-[1_1_16rem] text-sheet font-bold text-balance wrap-anywhere">{t.subject||t.definition}</h2>
         <span className="flex flex-wrap items-center gap-3 lg:pt-1.5">{t.priority>=2&&<Tag tone={t.priority>2?'error':'warning'}>{priorityNames[t.priority]}</Tag>}<span className="max-lg:hidden">{due}</span></span></div>
-      <p className="m-0 text-muted">For {t.requester_id?t.requester:'a customer'}{t.subject?'. '+t.definition+'.':''}</p></header>
+      <p className="m-0 text-muted">For {t.requester_id?t.requester:'a customer'}{t.subject?'. '+t.definition+'.':''}{t.asked_by?(t.subject?' ':'. ')+t.asked_by+' asked.':''}</p></header>
     {t.requester_id&&<div className="rounded-2xl bg-base-100 p-2 md:hidden"><Pair shape={<Face name={t.requester}/>} label={<To onClick={()=>go({role:'provider',view:'People',query:t.requester_id!})}>{t.requester}</To>} value={'Asked '+onDay(t.queued_at)}/></div>}
     {!!t.path?.length&&<div className="max-md:hidden"><Path steps={t.path}/></div>}
     <div className="grid items-start gap-x-9 gap-y-7 xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)]"><div className="flex min-w-0 flex-col gap-6">

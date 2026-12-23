@@ -69,7 +69,7 @@ BEGIN
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='044-approval-coverage.sql') OR EXISTS(
     SELECT FROM kernel.tasks t JOIN kernel.approval_coverage c ON (c.tenant,c.id)=(t.tenant,t.coverage_id)
     JOIN kernel.runs r ON (r.tenant,r.run)=(t.tenant,t.run)
-    WHERE t.assignee IS DISTINCT FROM c.delegate OR r.started_by=c.delegate) THEN
+    WHERE t.assignee IS DISTINCT FROM c.delegate OR r.started_by=c.delegate OR r.requested_for=c.delegate) THEN
     RAISE EXCEPTION 'Restored approval coverage has an invalid assignment';
   END IF;
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='043-duplicate-review.sql') OR EXISTS(
@@ -99,7 +99,7 @@ BEGIN
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='038-equipment-loans.sql') OR EXISTS(
     SELECT FROM kernel.equipment_loans l JOIN kernel.directory_records d ON (l.tenant,l.asset)=(d.tenant,d.id)
     JOIN kernel.runs r ON (l.tenant,l.issue_run)=(r.tenant,r.run)
-    WHERE d.kind<>'asset' OR l.borrower<>r.started_by OR r.request_type IS DISTINCT FROM 'asset') THEN
+    WHERE d.kind<>'asset' OR l.borrower<>coalesce(r.requested_for,r.started_by) OR r.request_type IS DISTINCT FROM 'asset') THEN
     RAISE EXCEPTION 'Restored equipment custody no longer matches the request or inventory record';
   END IF;
   IF NOT EXISTS(SELECT FROM kernel.migrations WHERE name='037-mail-reports.sql') OR EXISTS(

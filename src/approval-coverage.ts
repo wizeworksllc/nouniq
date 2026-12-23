@@ -83,7 +83,7 @@ export async function reconcileCoverage(cmd:Command,run?:string){
       assignee=c.delegate FROM kernel.approval_coverage c,kernel.runs r
     WHERE t.tenant=$1 AND ($2::uuid IS NULL OR t.run=$2) AND t.tenant=c.tenant AND t.assignee=c.owner AND t.kind='approval' AND t.coverage_id IS NULL
       AND t.completed_by IS NULL AND t.cancelled_at IS NULL AND (r.tenant,r.run)=(t.tenant,t.run)
-      AND kernel.group_allows(t.tenant,t.approval_group,c.delegate) AND r.started_by<>c.delegate AND NOT t.ballots ? c.delegate AND c.cancelled_at IS NULL AND c.starts_at<=statement_timestamp() AND c.ends_at>statement_timestamp()
+      AND kernel.group_allows(t.tenant,t.approval_group,c.delegate) AND r.started_by<>c.delegate AND r.requested_for IS DISTINCT FROM c.delegate AND NOT t.ballots ? c.delegate AND c.cancelled_at IS NULL AND c.starts_at<=statement_timestamp() AND c.ends_at>statement_timestamp()
     RETURNING t.run,t.node,c.id,c.owner,c.delegate,r.definition,r.version AS revision`,[who.tenant,run??null]);
   for(const task of transferred.rows){
     await record(cmd,task,'approval.delegated',JSON.stringify({from:task.owner,to:task.delegate,coverage:task.id}));

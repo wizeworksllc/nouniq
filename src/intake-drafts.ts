@@ -6,7 +6,7 @@ import { collectAnswers, InvalidAnswers, visibleQuestions,type Question } from '
 
 type Row = {
   id:string; definition:string; version:number; revision:number; last_change:string|null;
-  request_type:'asset'|'place'|'custom'|'general'|null;answers:Record<string,string>; questions:Question[]; current_version:number; eligible:boolean;
+  request_type:'asset'|'place'|'custom'|'general'|null;answers:Record<string,string>; questions:Question[]; current_version:number; eligible:boolean;requested_for:string|null;for_name:string|null;
 };
 type Context = { db:PoolClient; who:Identity };
 const scope = (who:Identity,id:string) => [who.tenant,who.actor,id];
@@ -17,7 +17,7 @@ export async function previousSubmission({db,who}:Context,id:string):Promise<str
     [who.tenant,who.actor,intakeKey(id)])).rows[0]?.run;
 }
 export async function loadIntake({db,who}:Context,id:string,lock=false) {
-  const result = await db.query<Row>(`SELECT d.id,d.definition,d.version,d.request_type,d.revision,d.answers,d.last_change,
+  const result = await db.query<Row>(`SELECT d.id,d.definition,d.version,d.requested_for,(SELECT o.name FROM kernel.people o WHERE (o.tenant,o.actor)=(d.tenant,d.requested_for)) AS for_name,d.request_type,d.revision,d.answers,d.last_change,
       COALESCE(node->'questions','[]') AS questions, latest.version AS current_version,
       (d.request_type IS NOT NULL OR kernel.service_available(d.tenant,d.definition,d.actor)) AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(latest.graph->'nodes') s
         WHERE s->>'type'='approval' AND s->>'assignment' IS NULL AND s->>'assignee'=d.actor) AS eligible
@@ -34,11 +34,13 @@ async function prefillIntake(ctx:Context,id:string){
   const {db,who}=ctx;
   const draft=await loadIntake(ctx,id);
   if(!draft?.questions.some(q=>q.prefill))return;
+  // A form about somebody else starts with their name, manager and things.
+  const needs=draft.requested_for??who.actor;
   const person=(await db.query(`SELECT p.name AS requester,m.name AS manager FROM kernel.people p
     LEFT JOIN kernel.reporting_lines l ON (l.tenant,l.actor)=(p.tenant,p.actor)
-    LEFT JOIN kernel.people m ON (m.tenant,m.actor)=(l.tenant,l.manager) WHERE p.tenant=$1 AND p.actor=$2`,[who.tenant,who.actor])).rows[0];
+    LEFT JOIN kernel.people m ON (m.tenant,m.actor)=(l.tenant,l.manager) WHERE p.tenant=$1 AND p.actor=$2`,[who.tenant,needs])).rows[0];
   const assigned=await db.query(`SELECT kind,min(id::text) AS id FROM kernel.directory_records WHERE tenant=$1 AND custodian=$2
-    AND NOT archived GROUP BY kind HAVING count(*)=1`,[who.tenant,who.actor]);
+    AND NOT archived GROUP BY kind HAVING count(*)=1`,[who.tenant,needs]);
   const values:Record<string,string>=Object.create(null);
   for(const q of draft.questions){
     if(!q.prefill||!visibleQuestions(draft.questions,values).includes(q))continue;
@@ -48,21 +50,21 @@ async function prefillIntake(ctx:Context,id:string){
   if(Object.keys(values).length)await db.query('UPDATE kernel.intake_drafts SET answers=$4::jsonb WHERE tenant=$1 AND actor=$2 AND id=$3',[...scope(who,id),JSON.stringify(values)]);
 }
 
-export async function createIntake(ctx:Context,id:string,definition:string,version:number,category:'asset'|'place'|'custom'|'general'|null=null) {
+export async function createIntake(ctx:Context,id:string,definition:string,version:number,category:'asset'|'place'|'custom'|'general'|null=null,needs:string|null=null) {
   const {db,who} = ctx;
-  const row = await db.query(`INSERT INTO kernel.intake_drafts(tenant,actor,id,definition,version,request_type)
-    SELECT $1,$2,$3,$4,$5,$7 FROM (SELECT version,graph FROM kernel.versions
+  const row = await db.query(`INSERT INTO kernel.intake_drafts(tenant,actor,id,definition,version,request_type,requested_for)
+    SELECT $1,$2,$3,$4,$5,$7,$8 FROM (SELECT version,graph FROM kernel.versions
       WHERE tenant=$1 AND definition=$4 ORDER BY version DESC LIMIT 1) latest
     WHERE version=$5 AND (kernel.service_available($1,$4,$2) AND $7::text IS NULL OR $7 IS NOT NULL AND EXISTS
       (SELECT FROM kernel.service_directory WHERE tenant=$1 AND definition=$4 AND managed)) AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(graph->'nodes') s
-      WHERE s->>'type'='approval' AND s->>'assignment' IS NULL AND s->>'assignee'=$2)
+      WHERE s->>'type'='approval' AND s->>'assignment' IS NULL AND s->>'assignee' IN ($2,$8))
     AND NOT EXISTS (SELECT 1 FROM kernel.runs WHERE tenant=$1 AND started_by=$2 AND command=$6)
-    ON CONFLICT DO NOTHING RETURNING id`,[...scope(who,id),definition,version,intakeKey(id),category]);
+    ON CONFLICT DO NOTHING RETURNING id`,[...scope(who,id),definition,version,intakeKey(id),category,needs]);
   if(row.rowCount)await countDraft(db,who.tenant,'Workspace','created');
   if(row.rowCount && !category)await prefillIntake(ctx,id);
   if (!row.rowCount) {
     const existing = await loadIntake(ctx,id);
-    if (existing?.definition!==definition || existing.version!==version || existing.request_type!==category) throw new InvalidAnswers('The service changed. Reopen it from the catalog.');
+    if (existing?.definition!==definition || existing.version!==version || existing.request_type!==category || existing.requested_for!==needs) throw new InvalidAnswers('The service changed. Reopen it from the catalog.');
   }
   return {id};
 }

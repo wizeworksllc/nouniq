@@ -18,7 +18,8 @@ import type { localAuth } from './auth.ts';
 import type {emailChange} from './email-change.ts';
 import type {EmailProof} from './email-proof.ts';
 import { InvalidPublication, type Kernel } from './kernel.ts';
-import { workspaceRequest, taskReport, InputError, uuidPattern } from './workspace-api.ts';
+import { body, workspaceRequest, taskReport, InputError, uuidPattern } from './workspace-api.ts';
+import {serveRequestLink} from './request-link.ts';
 
 const sourceContract = readFileSync(new URL('./source-api.openapi.json', import.meta.url));
 const site = readFileSync(new URL('./public.html',import.meta.url));
@@ -209,7 +210,7 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         const params=new URL(req.url!,origin).searchParams;
         const page=path.replace(/(.)\/$/,'$1');
         const account=path==='/login'||path==='/signup'||path==='/join'||path==='/'&&(params.has('account')||params.has('recovery'));
-        const asset=account?home:path==='/account.js'?script:path==='/public.js'?siteBundle:path==='/public.css'?siteStyle:
+        const asset=account?home:path==='/account.js'?script:path==='/request'?site:path==='/public.js'?siteBundle:path==='/public.css'?siteStyle:
           Object.hasOwn(sitePages,page)?sitePage(page,origin):/^\/support\/(?:[a-z0-9-]+\/?)?$/.test(path)?site:null;
         if(asset){
           const mime=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html';
@@ -236,6 +237,13 @@ export function localhostServer(auth: ReturnType<typeof localAuth>, kernel: Kern
         if(req.method!=='GET'&&req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
         const answer=await change.serve(req,path);
         return reply(answer.status,answer.value);
+      }
+      // The page behind the link in an email to a person without an account (ADR-042). The key is the only proof.
+      if(path.startsWith('/api/request/')){
+        if(req.method!=='POST')return reply(405,{error:'Use POST'});
+        if(req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});
+        const answer=await serveRequestLink(path.slice(13),await body(req,16384),kernel);
+        return answer?reply(200,answer):reply(404,{error:'Unknown endpoint'});
       }
       if(proof&&(path==='/api/account/sign-up/code'||path==='/api/account/invite'||path.startsWith('/api/account/proof/'))){
         if(req.method!=='GET'&&req.headers.origin!==origin)return reply(403,{error:'Same-origin request required'});

@@ -25,4 +25,4 @@ An administrator could only make a code and send it in another way. People showe
 
 ## Consequences
 
-The home team of a person gives no work. Only the page Teams does that. The database and its backups now have the email, phone and job of people without an account, so a company needs a reason to keep them. The audit log has the id of a person, not the email or the phone. There are no requests for somebody else yet, and no news by email to a person without an account.
+The home team of a person gives no work. Only the page Teams does that. The database and its backups now have the email, phone and job of people without an account, so a company needs a reason to keep them. The audit log has the id of a person, not the email or the phone. Requests for somebody else, and news by email to a person without an account, came with [ADR-042](ADR-042-REQUESTS-FOR-OTHERS.md).

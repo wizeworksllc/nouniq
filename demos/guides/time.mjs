@@ -14,7 +14,7 @@ export default ()=>({who:'Elena',role:'manager',view:'Reports',scenes:[
     show({role:'region',name:'Average days from ask to done'},2600),
     say('The longest one is open first. Pick another one to compare it.'),
     click(css('button:has-text("Get into an app")')),
-    see(css('h1:has-text("Get into an app")')),
+    see(css('main :text("“Get into an app” takes")')),
     pause(600)]},
   {name:'Read the dark box',steps:[
     say('Read the dark box. It says what the requests waited for.',{wait:true}),

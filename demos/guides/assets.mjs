@@ -4,9 +4,9 @@ import {button,label,heading,css,say,pause,show,click,see,type} from '../steps.m
 export default ()=>({who:'Theo',role:'provider',view:'Things',scenes:[
   {name:'Find a thing',steps:[
     say('Open Things or Places. Each thing has a page with its loans and its requests.',{wait:true}),
-    show({role:'navigation',name:'Look up'},2000),
+    show({role:'navigation',name:'Directory'},2000),
     say('Find one by name, person or number.'),
-    type(label('Find a thing'),'camera',90),
+    type(label('Search things'),'camera',90),
     see(button('Camera for events')),
     pause(600),
     click(button('Camera for events'))]},

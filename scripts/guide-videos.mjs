@@ -84,6 +84,8 @@ const failed=[];
 for(const id of todo){
   let done=false;
   for(let attempt=1;attempt<=2&&!done;attempt++){
+    // The recording blocks this program, so the server closed the old connection. Let Node see that first.
+    await new Promise(done=>setTimeout(done,500));
     try{done=await make(id);}catch(e){console.log(id+': try '+attempt+' stopped: '+e.message);}
   }
   if(!done)failed.push(id);

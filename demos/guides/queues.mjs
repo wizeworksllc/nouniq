@@ -12,7 +12,7 @@ export default ()=>({who:'Theo',role:'provider',view:'',scenes:[
     say('Ask the person if something is missing. The job waits for the answer.',{wait:true}),
     show(css('role=region[name="Do this now"] >> button:has-text(" first")'),2400)]},
   {name:'Take a free job',steps:[
-    click(css('role=navigation[name="Provider"] >> role=button[name=/^Team queue/]')),
+    click(css('role=navigation[name="Work"] >> role=button[name=/^Team queue/]')),
     see(css('role=region[name="Good for you"]')),
     say('Take a free job from Team queue when you have time.',{wait:true}),
     say('NounIQ shows first the jobs that fit your skills and your day.'),

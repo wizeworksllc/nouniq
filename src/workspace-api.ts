@@ -25,6 +25,12 @@ export const uuidPattern = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 const tenantRoute = new RegExp('^/api/tenants/(' + uuidPattern + ')/(.+)$', 'i');
 const runId = new RegExp('^' + uuidPattern + '$', 'i');
 type Body = Record<string, unknown>;
+// The person who needs it, when somebody asks for another person (ADR-042).
+function needs(data:Body):string|null{
+  const id=data.for??null;
+  if(id!==null&&(typeof id!=='string'||!id||id.length>200))throw new InputError('Pick a person from the list.');
+  return id;
+}
 export async function body(req: IncomingMessage, limit:number): Promise<Body> {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json')
     throw new InputError('Send a JSON object');
@@ -317,6 +323,11 @@ export async function workspaceRequest(
         return k.lookup(who,role,kind,{term,page,filter,place},{account:state,role:as,team});
       }
     }
+    if(action==='people-to-ask-for'){
+      const p=new URL(req.url!,'http://localhost').searchParams,term=p.get('term')??'',id=p.get('id')??undefined;
+      if(term.length>100||id&&id.length>200)throw new InputError('Check the search');
+      return k.peopleToAskFor(who,term,id);
+    }
     if(action==='person-requests'){
       const params=new URL(req.url!,'http://localhost').searchParams,id=params.get('id')??'',term=(params.get('term')??'').trim(),page=Number(params.get('page')??0),state=params.get('state')??'';
       if(!id||id.length>256||term.length>100||term.includes('\0')||!Number.isSafeInteger(page)||page<0||page>1000000||state!==''&&state!=='open'&&state!=='closed')throw new InputError('Check the search and the page.');
@@ -413,7 +424,7 @@ export async function workspaceRequest(
   if (action.startsWith('intake/')) {
     const id=word(data,'id');
     if (!runId.test(id)) throw new InputError('Invalid draft ID');
-    if (action==='intake/create') return k.createRequestDraft(who,id,word(data,'definition'),integer(data,'version',1));
+    if (action==='intake/create') return k.createRequestDraft(who,id,word(data,'definition'),integer(data,'version',1),needs(data));
     const revision=integer(data,'revision',1);
     if (action==='intake/discard') return k.discardRequestDraft(who,id,revision);
     if (action==='intake/submit') return k.submitRequestDraft(who,id,revision);
@@ -673,7 +684,7 @@ export async function workspaceRequest(
       if(!runId.test(key) || typeof context!=='string' || context!=='' && !runId.test(context)) throw new InputError('Check the request details');
       const category=data.category??null;
       if(category!==null && category!=='asset' && category!=='place' && category!=='custom' && category!=='general') throw new InputError('Choose a request type');
-      return k.generalRequest(who,key,word(data,'subject',120),word(data,'details',1000),context,data.files,category);
+      return k.generalRequest(who,key,word(data,'subject',120),word(data,'details',1000),context,data.files,category,needs(data));
     }
     case 'organization/approval-group':{
       const id=word(data,'id');
@@ -905,7 +916,7 @@ export async function workspaceRequest(
           who,
           word(data, 'definition'),
           integer(data, 'version', 1),
-          word(data, 'key', 128), data.answers,data.files
+          word(data, 'key', 128), data.answers,data.files,needs(data)
         ),
       };
     case 'provisioning/unavailable': {

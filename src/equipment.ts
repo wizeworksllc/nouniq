@@ -5,7 +5,7 @@ import {InvalidPublication,record as audit,type Command,type Identity} from './k
 
 export type EquipmentAction={action:'issue'|'return';asset:string;loan:string;due?:string};
 export async function taskEquipment(db:PoolClient,who:Identity,run:string,node:string,change?:EquipmentAction){
-  const task=(await db.query(`SELECT r.definition,r.version,r.started_by,r.request_type,
+  const task=(await db.query(`SELECT r.definition,r.version,coalesce(r.requested_for,r.started_by) AS needs,r.request_type,
     (SELECT a->>'value' FROM jsonb_array_elements(r.answers) a WHERE a->>'id'='context') AS context,
     coalesce(f.node,er.loan::text) AS recovery_loan FROM kernel.tasks t JOIN kernel.runs r USING(tenant,run)
     LEFT JOIN kernel.equipment_returns er ON (er.tenant,er.run)=(r.tenant,r.run)
@@ -18,7 +18,7 @@ export async function taskEquipment(db:PoolClient,who:Identity,run:string,node:s
     WHERE d.tenant=$1 AND d.kind='asset' AND CASE WHEN $4::text IS NOT NULL THEN l.id::text=$4
       ELSE (nullif($3,'') IS NULL OR d.id::text=$3) AND
         ((l.id IS NULL AND NOT d.archived AND (d.custodian IS NULL OR d.custodian=$2)) OR l.borrower=$2) END`;
-  const args=[who.tenant,task.started_by,task.context,task.recovery_loan];
+  const args=[who.tenant,task.needs,task.context,task.recovery_loan];
   if(!change){
     const rows=(await db.query('SELECT d.id,d.reference,d.title,l.id AS loan'+eligible+' ORDER BY d.reference,d.id',args)).rows;
     return {rows,changed:false,task};
@@ -41,7 +41,7 @@ export async function taskEquipment(db:PoolClient,who:Identity,run:string,node:s
     if(task.recovery_loan||option.loan)throw new InvalidPublication('Equipment already issued. Refresh the equipment list.');
     if(change.due!==undefined)checkDate(change.due);
     await db.query(`INSERT INTO kernel.equipment_loans(tenant,id,asset,borrower,issue_run,issue_node,issued_by,initial_due) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [who.tenant,change.loan,change.asset,task.started_by,run,node,who.actor,change.due??null]);
+      [who.tenant,change.loan,change.asset,task.needs,run,node,who.actor,change.due??null]);
   }else{
     if(option.loan!==change.loan)throw new InvalidPublication('The equipment assignment changed. Refresh the equipment list.');
     await db.query(`UPDATE kernel.equipment_loans SET return_run=$3,return_node=$4,returned_by=$5,returned_at=clock_timestamp()
