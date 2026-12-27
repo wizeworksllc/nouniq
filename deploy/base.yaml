@@ -84,3 +84,26 @@ metadata: { name: nouniq, namespace: nouniq }
 spec:
   selector: { app: nouniq-api }
   ports: [{ name: http, port: 80, targetPort: 4310 }]
+---
+# Only the console of WizeWorks (admin.wize.works) reaches the operator port (ADR-044).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: operator-console, namespace: nouniq }
+spec:
+  podSelector:
+    matchLabels: { app: nouniq-api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: wizeworks }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: admin }
+      ports: [{ protocol: TCP, port: 4312 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: nouniq-operator, namespace: nouniq }
+spec:
+  selector: { app: nouniq-api }
+  ports: [{ name: operator, port: 80, targetPort: 4312 }]

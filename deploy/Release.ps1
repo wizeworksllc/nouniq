@@ -88,6 +88,13 @@ if ($resendKey) {
 } else {
     Write-Output 'No Resend key in Key Vault. NounIQ sends no mail.'
 }
+# The console of WizeWorks reads and stops spam accounts with this (ADR-044).
+$operatorToken = Get-OptionalValue operator-token '^[A-Za-z0-9_-]{32,200}$'
+if ($operatorToken) {
+    Set-ReleaseSecret nouniq-operator @{NOUNIQ_OPERATOR_TOKEN=$operatorToken}
+} else {
+    Write-Output 'No operator token in Key Vault. The WizeWorks console cannot connect.'
+}
 Set-ReleaseObjects runtime.yaml
 foreach ($deployment in @('nouniq-api','nouniq-worker')) {
     Invoke-ReleaseCluster rollout status "deployment/$deployment" --timeout=4m
