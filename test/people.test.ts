@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {place as open,type Reply} from '../scripts/account-fixture.ts';
+import {nameProblem} from '../src/email-domains.ts';
 import {readPeopleFile} from '../src/people-file.ts';
 
 type Row={actor:string;name:string;job:string|null;manager:string|null;teams:string[];roles:string[];account:string;invite:string|null};
@@ -169,4 +170,47 @@ test('places and requests have search, filters and pages on the server',async t=
   assert.deepEqual((await runs({term:two.rows[0].run.slice(0,8)})).rows.map(r=>r.run),[two.rows[0].run]);
   assert.deepEqual((({rows,matched,page})=>({rows,matched,page}))(await runs({term:'no such request'})),{rows:[],matched:0,page:0});
   const other=await person();assert.ok((await call('/api/tenants/'+w.tenant+'/executions?filter=all&page=0&term=',undefined,other.cookie)).status>=400,'Another person sees nothing');
+});
+
+test('a workspace sends a small number of invites a day, and a second workspace gives no more',async t=>{
+  const {f,at,boss,w,workspace,sent}=await place(t),send=(who=boss,tenant=w.tenant)=>at(who,tenant).post('invites/send',{address:mailbox(),role:'initiator'});
+  // The history already has 24 of the 25 invites of today. An old one, and a code by hand, do not count.
+  const past=(n:number,cause:string,when:string)=>f.owner.query(`INSERT INTO kernel.events(tenant,definition,revision,actor,authority,event,cause,occurred_at)
+    SELECT $1,'Workspace membership',1,$2,'designer','invitation.created',$3,now()-$4::interval FROM generate_series(1,$5::int)`,[w.tenant,boss.id,cause,when,n]);
+  await past(24,'{"sent":true}','1 hour');await past(30,'{"sent":true}','25 hours');await past(30,'{"id":"x"}','1 hour');
+  const both=await Promise.all([send(),send()]);
+  assert.deepEqual(both.map(r=>r.status).sort(),[200,422],'Two at the same moment do not pass the limit');
+  assert.match(both.find(r=>r.status===422)!.error,/25 invites in 24 hours/);
+  const second=await workspace(boss,'Second place'),count=sent.length;
+  assert.equal((await send(boss,second.tenant)).status,422);assert.equal(sent.length,count);
+  const waits=(await at().get('lookup/designer/people?account=invited')).rows[0].invite;
+  assert.equal((await at().post('invites/again',{id:waits})).status,422,'Sending again counts too');
+  // After a week, there is more room.
+  await f.owner.query("UPDATE kernel.workspaces SET created_at=now()-interval '8 days' WHERE tenant=$1",[w.tenant]);
+  assert.equal((await send()).status,200);
+});
+
+test('a name with money or a web address does not go out in an invite',async t=>{
+  const {f,at,call,boss,w,sent}=await place(t);
+  for(const title of ['STUDENT REMOTE JOB $700 WEEKLY','ONLINE ASSISTANT NEEDED $ 800 WEEKLY.','Earn 700 USD a week','Get 500€ now','Pay \uff04900','Go to www.spam.example','https://spam.example'])
+    assert.equal((await call('/api/workspaces',{title,key:randomUUID()},boss.cookie)).status,400,title);
+  for(const title of ['Kestrel Foods','Booking.com','Dollar Tree','3M','Weekly News','Studio 54'])assert.equal(nameProblem(title),'',title);
+  // A workspace or a person from before this rule cannot send either.
+  const send=()=>at().post('invites/send',{address:mailbox(),role:'initiator'}),count=sent.length;
+  await f.owner.query("UPDATE kernel.workspaces SET title='JOB $700 WEEKLY' WHERE tenant=$1",[w.tenant]);assert.equal((await send()).status,422);
+  await f.owner.query("UPDATE kernel.workspaces SET title='Kestrel Foods' WHERE tenant=$1",[w.tenant]);
+  await f.owner.query("UPDATE kernel.people SET name='Win $900' WHERE tenant=$1 AND actor=$2",[w.tenant,boss.id]);assert.equal((await send()).status,422);
+  assert.equal(sent.length,count);
+});
+
+test('a locked account cannot sign in, also after a new password',async t=>{
+  const {f,auth,person,call}=await place(t),p=await person(),other=await person(),sign=(password:string)=>auth.api.signInEmail({body:{email:p.email,password},asResponse:true});
+  assert.equal((await sign(p.password)).status,200);
+  await f.owner.query('UPDATE auth."user" SET "lockedAt"=now() WHERE id=$1',[p.id]);
+  const no=await sign(p.password);assert.equal(no.status,403);assert.match(JSON.stringify(await no.json()),/locked/);
+  // A new password gives the account a right password, but still no session.
+  const next=randomUUID(),ctx=await auth.$context;await ctx.internalAdapter.updatePassword(p.id,await ctx.password.hash(next));
+  assert.equal((await sign(next)).status,403);
+  assert.equal((await call('/api/workspaces',undefined,other.cookie)).status,200,'Other people go on');
+  await f.owner.query('UPDATE auth."user" SET "lockedAt"=NULL WHERE id=$1',[p.id]);assert.equal((await sign(next)).status,200);
 });

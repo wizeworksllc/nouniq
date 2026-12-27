@@ -74,3 +74,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-032 Decided 2026-12-22.** One sidebar shows all pages that a person can open, in the groups Work, Directory, Manage and Review, with Settings at the bottom. Directory has People, Places, Things and Processes. See [ADR-041](ADR-041-SIDEBAR.md).
 
 **D-033 Decided 2026-12-22.** Everybody can ask for something for another person. The manager of the person who needs it decides. A person without an account gets news by email, with a private link to that one request. See [ADR-042](ADR-042-REQUESTS-FOR-OTHERS.md).
+
+**D-034 Proposed 2026-12-27.** A new workspace can send 25 invites by email in 24 hours, and 250 after a week. Names with money or a web address do not go out. An operator can lock an account. See [ADR-043](ADR-043-INVITE-LIMITS.md).

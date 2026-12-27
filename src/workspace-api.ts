@@ -15,7 +15,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Identity, Kernel } from './kernel.ts';
 import { validate } from './definition.ts';
 import {reviewActions} from './agent-work.ts';
-import {domainOf,messageProblem,type EmailRules} from './email-domains.ts';
+import {domainOf,messageProblem,nameProblem,type EmailRules} from './email-domains.ts';
 import type {AgentAccess} from './agent-oauth.ts';
 import type {EmailProof} from './email-proof.ts';
 import {inviteAddress} from './email-rules.ts';
@@ -96,7 +96,9 @@ export async function workspaceRequest(
       if (!runId.test(key)) throw new InputError('Invalid workspace creation key');
       const first=(data as Record<string,unknown>).first??[];
       if(!isFirst(first))throw new InputError('Pick from the list of things that people ask for.');
-      return k.createWorkspace(user.id, user.name, word(data, 'title'), key, first);
+      const title=word(data,'title'),problem=nameProblem(title);
+      if(problem)throw new InputError(problem);
+      return k.createWorkspace(user.id, user.name, title, key, first);
     }
     if (req.method === 'GET') return k.workspaces(user.id);
   }
