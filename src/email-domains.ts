@@ -24,6 +24,14 @@ export function listWords({on,was,added,removed}:Record<string,unknown>){
 }
 export type EmailRules={on:boolean;revision:number;domains:{domain:string;people:number|null}[];mine:string|null;mail:boolean;
   outside:{total:number;rows:{actor:string;name:string;domain:string;invited:boolean}[]}};
+// The names in an invite are in the subject and the first line of the mail. A name with money or a web address is spam (ADR-043).
+const money=/\p{Sc}\s*\p{N}|\p{N}\s*\p{Sc}|\p{N}\s*(?:usd|eur|gbp|cad|aud|dollars?|euros?|bucks)(?![\p{L}\p{N}])/iu;
+export function nameProblem(name:string){
+  const text=name.normalize('NFKC').replace(/\p{Cf}/gu,'');
+  return money.test(text)?'Take the money out of the name.':/:\/\/|www\./iu.test(text)?'Take the web address out of the name.':'';
+}
+// How many invites one person, or one workspace, can send in 24 hours. A new workspace gets fewer.
+export const invitesADay=(days:number)=>days<7?25:250;
 // The message in an invite. The mail comes from NounIQ, so nobody can use it to send a link of their own. Our own name, alone, is fine.
 const ourName=/(?<![\p{L}\p{N}_.@/:-])nouniq\.com(?![\p{L}\p{N}_/:@-]|\.[\p{L}\p{N}])/giu;
 export function messageProblem(message:string){

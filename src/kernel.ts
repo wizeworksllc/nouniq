@@ -30,6 +30,7 @@ import {finishedWork,oneRequest,workPage,type WorkQuery} from './open-work.ts';
 import {dismissAlike,findAlike} from './look-alike.ts';
 import {timeReport} from './time-report.ts';
 import {teamLoad} from './team-load.ts';
+import {invitesADay,nameProblem} from './email-domains.ts';
 import {emailRules,saveEmailRules} from './email-rules.ts';
 import {accessPage,adminNames,auditRows,auditTable,ownService,settingsPage,workflowList,type AuditFilter} from './admin-page.ts';
 import {linkDigest,newRequestLink,peopleToAskFor,personWhoNeeds,readRequestLink} from './for-others.ts';
@@ -201,6 +202,17 @@ export class Kernel {
     });
   }
 
+  // The names and the number of invites stop spam (ADR-043). The locks make invites at the same moment wait for each other.
+  private async mayMailInvite({db,who}:Command){
+    for(const key of [who.tenant,who.actor])await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,100))',[key]);
+    const {title,name,days,sent}=(await db.query<{title:string;name:string|null;days:number;sent:number}>(`SELECT w.title,p.name,
+      extract(epoch FROM now()-w.created_at)::float8/86400 AS days,kernel.invites_today($1,$2) AS sent
+      FROM kernel.workspaces w LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(w.tenant,$2) WHERE w.tenant=$1`,[who.tenant,who.actor])).rows[0];
+    if(nameProblem(title)||nameProblem(name??''))throw new InvalidPublication('NounIQ cannot send invites with this name. Write to support@nouniq.com.');
+    const most=invitesADay(days);
+    if(sent>=most)throw new InvalidPublication('You can send '+most+' invites in 24 hours. Try again tomorrow, or write to support@nouniq.com.');
+  }
+
   // An invite that goes out by email (ADR-039). The caller sends the code to the address, and shows it to nobody.
   // With an id, or when an invite for the address waits already, the same row gets a new code and the old link stops.
   async mailInvite(who:Identity,to:{address:string;role:'initiator'|'provider'|'manager'}|{id:string}){
@@ -210,6 +222,7 @@ export class Kernel {
         'SELECT id,role,address FROM kernel.invites WHERE tenant=$1 AND id=$2 AND '+waits+' FOR UPDATE':
         'SELECT id,role,address FROM kernel.invites WHERE tenant=$1 AND address=$2 AND '+waits+' ORDER BY id LIMIT 1 FOR UPDATE',[who.tenant,'id' in to?to.id:to.address])).rows[0];
       if('id' in to&&!old)throw new InvalidPublication('This invite does not wait anymore. Make a new one.');
+      await this.mayMailInvite(cmd);
       const {address,role}='id' in to?old:to,code=randomBytes(24).toString('base64url'),digest=createHash('sha256').update(code).digest('hex');
       const id:string=(await cmd.db.query(old?
         "UPDATE kernel.invites SET digest=$1,role=$3,issued_by=$4,sent_at=now(),expires_at=now()+interval '7 days' WHERE tenant=$2 AND id=$5 RETURNING id":

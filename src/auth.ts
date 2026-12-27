@@ -39,7 +39,11 @@ export function localAuth(database: Pool, baseURL: string, secret: string, sendR
         throw new APIError('BAD_REQUEST', { message: 'Look at your name, your email and your password again.' });
       if (!await signUpCheck(email, ticket, code)) throw new APIError('BAD_REQUEST', { message: wrongCode, field: 'code' });
     }) },
-    databaseHooks: { user: { create: { before: async user => {
+    // Every way to sign in makes a session, so a locked account stops here, also after a new password (ADR-043).
+    databaseHooks: { session: { create: { before: async session => {
+      if ((await database.query('SELECT FROM "user" WHERE id=$1 AND "lockedAt" IS NOT NULL', [session.userId])).rowCount)
+        throw new APIError('FORBIDDEN', { message: 'This account is locked. Write to support@nouniq.com.' });
+    } } }, user: { create: { before: async user => {
       // For 7 days, the old address of an account can take that account back. Until then, nobody else can use it.
       if ((await database.query('SELECT FROM email_change WHERE "oldEmail"=$1 AND "changedAt" IS NOT NULL AND "undoneAt" IS NULL AND "expiresAt">now()', [user.email])).rowCount)
         throw new APIError('UNPROCESSABLE_ENTITY', { message: 'User already exists. Use another email.' });
