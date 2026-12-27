@@ -203,14 +203,16 @@ export class Kernel {
   }
 
   // The names and the number of invites stop spam (ADR-043). The locks make invites at the same moment wait for each other.
-  private async mayMailInvite({db,who}:Command){
+  private async mayMailInvite({db,who}:Command,again:boolean){
     for(const key of [who.tenant,who.actor])await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,100))',[key]);
-    const {title,name,days,sent,own,stopped}=(await db.query<{title:string;name:string|null;days:number;sent:number;own:number|null;stopped:boolean}>(`SELECT w.title,p.name,
+    const {title,name,days,sent,own,stopped,left}=(await db.query<{left:number|null;title:string;name:string|null;days:number;sent:number;own:number|null;stopped:boolean}>(`SELECT w.title,p.name,
       w.invite_limit AS own,w.invites_stopped_at IS NOT NULL AS stopped,
-      extract(epoch FROM now()-w.created_at)::float8/86400 AS days,kernel.invites_today($1,$2) AS sent
+      extract(epoch FROM now()-w.created_at)::float8/86400 AS days,kernel.invites_today($1,$2) AS sent,kernel.first_invites_left($1,$2) AS left
       FROM kernel.workspaces w LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(w.tenant,$2) WHERE w.tenant=$1`,[who.tenant,who.actor])).rows[0];
     if(nameProblem(title)||nameProblem(name??''))throw new InvalidPublication('NounIQ cannot send invites with this name. Write to support@nouniq.com.');
     if(stopped)throw new InvalidPublication('NounIQ stopped the invites of this workspace. Write to support@nouniq.com.');
+    // The first people must join before more people get an invite (ADR-045).
+    if(!again&&own===null&&left===0)throw new InvalidPublication('A new workspace can invite 3 people first. You can invite 1 more each time somebody joins, and many more after 3 joined. If you cannot wait, write to support@nouniq.com.');
     const most=own??invitesADay(days);
     if(sent>=most)throw new InvalidPublication('You can send '+most+' invites in 24 hours. Try again tomorrow, or write to support@nouniq.com.');
   }
@@ -224,7 +226,7 @@ export class Kernel {
         'SELECT id,role,address FROM kernel.invites WHERE tenant=$1 AND id=$2 AND '+waits+' FOR UPDATE':
         'SELECT id,role,address FROM kernel.invites WHERE tenant=$1 AND address=$2 AND '+waits+' ORDER BY id LIMIT 1 FOR UPDATE',[who.tenant,'id' in to?to.id:to.address])).rows[0];
       if('id' in to&&!old)throw new InvalidPublication('This invite does not wait anymore. Make a new one.');
-      await this.mayMailInvite(cmd);
+      await this.mayMailInvite(cmd,!!old);
       const {address,role}='id' in to?old:to,code=randomBytes(24).toString('base64url'),digest=createHash('sha256').update(code).digest('hex');
       const id:string=(await cmd.db.query(old?
         "UPDATE kernel.invites SET digest=$1,role=$3,issued_by=$4,sent_at=now(),expires_at=now()+interval '7 days' WHERE tenant=$2 AND id=$5 RETURNING id":
@@ -251,13 +253,14 @@ export class Kernel {
     });
   }
 
-  async revokeInvitation(who:Identity,id:string){
+  // unsent: the email did not go out, so the invite is not one of the first 3 (ADR-045).
+  async revokeInvitation(who:Identity,id:string,unsent=false){
     return this.command(who,'designer',async cmd=>{
       const row=(await cmd.db.query('SELECT role,sent_at,revoked_at,redeemed_at,expires_at<=now() AS expired FROM kernel.invites WHERE tenant=$1 AND id=$2 FOR UPDATE',[who.tenant,id])).rows[0];
       if(!row)throw Error('Invitation unavailable');
       if(row.revoked_at)return {changed:false};
       if(row.redeemed_at||row.expired)throw new InvalidPublication('Only pending invitations can be revoked.');
-      await cmd.db.query("UPDATE kernel.invites SET revoked_at=now(),address='@'||split_part(address,'@',2) WHERE tenant=$1 AND id=$2",[who.tenant,id]);
+      await cmd.db.query("UPDATE kernel.invites SET revoked_at=now(),address='@'||split_part(address,'@',2),sent_at=CASE WHEN $3 THEN NULL ELSE sent_at END WHERE tenant=$1 AND id=$2",[who.tenant,id,unsent]);
       await record(cmd,{definition:'Workspace membership',revision:1},'invitation.revoked',JSON.stringify({id,role:row.role,...(row.sent_at?{sent:true}:{})}));
       return {changed:true};
     });

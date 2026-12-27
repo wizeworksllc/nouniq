@@ -78,3 +78,5 @@ A change to a Decided item requires a dated decision record, rationale, affected
 **D-034 Proposed 2026-12-27.** A new workspace can send 25 invites by email in 24 hours, and 250 after a week. Names with money or a web address do not go out. An operator can lock an account. See [ADR-043](ADR-043-INVITE-LIMITS.md).
 
 **D-035 Proposed 2026-12-27.** The staff of WizeWorks can see workspaces and accounts, lock an account, stop the invites of a workspace, and give a workspace its own number of invites, from admin.wize.works. They cannot see requests, files or messages. See [ADR-044](ADR-044-OPERATOR-CONSOLE.md).
+
+**D-036 Proposed 2026-12-27.** A new workspace can invite 3 people by email. Each person who joins gives 1 more, and after 3 joined only the limits of a day apply. See [ADR-045](ADR-045-FIRST-INVITES.md).

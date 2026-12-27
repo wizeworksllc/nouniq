@@ -35,7 +35,7 @@ test('an operator finds a workspace, stops its invites and allows them again',as
   const code=sent.at(-1)!.letter.button!.href.split('#')[1];
   for(const q of [w.tenant,encodeURIComponent(boss.email)]){
     const found=await ask('workspaces?show=sending&q='+q);assert.deepEqual([found.total,found.items[0].id,found.items[0].owner.email],[1,w.tenant,boss.email]);
-    assert.deepEqual(found.items[0].invites,{today:2,total:2,open:2,limit:25,ownLimit:null,stoppedAt:null});
+    assert.deepEqual(found.items[0].invites,{today:2,total:2,open:2,limit:25,ownLimit:null,firstLeft:1,stoppedAt:null});
   }
   assert.equal((await ask('workspaces?q='+w.tenant+'&show=stopped')).total,0);
   const at='workspaces/'+w.tenant;
@@ -48,7 +48,7 @@ test('an operator finds a workspace, stops its invites and allows them again',as
   // Its own number replaces the normal rule.
   assert.equal((await ask(at+'/invites',{stopped:false,limit:3,note:''})).status,200);
   assert.equal((await send()).status,200);assert.match((await send()).error,/3 invites in 24 hours/);
-  assert.equal((await ask(at)).invites.limit,3);
+  const own=(await ask(at)).invites;assert.deepEqual([own.limit,own.firstLeft],[3,null]);
   for(const limit of [0,5001,1.5,'9',undefined])assert.equal((await ask(at+'/invites',{stopped:false,limit})).status,400);
   assert.equal((await ask('workspaces/'+randomUUID()+'/invites',{stopped:true,limit:null})).status,404);
   assert.deepEqual((await ask(at)).history.map((h:{action:string})=>h.action),['invites.limit','invites.allowed','invites.stopped']);
