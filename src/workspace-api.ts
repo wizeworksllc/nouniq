@@ -875,7 +875,7 @@ export async function workspaceRequest(
       try{await proof.invite((await k.lookInvite(made.code))!,made.code,note);}
       catch(error){
         // A first invite that did not go out leaves nothing behind. One that waits stays, so it can go out again.
-        if(made.fresh)await k.revokeInvitation(who,made.id);
+        if(made.fresh)await k.revokeInvitation(who,made.id,true);
         if(error instanceof InputError)throw error;
         throw new InputError('We could not send the invite. Try it again.');
       }

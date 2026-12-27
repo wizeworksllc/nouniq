@@ -214,3 +214,29 @@ test('a locked account cannot sign in, also after a new password',async t=>{
   assert.equal((await call('/api/workspaces',undefined,other.cookie)).status,200,'Other people go on');
   await f.owner.query('UPDATE auth."user" SET "lockedAt"=NULL WHERE id=$1',[p.id]);assert.equal((await sign(next)).status,200);
 });
+
+test('a new workspace invites 3 people, and each person who joins gives one more',async t=>{
+  const {f,at,boss,w,person,workspace,linkFor,signUp,cookies,join,mail}=await place(t);
+  const send=async(tenant=w.tenant,who=boss)=>{const to=mailbox();return {to,...await at(who,tenant).post('invites/send',{address:to,role:'initiator'})} as Reply&{to:string;id:string};};
+  const enter=async(to:string)=>{const code=linkFor(to);assert.ok((await join(cookies(await signUp(to,code)),code)).tenant);};
+  // An email that did not go out does not use an invite.
+  mail.down=true;assert.ok((await send()).status>=400);mail.down=false;
+  const first=[await send(),await send()];assert.deepEqual(first.map(r=>r.status),[200,200]);
+  const both=await Promise.all([send(),send()]);assert.deepEqual(both.map(r=>r.status).sort(),[200,422],'Two at the same moment do not pass the limit');
+  assert.match(both.find(r=>r.status===422)!.error,/invite 3 people first/);
+  const third=both.find(r=>r.status===200)!;
+  // Canceling gives nothing back, and a second workspace gives no more. The same person can get the email again.
+  assert.equal((await at().post('invites/revoke',{id:first[0].id})).status,200);assert.equal((await send()).status,422);
+  const second=await workspace(boss,'Second place');assert.equal((await send(second.tenant)).status,422);
+  assert.equal((await at().post('invites/again',{id:third.id})).status,200);
+  // A code by hand is not in this rule.
+  assert.equal((await at().post('invites',{role:'initiator'})).status,200);
+  await enter(first[1].to);const fourth=await send();assert.equal(fourth.status,200);assert.equal((await send()).status,422);
+  await enter(third.to);await enter(fourth.to);
+  for(let i=0;i<4;i++)assert.equal((await send()).status,200,'Three people joined');
+  // An operator can take the rule away for one workspace.
+  const other=await person(),place3=await workspace(other,'Third place');
+  for(let i=0;i<3;i++)assert.equal((await send(place3.tenant,other)).status,200);
+  assert.equal((await send(place3.tenant,other)).status,422);
+  await f.owner.query('UPDATE kernel.workspaces SET invite_limit=25 WHERE tenant=$1',[place3.tenant]);assert.equal((await send(place3.tenant,other)).status,200);
+});

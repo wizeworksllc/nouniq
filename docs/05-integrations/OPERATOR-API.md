@@ -6,6 +6,9 @@ The console of WizeWorks (`admin/` in `wizeworksllc/wizeworks`) calls this. See 
 - Every call has `x-nouniq-operator-token` and `x-nouniq-operator-email`. A wrong token gets 401.
 - A problem is `{"error":"<sentence>"}`. Lists have `total` and at most 50 `items`. `offset` gives the next ones.
 
+In the `invites` of a workspace, `limit` is for 24 hours. `firstLeft` is how many more people a new workspace can
+invite before somebody joins, or `null` when that rule does not apply ([ADR-045](../00-governance/ADR-045-FIRST-INVITES.md)).
+
 | Call | What it does |
 |---|---|
 | `GET /internal/operator/workspaces?q=&show=&offset=` | Workspaces, the newest first. `q`: a name, an id, or a part of the email of the owner. `show`: `sending` or `stopped` |

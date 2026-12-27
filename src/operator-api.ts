@@ -9,12 +9,14 @@ import {body,InputError} from './workspace-api.ts';
 // It has its own port, so nouniq.com never serves it. The network lets only the console in, and the token is the second lock.
 type Row=Record<string,any>;
 class Missing extends Error {}
+// first_left: how many more people a new workspace can invite before somebody joins, or null (ADR-045).
+const found=(args:string)=>`SELECT o.*,CASE WHEN o.invite_limit IS NULL THEN kernel.first_invites_left(o.tenant,o.created_by) END AS first_left FROM kernel.operator_workspaces(${args}) o`;
 const digest=(value:string)=>createHash('sha256').update(value).digest();
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,pageSize=50;
 const person=(u:Row)=>({id:u.id,name:u.name,email:u.email,verified:u.emailVerified,createdAt:u.createdAt,lockedAt:u.lockedAt});
 const workspace=(w:Row,owner?:Row)=>({id:w.tenant,title:w.title,createdAt:w.created_at,owner:owner?person(owner):null,accounts:w.accounts,
   invites:{today:w.sent_today,total:w.sent_total,open:w.open_invites,limit:w.invite_limit??invitesADay((Date.now()-w.created_at.getTime())/86400000),
-    ownLimit:w.invite_limit,stoppedAt:w.invites_stopped_at}});
+    ownLimit:w.invite_limit,firstLeft:w.first_left,stoppedAt:w.invites_stopped_at}});
 
 export function operatorServer(token:string,accounts:Pool,database:Pool){
   if(!/^[A-Za-z0-9_-]{32,200}$/.test(token))throw Error('NOUNIQ_OPERATOR_TOKEN needs 32 letters or more');
@@ -27,7 +29,7 @@ export function operatorServer(token:string,accounts:Pool,database:Pool){
       title:r.action.startsWith('account.')?who.get(r.target)?.email??null:r.title,detail:r.detail,note:r.note}))};
   };
   const readWorkspace=async(id:string)=>{
-    const row=(await database.query<Row>(`SELECT * FROM kernel.operator_workspaces($1,'{}','',1,0)`,[id])).rows[0];
+    const row=(await database.query<Row>(found("$1,'{}','',1,0"),[id])).rows[0];
     if(!row||row.tenant!==id.toLowerCase())throw new Missing('No workspace has this id.');
     return row;
   };
@@ -42,7 +44,7 @@ export function operatorServer(token:string,accounts:Pool,database:Pool){
     if(kind==='workspaces'){
       if(!id&&!post){
         const owners=term?(await findAccounts(term,500)).rows.map(u=>u.id):[];
-        const {rows}=await database.query<Row>('SELECT * FROM kernel.operator_workspaces($1,$2,$3,$4,$5)',[term,owners,show,pageSize,skip]),who=await people(rows.map(r=>r.created_by));
+        const {rows}=await database.query<Row>(found('$1,$2,$3,$4,$5'),[term,owners,show,pageSize,skip]),who=await people(rows.map(r=>r.created_by));
         return {total:rows[0]?.total??0,items:rows.map(r=>workspace(r,who.get(r.created_by)))};
       }
       if(!uuid.test(id))throw new Missing('No workspace has this id.');
