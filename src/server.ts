@@ -6,6 +6,7 @@ import { forgetOldSignIns, localAuth } from './auth.ts';
 import { agentAccess, cleanAgentAccess } from './agent-oauth.ts';
 import { Kernel } from './kernel.ts';
 import { localhostServer } from './http.ts';
+import { operatorServer } from './operator-api.ts';
 
 function signingSecret() {
   if(process.env.NOUNIQ_RELEASE){
@@ -50,6 +51,9 @@ const server = localhostServer(auth, kernel, origin,supportAuth(accounts,origin,
   await Promise.all([database.query('SELECT 1 FROM kernel.memberships LIMIT 0'),accounts.query('SELECT 1 FROM auth."user" LIMIT 0')]);
 },zone,async()=>(await database.query(`SELECT 1 FROM pg_stat_activity WHERE application_name='nouniq-worker'
   AND state_change>now()-interval '2 minutes' LIMIT 1`)).rowCount===1,change,proof,agents);
+// The console of WizeWorks. Without a token there is no such server (ADR-044).
+const operator=process.env.NOUNIQ_OPERATOR_TOKEN?operatorServer(process.env.NOUNIQ_OPERATOR_TOKEN,accounts,database):undefined;
+operator?.listen(4312,'0.0.0.0');
 const forget = () => void Promise.all([forgetOldSignIns(accounts),cleanAgentAccess(accounts),kernel.forgetInviteAddresses()]).catch(() => console.error('Old sign-ins could not be deleted'));
 forget();
 setInterval(forget, 3600000).unref();
@@ -59,5 +63,6 @@ remind();
 setInterval(remind, 60000).unref();
 server.listen(4310, '0.0.0.0', () => console.log('NounIQ is available at ' + origin+(zone?'. Support pages are at <name>.'+zone:'')));
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
+  operator?.close();
   server.close(async () => { await Promise.all([database.end(), accounts.end()]); });
 });

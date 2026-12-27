@@ -42,6 +42,8 @@ spec:
             - secretRef: { name: nouniq-edge, optional: true }
             # NOUNIQ_RESEND_KEY sends mail through Resend (ADR-032).
             - secretRef: { name: nouniq-mail, optional: true }
+            # NOUNIQ_OPERATOR_TOKEN opens port 4312 for the console of WizeWorks (ADR-044).
+            - secretRef: { name: nouniq-operator, optional: true }
           env:
             - { name: LOCAL_ORIGIN, value: "https://nouniq.com" }
             - { name: NOUNIQ_TRUST_CADDY, value: "1" }
@@ -52,7 +54,7 @@ spec:
             - { name: NOUNIQ_SUPPORT_DOMAIN, value: "nouniq.support" }
             # AI agents connect here (ADR-038). The route is in wize-infrastructure.
             - { name: NOUNIQ_MCP_ORIGIN, value: "https://mcp.nouniq.com" }
-          ports: [{ name: http, containerPort: 4310 }]
+          ports: [{ name: http, containerPort: 4310 }, { name: operator, containerPort: 4312 }]
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 10

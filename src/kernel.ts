@@ -205,11 +205,13 @@ export class Kernel {
   // The names and the number of invites stop spam (ADR-043). The locks make invites at the same moment wait for each other.
   private async mayMailInvite({db,who}:Command){
     for(const key of [who.tenant,who.actor])await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,100))',[key]);
-    const {title,name,days,sent}=(await db.query<{title:string;name:string|null;days:number;sent:number}>(`SELECT w.title,p.name,
+    const {title,name,days,sent,own,stopped}=(await db.query<{title:string;name:string|null;days:number;sent:number;own:number|null;stopped:boolean}>(`SELECT w.title,p.name,
+      w.invite_limit AS own,w.invites_stopped_at IS NOT NULL AS stopped,
       extract(epoch FROM now()-w.created_at)::float8/86400 AS days,kernel.invites_today($1,$2) AS sent
       FROM kernel.workspaces w LEFT JOIN kernel.people p ON (p.tenant,p.actor)=(w.tenant,$2) WHERE w.tenant=$1`,[who.tenant,who.actor])).rows[0];
     if(nameProblem(title)||nameProblem(name??''))throw new InvalidPublication('NounIQ cannot send invites with this name. Write to support@nouniq.com.');
-    const most=invitesADay(days);
+    if(stopped)throw new InvalidPublication('NounIQ stopped the invites of this workspace. Write to support@nouniq.com.');
+    const most=own??invitesADay(days);
     if(sent>=most)throw new InvalidPublication('You can send '+most+' invites in 24 hours. Try again tomorrow, or write to support@nouniq.com.');
   }
 

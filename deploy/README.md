@@ -144,3 +144,10 @@ them on nouniq.com:
 - The database, vault, registry and DNS records are in wize-infrastructure, in
   `terraform/envs/azure/nouniq.tf` and `terraform/modules/dns`. Its release
   applies them. Nobody applies them by hand.
+
+## The console of WizeWorks
+
+admin.wize.works calls the API on port 4312, through the Service `nouniq-operator`. The port opens only when
+Key Vault has `nouniq-operator-token`. The same value is in `kv-wizeworks-prod-cus`, under the same name. To
+change it, change both, release NounIQ, and then deploy the console. See
+[the contract](../docs/05-integrations/OPERATOR-API.md).
